@@ -1,10 +1,20 @@
 import { expect, test } from "@playwright/test";
 
-test("home page renders the product name", async ({ page }) => {
+test("Spanish is the default at / (the browser's language is ignored)", async ({
+  page,
+}) => {
   await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("lang", "es");
   await expect(
     page.getByRole("heading", { name: "Smart Entry" }),
   ).toBeVisible();
+  await expect(page.getByText("Vendé entradas")).toBeVisible();
+});
+
+test("English lives under /en", async ({ page }) => {
+  await page.goto("/en");
+  await expect(page.locator("html")).toHaveAttribute("lang", "en");
+  await expect(page.getByText("Sell tickets")).toBeVisible();
 });
 
 // Proves the harness can simulate airplane mode. The real offline-scanner
