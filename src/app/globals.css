@@ -1,0 +1,14 @@
+@import "tailwindcss";
+
+/* Placeholder tokens. Real design tokens land in Phase 1 (UX-02). Dark only (UX-01). */
+:root {
+  color-scheme: dark;
+  --background: #0a0a0a;
+  --foreground: #ededed;
+}
+
+body {
+  background: var(--background);
+  color: var(--foreground);
+  font-family: system-ui, sans-serif;
+}
