@@ -64,7 +64,6 @@ const BASE64_LINE = 76;
  */
 export function encodeHeaderWord(text: string): string {
   if (text === "") return "";
-  // eslint-disable-next-line no-control-regex -- exactly the bytes 2047 exists for
   if (/^[\x20-\x7e]*$/.test(text)) return text;
   const encoded = Buffer.from(text, "utf8").toString("base64");
   return `=?UTF-8?B?${encoded}?=`;
@@ -197,4 +196,19 @@ export function dotStuffed(mime: string): string {
   const lines = mime.split(CRLF);
   const stuffed = lines.map((line) => (line.startsWith(".") ? `.${line}` : line));
   return stuffed.join(CRLF);
+}
+
+/**
+ * The one escaping an e-mail's HTML body needs (step 2.7): the dynamic words — an event title, a
+ * holder name, an organizer's rejection reason — are somebody else's text, and an e-mail client is
+ * a browser. Escapes the five characters HTML assigns meaning to, and nothing else (the words are
+ * UTF-8, not entities).
+ */
+export function escapeHtml(text: string): string {
+  return text
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }

@@ -9,6 +9,7 @@ import {
 } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 import { ticketSigner } from "@/lib/ticket-signer-server";
+import { sendRejectionEmail, sendTicketsEmail } from "@/lib/mail/tickets-email";
 import type { ReviewActionState } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -89,7 +90,14 @@ export async function approveOrder(
     if (readReviewResult(data) === null) return { status: "error", error: "generic" };
 
     revalidateOrganizerPages();
-    return { status: "idle" };
+    // ORD-09's e-mail half (2.7, DLV-01): the tickets are issued, so the buyer is told — one QR
+    // per ticket, inline. The send is fire-logged, never fire-and-forgotten (the delivery log on
+    // the row is the trail), and NEVER throws back at the approval: the money moved, the tickets
+    // exist, and a mail door that hiccuped is an outcome to show, not a decision to undo. Awaiting
+    // it (not `void`) keeps the send inside the action's request: pageUrl needs the request's
+    // headers, and a detached promise in a server action is a promise Next may never run.
+    const email = await sendTicketsEmail(orderId, "approval");
+    return { status: "idle", email };
   });
 }
 
@@ -112,6 +120,10 @@ export async function rejectOrder(
     if (readReviewResult(data) === null) return { status: "error", error: "generic" };
 
     revalidateOrganizerPages();
-    return { status: "idle" };
+    // ORD-10's e-mail half (2.7): the buyer's page shows the reason; the e-mail carries it too,
+    // verbatim, with the order link (the re-upload is that page's own door). Same rule as the
+    // approval's send: an outcome to show, never a decision to undo.
+    const email = await sendRejectionEmail(orderId, reason);
+    return { status: "idle", email };
   });
 }

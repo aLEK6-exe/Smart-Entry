@@ -37,6 +37,22 @@ function ErrorNote({ state }: { state: ReviewActionState }) {
   );
 }
 
+// The word under a SUCCESSFUL press (2.7): what the money move did to the buyer's inbox. One line,
+// one word — the delivery log on the row carries the detail. It shows once, on the state the press
+// itself produced; the row it leaves behind on refresh carries the log instead.
+function EmailNote({ state }: { state: ReviewActionState }) {
+  const t = useTranslations("Orders");
+  if (state.status !== "idle" || state.email === undefined) return null;
+  const tone =
+    state.email === "sent" ? "text-emerald-300" : state.email === "failed" ? "text-amber-300" : "opacity-70";
+  const key = state.email === "sent" ? "emailSent" : state.email === "failed" ? "emailFailed" : "emailSkipped";
+  return (
+    <p role="status" className={`text-sm ${tone}`}>
+      {t(key)}
+    </p>
+  );
+}
+
 type RowProps = {
   orgId: string;
   eventId: string;
@@ -97,6 +113,7 @@ function ConfirmApprove({ orgId, eventId, orderId, onCancel }: RowProps & { onCa
         </button>
       </div>
       <ErrorNote state={state} />
+      <EmailNote state={state} />
     </form>
   );
 }
@@ -164,6 +181,7 @@ function RejectForm({ orgId, eventId, orderId, onCancel }: RowProps & { onCancel
         </button>
       </div>
       <ErrorNote state={state} />
+      <EmailNote state={state} />
     </form>
   );
 }

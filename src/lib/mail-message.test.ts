@@ -4,6 +4,7 @@ import {
   domainOfAddress,
   dotStuffed,
   encodeHeaderWord,
+  escapeHtml,
   formatRfc5322Date,
   isEmailShape,
   parseSmtpReply,
@@ -195,6 +196,18 @@ describe("buildEmailMime", () => {
         }
       }
     }
+  });
+});
+
+describe("escapeHtml", () => {
+  it("escapes exactly the five characters HTML assigns meaning to", () => {
+    expect(escapeHtml(`Ana & "Los <Padres>" — 'Noche'`)).toBe(
+      "Ana &amp; &quot;Los &lt;Padres&gt;&quot; — &#39;Noche&#39;",
+    );
+  });
+
+  it("leaves ordinary words (and accents) alone", () => {
+    expect(escapeHtml("Familia Paz — Admite a 3 personas")).toBe("Familia Paz — Admite a 3 personas");
   });
 });
 

@@ -663,7 +663,7 @@
     "proofUploaded": "Comprobante enviado {time}",
     "duplicate": "Este comprobante también se usó en otro pedido.",
     "approveButton": "Aprobar",
-    "approveConfirm": "¿Aprobar este pedido? Al comprador se le avisa por correo cuando el envío de entradas esté conectado.",
+    "approveConfirm": "¿Aprobar este pedido? Se emiten las entradas y se le envían por correo al comprador.",
     "confirmApprove": "Aprobar pedido",
     "approving": "Aprobando…",
     "rejectButton": "Rechazar",
@@ -683,6 +683,30 @@
       "not_reviewable": "Este pedido ya fue revisado.",
       "reason_invalid": "Escribí un motivo (de 1 a 500 caracteres).",
       "generic": "Algo salió mal. Probá de nuevo."
-    }
+    },
+    "emailSent": "Entradas enviadas por correo.",
+    "emailFailed": "No pudimos enviar el correo. El registro de envíos queda abajo.",
+    "emailSkipped": "El correo no está conectado en este servidor; las entradas quedaron emitidas."
+  },
+  "TicketEmail": {
+    "subject": "Tus entradas — {title}",
+    "greeting": "¡Listo, {name}!",
+    "intro": "Tu pedido {reference} está aprobado. Estas son tus entradas:",
+    "resentIntro": "Te reenviamos las entradas del pedido {reference}:",
+    "ticketHolder": "Titular: {name}",
+    "ticketAdmits": "{count, plural, one {Admite a # persona} other {Admite a # personas}}",
+    "typeMissing": "una entrada",
+    "orderLinkLine": "Tu pedido y tus entradas, siempre desde este enlace:",
+    "footer": "Guardá este correo. Nos vemos adentro.",
+    "rejectionSubject": "Tu pedido {reference} fue rechazado",
+    "rejectionIntro": "El organizador rechazó el comprobante de tu pedido {reference}. Este es el motivo, tal como lo escribió:",
+    "rejectionLink": "Revisá el motivo y volvé a enviar un comprobante nuevo desde tu pedido:",
+    "linksSubject": "Tus enlaces de pedido — {app}",
+    "linksIntro": "Alguien pidió los enlaces de tus pedidos de {app}:",
+    "linksLine": "Pedido {reference} · {title}",
+    "linksFooter": "Si no pediste esto, ignorá este correo.",
+    "proofSubject": "Nuevo comprobante para revisar — {reference}",
+    "proofIntro": "{name} envió el comprobante del pedido {reference} de {title}.",
+    "proofAction": "Revisarlo en la cola de pagos:"
   }
 }

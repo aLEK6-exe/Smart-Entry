@@ -60,11 +60,13 @@ export function resolveMailTransport(env: MailTransportEnv): MailTransport | nul
   if (env.dev) {
     const host = clean(env.devHost);
     const port = env.devPort;
+    const sanePort =
+      typeof port === "number" && Number.isInteger(port) && port >= 1 && port <= 65535 ? port : DEV_SMTP_PORT;
     return {
       kind: "smtp",
       from: from !== "" ? from : DEV_FROM,
       host: host !== "" ? host : DEV_SMTP_HOST,
-      port: Number.isInteger(port) && port >= 1 && port <= 65535 ? port : DEV_SMTP_PORT,
+      port: sanePort,
     };
   }
   return null;

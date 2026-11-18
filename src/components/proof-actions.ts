@@ -12,6 +12,7 @@ import {
   type ProofError,
 } from "@/lib/payment-proof";
 import { createSecretClient } from "@/lib/supabase/secret";
+import { sendProofNoticeEmail } from "@/lib/mail/tickets-email";
 import type { ProofState } from "./proof-types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -92,6 +93,13 @@ export async function uploadProof(formData: FormData): Promise<ProofState> {
     }
     return fail(mapProofError(attachError));
   }
+
+  // ORD-14's e-mail half (2.7): the event's owners and managers are told a proof landed. Awaiting
+  // the send (not `void`) keeps it inside the action's request — pageUrl needs the request's
+  // headers — and the send itself NEVER throws and NEVER changes the buyer's answer: the upload
+  // succeeded, the queue's count catches up, and a mail door that hiccuped is the delivery log's
+  // to record, not the buyer's to read.
+  await sendProofNoticeEmail(orderId.toLowerCase()).catch(() => undefined);
 
   return { status: "uploaded" };
 }

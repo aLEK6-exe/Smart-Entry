@@ -34,7 +34,7 @@ describe("resolveMailTransport", () => {
 
   it("no key, production: nothing is sent (null, never a guess)", () => {
     expect(resolveMailTransport({ from: "tickets@smartentry.lat", dev: false })).toBeNull();
-    expect(resolveMailTransport({})).toBeNull();
+    expect(resolveMailTransport({ dev: false })).toBeNull();
   });
 
   it("no key in dev: Mailpit's SMTP door with its default address", () => {

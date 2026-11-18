@@ -48,11 +48,11 @@ describe("readEmailLogRows", () => {
     const rows = readEmailLogRows([row({ id: ID2, type: "rejection", status: "failed", provider_id: null, error: "resend_refused" }), row()]);
     expect(rows).not.toBeNull();
     expect(rows).toHaveLength(2);
-    expect(rows?.[0].type).toBe("rejection");
-    expect(rows?.[0].status).toBe("failed");
-    expect(rows?.[0].providerId).toBeNull();
-    expect(rows?.[0].error).toBe("resend_refused");
-    expect(rows?.[1].providerId).toBe("re_abc123");
+    expect(rows?.[0]?.type).toBe("rejection");
+    expect(rows?.[0]?.status).toBe("failed");
+    expect(rows?.[0]?.providerId).toBeNull();
+    expect(rows?.[0]?.error).toBe("resend_refused");
+    expect(rows?.[1]?.providerId).toBe("re_abc123");
   });
 
   it("an empty list is an empty answer, not a failure (no e-mail yet is normal)", () => {

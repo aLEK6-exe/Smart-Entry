@@ -663,7 +663,7 @@
     "proofUploaded": "Proof sent {time}",
     "duplicate": "This proof was also used on another order.",
     "approveButton": "Approve",
-    "approveConfirm": "Approve this order? The buyer is told by email once ticket delivery is wired.",
+    "approveConfirm": "Approve this order? Tickets are issued and e-mailed to the buyer.",
     "confirmApprove": "Approve order",
     "approving": "Approving…",
     "rejectButton": "Reject",
@@ -683,6 +683,30 @@
       "not_reviewable": "This order was already reviewed.",
       "reason_invalid": "Write a reason (1 to 500 characters).",
       "generic": "Something went wrong. Try again."
-    }
+    },
+    "emailSent": "Tickets e-mailed.",
+    "emailFailed": "We could not send the e-mail. The delivery log is below.",
+    "emailSkipped": "E-mail is not connected on this server; the tickets stand."
+  },
+  "TicketEmail": {
+    "subject": "Your tickets — {title}",
+    "greeting": "All set, {name}!",
+    "intro": "Your order {reference} is approved. Here are your tickets:",
+    "resentIntro": "Here are the tickets of order {reference}, again:",
+    "ticketHolder": "Holder: {name}",
+    "ticketAdmits": "{count, plural, one {Admits # person} other {Admits # people}}",
+    "typeMissing": "a ticket",
+    "orderLinkLine": "Your order and your tickets, always from this link:",
+    "footer": "Keep this e-mail. See you inside.",
+    "rejectionSubject": "Your order {reference} was rejected",
+    "rejectionIntro": "The organizer rejected the payment proof of your order {reference}. This is the reason, as they wrote it:",
+    "rejectionLink": "Read the reason and send a new proof from your order:",
+    "linksSubject": "Your order links — {app}",
+    "linksIntro": "Someone asked for the links of your {app} orders:",
+    "linksLine": "Order {reference} · {title}",
+    "linksFooter": "If this was not you, ignore this e-mail.",
+    "proofSubject": "New proof to review — {reference}",
+    "proofIntro": "{name} sent the payment proof of order {reference} for {title}.",
+    "proofAction": "Review it in the payment queue:"
   }
 }
