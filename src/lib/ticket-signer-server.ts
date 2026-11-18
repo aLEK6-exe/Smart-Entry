@@ -1,6 +1,6 @@
 import "server-only";
 
-import { parseSecretKey } from "./keys";
+import { parsePublicKeyRing, parseSecretKey } from "./keys";
 import type { TokenSigner } from "./ticket-token";
 
 // The signing key of the TICKET QRs (spike A wrote the wire format and `npm run keys:gen`; 2.6
@@ -28,4 +28,15 @@ export function ticketSigner(): TokenSigner | null {
   } catch {
     return null;
   }
+}
+
+/**
+ * The public ring the TICKET page verifies tokens with: the same NEXT_PUBLIC_SIGNING_PUBLIC_KEYS the
+ * scanner and the order page's ring share, parsed with the same helper (order-link-server.ts's
+ * orderLinkKeys is its twin — one ring, two doors). Bad entries are skipped by the parser and never
+ * match; the page gives ONE answer for every unverifiable token, so a malformed ring is
+ * indistinguishable from a wrong token — degraded, not broken.
+ */
+export function ticketPublicKeys(): ReadonlyMap<number, Uint8Array> {
+  return parsePublicKeyRing(process.env.NEXT_PUBLIC_SIGNING_PUBLIC_KEYS ?? "").keys;
 }

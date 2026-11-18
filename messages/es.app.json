@@ -708,5 +708,24 @@
     "proofSubject": "Nuevo comprobante para revisar — {reference}",
     "proofIntro": "{name} envió el comprobante del pedido {reference} de {title}.",
     "proofAction": "Revisarlo en la cola de pagos:"
+  },
+  "Ticket": {
+    "title": "Tu entrada",
+    "heading": "Tu entrada",
+    "readError": "No pudimos leer tu entrada. Probá de nuevo en un momento.",
+    "validBadge": "Válida",
+    "voidedBadge": "Anulada",
+    "voidedNotice": "Esta entrada fue anulada por el organizador.",
+    "voidedHelp": "El escáner la va a rechazar. Si creés que es un error, escribile al organizador.",
+    "orderLabel": "Pedido {reference}",
+    "qrLabel": "Código QR de la entrada",
+    "qrHelp": "Mostrá este código en la puerta. No hace falta internet.",
+    "holderLabel": "Titular: {name}",
+    "admits": "{count, plural, one {Admite a # persona} other {Admite a # personas}}",
+    "groupUsage": "{used} de {total} usados · quedan {left}",
+    "syncNote": "Según la última sincronización.",
+    "siblingsHeading": "Las entradas del pedido",
+    "currentTicket": "esta entrada",
+    "orderLink": "Ver tu pedido"
   }
 }

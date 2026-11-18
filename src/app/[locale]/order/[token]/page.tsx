@@ -7,6 +7,7 @@ import { AmbientGlow } from "@/components/ui/ambient-glow";
 import { Badge } from "@/components/ui/badge";
 import { cx } from "@/components/ui/cx";
 import { Surface } from "@/components/ui/surface";
+import { Link } from "@/i18n/navigation";
 import { readBankRow, readCheckoutBankDetails, CHECKOUT_BANK_FIELDS } from "@/lib/checkout";
 import { verifyOrderToken } from "@/lib/order-link";
 import { orderLinkKeys } from "@/lib/order-link-server";
@@ -24,6 +25,9 @@ import {
 } from "@/lib/order-status";
 import { publicPriceText } from "@/lib/public-event";
 import { createSecretClient } from "@/lib/supabase/secret";
+import { ticketPagePath } from "@/lib/ticket-link";
+import { ticketSigner } from "@/lib/ticket-signer-server";
+import { signTicketToken } from "@/lib/ticket-token";
 import { structurePeopleTotal } from "@/lib/ticket-structure";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import type { BankDetailField } from "@/lib/org-settings";
@@ -222,20 +226,27 @@ export default async function OrderStatusPage({ params }: PageProps) {
       ? formatSaleInstant(order.expiresAt, order.eventTimezone, locale)
       : null;
 
-  // The tickets block (Part 5, ORD-21/22), on an approved order only: the lines with their
-  // structure from the order's own read, and the tickets issued at approval from a second read
-  // through the same secret client. The tickets are placed under their line — one order line per
-  // type, so the type id is the key — in the line's own order, the holder names alphabetically
-  // within a line (the issued_at of one approval's batch is one clock tick; determinism is the
-  // promise, not the order somebody typed). Both readers must vouch whole: an approved order
-  // PROMISED tickets, and a block that cannot name them all is worse than no block at all.
-  let ticketsBlock: { lines: readonly OrderLineView[]; tickets: readonly IssuedTicket[] } | null = null;
+  // The tickets block (Part 5, ORD-21/22; 2.7 Part 4 adds each ticket's own page link), on an
+  // approved order only: the lines with their structure from the order's own read, and the tickets
+  // issued at approval from a second read through the same secret client. The tickets are placed
+  // under their line — one order line per type, so the type id is the key — in the line's own
+  // order, the holder names alphabetically within a line (the issued_at of one approval's batch is
+  // one clock tick; determinism is the promise, not the order somebody typed). Both readers must
+  // vouch whole: an approved order PROMISED tickets, and a block that cannot name them all is
+  // worse than no block at all. Each ticket links to its own unguessable page (DLV-02), the token
+  // minted fresh at render with the current signer — no signer, no links; the block still names
+  // every ticket of the order (the same honest degrade the order link taught).
+  let ticketsBlock: {
+    lines: readonly OrderLineView[];
+    tickets: readonly IssuedTicket[];
+    links: ReadonlyMap<string, string>;
+  } | null = null;
   if (order.status === "approved") {
     const lines = readOrderLines(order.orderItems);
     if (lines !== null) {
       const { data: ticketRows, error: ticketError } = await supabase
         .from("tickets")
-        .select("ticket_type_id, holder_name, entries")
+        .select("id, ticket_type_id, holder_name, entries")
         .eq("order_id", order.id);
       const lineOrder = new Map(lines.map((line, index) => [line.ticketTypeId, index]));
       const tickets =
@@ -251,7 +262,23 @@ export default async function OrderStatusPage({ params }: PageProps) {
                 return aName < bName ? -1 : aName > bName ? 1 : 0;
               }),
             );
-      if (tickets !== null && tickets.length > 0) ticketsBlock = { lines, tickets };
+      if (tickets !== null && tickets.length > 0) {
+        const signer = ticketSigner();
+        const links = new Map<string, string>();
+        if (signer !== null) {
+          for (const ticket of tickets) {
+            try {
+              links.set(
+                ticket.ticketId,
+                signTicketToken({ eventId: order.eventId, ticketId: ticket.ticketId, entries: ticket.entries }, signer),
+              );
+            } catch {
+              // A row the reader vouched for cannot fail the mint; one link fewer either way.
+            }
+          }
+        }
+        ticketsBlock = { lines, tickets, links };
+      }
     }
   }
   // The people total, all-or-nothing like the confirmation's: only when every line's structure
@@ -297,10 +324,11 @@ export default async function OrderStatusPage({ params }: PageProps) {
         )}
       </Surface>
 
-      {/* The tickets an approval issued (2.6 Part 5, ORD-21/22): the lines with their structure —
-          the confirmation's own words, so the buyer reads one product — each line's tickets under
-          it, and the total in people. A group pass says how many it admits; a separate ticket's
-          name says the rest. */}
+      {/* The tickets an approval issued (2.6 Part 5, ORD-21/22; 2.7 Part 4 links each to its own
+          page, DLV-02): the lines with their structure — the confirmation's own words, so the
+          buyer reads one product — each line's tickets under it, and the total in people. A group
+          pass says how many it admits; a separate ticket's name says the rest. Each ticket is a
+          link to its own unguessable page — the QR, the siblings, the whole of it. */}
       {ticketsBlock !== null && (
         <Surface level={2} className="flex flex-col gap-4">
           <h2 className="font-display text-xl font-bold">{t("ticketsHeading")}</h2>
@@ -322,14 +350,31 @@ export default async function OrderStatusPage({ params }: PageProps) {
                   )}
                 </p>
                 <ul className="flex flex-col gap-1">
-                  {lineTickets.map((ticket) => (
-                    <li key={`${ticket.ticketTypeId}:${ticket.holderName}`} className="font-body text-sm text-fg">
-                      {ticket.holderName}
-                      {ticket.entries > 1 && (
-                        <span className="text-fg-muted"> — {t("ticketAdmits", { count: ticket.entries })}</span>
-                      )}
-                    </li>
-                  ))}
+                  {lineTickets.map((ticket) => {
+                    const ticketToken = ticketsBlock.links.get(ticket.ticketId);
+                    const lineText = (
+                      <>
+                        {ticket.holderName}
+                        {ticket.entries > 1 && (
+                          <span className="text-fg-muted"> — {t("ticketAdmits", { count: ticket.entries })}</span>
+                        )}
+                      </>
+                    );
+                    return (
+                      <li key={ticket.ticketId} className="font-body text-sm text-fg">
+                        {ticketToken === undefined ? (
+                          lineText
+                        ) : (
+                          <Link
+                            href={ticketPagePath(ticketToken)}
+                            className="underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+                          >
+                            {lineText}
+                          </Link>
+                        )}
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
             );

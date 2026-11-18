@@ -128,6 +128,8 @@ export function readTicketPage(row: unknown): TicketPageView | null {
 export type SiblingTicket = {
   ticketId: string;
   ticketTypeId: string;
+  /** The type's own name, so the list reads "General · Ana R." and not a bare name. */
+  typeName: string;
   holderName: string;
   entries: number;
   status: "issued" | "voided";
@@ -137,23 +139,48 @@ export type SiblingTicket = {
  * The order's other tickets (DLV-02: "a list of the order's tickets, each opening its own
  * unguessable page"), all-or-nothing like everything this page shows. The page's own ticket is in
  * the list too — the caller marks which one it is — because the buyer should see the whole order,
- * not a list with a hole where they are standing.
+ * not a list with a hole where they are standing. Sorted the way the QR e-mail lists them (the
+ * line's sort_order, then the type's created_at, then the type's id, then the holder name), so the
+ * e-mail and the page read one order, not two.
  */
 export function readSiblingTickets(rows: unknown): readonly SiblingTicket[] | null {
   if (!Array.isArray(rows)) return null;
-  const siblings: SiblingTicket[] = [];
+  const siblings: { sort: [number, string, string, string]; view: SiblingTicket }[] = [];
   for (const row of rows) {
     if (typeof row !== "object" || row === null) return null;
-    const { id, ticket_type_id, holder_name, entries, status } = row as Record<string, unknown>;
+    const { id, ticket_type_id, holder_name, entries, status, ticket_types: typeValue } = row as Record<
+      string,
+      unknown
+    >;
     if (typeof id !== "string" || !UUID.test(id)) return null;
     if (typeof ticket_type_id !== "string" || !UUID.test(ticket_type_id)) return null;
     const holder = readLabel(holder_name, 200);
     if (holder === null) return null;
     if (typeof entries !== "number" || !Number.isSafeInteger(entries) || entries < 1) return null;
     if (!isTicketStatus(status)) return null;
-    siblings.push({ ticketId: id, ticketTypeId: ticket_type_id, holderName: holder, entries, status });
+    let type = typeValue;
+    if (Array.isArray(type)) type = type[0];
+    if (typeof type !== "object" || type === null) return null;
+    const typeRow = type as Record<string, unknown>;
+    const typeName = readLabel(typeRow.name, 80);
+    if (typeName === null) return null;
+    if (typeof typeRow.sort_order !== "number" || !Number.isSafeInteger(typeRow.sort_order)) return null;
+    if (typeof typeRow.created_at !== "string" || typeRow.created_at === "") return null;
+    siblings.push({
+      sort: [typeRow.sort_order, typeRow.created_at, ticket_type_id, holder],
+      view: { ticketId: id, ticketTypeId: ticket_type_id, typeName, holderName: holder, entries, status },
+    });
   }
-  return siblings;
+  siblings.sort((a, b) => {
+    for (let index = 0; index < 4; index += 1) {
+      // The tuples are always four long; the fallback only satisfies the type checker.
+      const left = a.sort[index] ?? 0;
+      const right = b.sort[index] ?? 0;
+      if (left !== right) return left < right ? -1 : 1;
+    }
+    return 0;
+  });
+  return siblings.map((entry) => entry.view);
 }
 
 // ---------------------------------------------------------------------------

@@ -99,6 +99,8 @@ export function orderHolding(status: OrderStatus): boolean {
 
 /** One issued ticket as the buyer's page shows it: who it is for and how many it admits. */
 export type IssuedTicket = {
+  /** The ticket's own id — 2.7's tickets block mints each ticket's page link from it. */
+  ticketId: string;
   /**
    * The ticket TYPE this ticket was issued from — the line it belongs to. An order carries at
    * most one line per type (create_order refuses duplicates), so the type id is the line key the
@@ -132,12 +134,13 @@ export function readIssuedTickets(rows: unknown): readonly IssuedTicket[] | null
   const tickets: IssuedTicket[] = [];
   for (const row of rows) {
     if (typeof row !== "object" || row === null) return null;
-    const { ticket_type_id, holder_name, entries } = row as Record<string, unknown>;
+    const { id, ticket_type_id, holder_name, entries } = row as Record<string, unknown>;
+    if (typeof id !== "string" || id === "") return null;
     if (typeof ticket_type_id !== "string" || ticket_type_id === "") return null;
     if (typeof holder_name !== "string" || holder_name === "" || holder_name.length > 200) return null;
     if (holder_name.includes("\n") || holder_name.includes("\r")) return null;
     if (typeof entries !== "number" || !Number.isSafeInteger(entries) || entries < 1) return null;
-    tickets.push({ ticketTypeId: ticket_type_id, holderName: holder_name, entries });
+    tickets.push({ ticketId: id, ticketTypeId: ticket_type_id, holderName: holder_name, entries });
   }
   return tickets;
 }

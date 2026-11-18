@@ -90,18 +90,21 @@ describe("isOrderStatus", () => {
 describe("readIssuedTickets", () => {
   const TYPE_A = "11111111-1111-1111-1111-111111111111";
   const TYPE_B = "22222222-2222-2222-2222-222222222222";
+  const T1 = "33333333-3333-3333-3333-333333333333";
+  const T2 = "44444444-4444-4444-4444-444444444444";
+  const T3 = "55555555-5555-5555-5555-555555555555";
 
-  it("reads the tickets of an order: each holder, the line it belongs to, and how many each admits", () => {
+  it("reads the tickets of an order: the id the page link needs, each holder, the line it belongs to, and how many each admits", () => {
     expect(
       readIssuedTickets([
-        { ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 },
-        { ticket_type_id: TYPE_A, holder_name: "Cai", entries: 1 },
-        { ticket_type_id: TYPE_B, holder_name: "Familia Paz", entries: 4 },
+        { id: T1, ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 },
+        { id: T2, ticket_type_id: TYPE_A, holder_name: "Cai", entries: 1 },
+        { id: T3, ticket_type_id: TYPE_B, holder_name: "Familia Paz", entries: 4 },
       ]),
     ).toEqual([
-      { ticketTypeId: TYPE_A, holderName: "Bo", entries: 1 },
-      { ticketTypeId: TYPE_A, holderName: "Cai", entries: 1 },
-      { ticketTypeId: TYPE_B, holderName: "Familia Paz", entries: 4 },
+      { ticketId: T1, ticketTypeId: TYPE_A, holderName: "Bo", entries: 1 },
+      { ticketId: T2, ticketTypeId: TYPE_A, holderName: "Cai", entries: 1 },
+      { ticketId: T3, ticketTypeId: TYPE_B, holderName: "Familia Paz", entries: 4 },
     ]);
   });
 
@@ -112,27 +115,32 @@ describe("readIssuedTickets", () => {
   it("refuses anything that is not a list of rows, whole", () => {
     expect(readIssuedTickets(null)).toBeNull();
     expect(readIssuedTickets("rows")).toBeNull();
-    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 }, "not a row"])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 }, "not a row"])).toBeNull();
+  });
+
+  it("refuses a row without the ticket's own id (the page link is minted from it)", () => {
+    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: "", ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 }])).toBeNull();
   });
 
   it("refuses a row without the ticket type it belongs to", () => {
-    expect(readIssuedTickets([{ holder_name: "Bo", entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ ticket_type_id: "", holder_name: "Bo", entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ ticket_type_id: 7, holder_name: "Bo", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, holder_name: "Bo", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: "", holder_name: "Bo", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: 7, holder_name: "Bo", entries: 1 }])).toBeNull();
   });
 
   it("refuses a holder name that is not a stored name: blank, two lines, too long, not text", () => {
-    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "", entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "Bo\nPaz", entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "a".repeat(201), entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: 7, entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: TYPE_A, holder_name: "", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: TYPE_A, holder_name: "Bo\nPaz", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: TYPE_A, holder_name: "a".repeat(201), entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: TYPE_A, holder_name: 7, entries: 1 }])).toBeNull();
     // Exactly 200 characters is a stored name (the buyer name's own limit).
-    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "a".repeat(200), entries: 1 }])).not.toBeNull();
+    expect(readIssuedTickets([{ id: T1, ticket_type_id: TYPE_A, holder_name: "a".repeat(200), entries: 1 }])).not.toBeNull();
   });
 
   it("refuses an entries that is not a whole number of people", () => {
     for (const entries of [0, -1, 1.5, "2", null, undefined]) {
-      expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "Bo", entries }])).toBeNull();
+      expect(readIssuedTickets([{ id: T1, ticket_type_id: TYPE_A, holder_name: "Bo", entries }])).toBeNull();
     }
   });
 });

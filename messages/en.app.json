@@ -708,5 +708,24 @@
     "proofSubject": "New proof to review — {reference}",
     "proofIntro": "{name} sent the payment proof of order {reference} for {title}.",
     "proofAction": "Review it in the payment queue:"
+  },
+  "Ticket": {
+    "title": "Your ticket",
+    "heading": "Your ticket",
+    "readError": "We could not read your ticket. Try again in a moment.",
+    "validBadge": "Valid",
+    "voidedBadge": "Voided",
+    "voidedNotice": "This ticket was voided by the organizer.",
+    "voidedHelp": "The scanner will refuse it. If you think this is a mistake, write to the organizer.",
+    "orderLabel": "Order {reference}",
+    "qrLabel": "Ticket QR code",
+    "qrHelp": "Show this code at the door. No internet needed.",
+    "holderLabel": "Holder: {name}",
+    "admits": "{count, plural, one {Admits # person} other {Admits # people}}",
+    "groupUsage": "{used} of {total} used · {left} left",
+    "syncNote": "As of the last sync.",
+    "siblingsHeading": "The order's tickets",
+    "currentTicket": "this ticket",
+    "orderLink": "View your order"
   }
 }

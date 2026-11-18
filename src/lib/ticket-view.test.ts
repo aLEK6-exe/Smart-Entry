@@ -96,18 +96,44 @@ describe("readTicketPage", () => {
 });
 
 describe("readSiblingTickets", () => {
-  it("reads the order's tickets, voided included", () => {
+  function siblingRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      ...ticketRow(),
+      ticket_types: { id: TYPE_A, name: "General", sort_order: 1, created_at: "2026-11-02" },
+      ...overrides,
+    };
+  }
+
+  it("reads the order's tickets, voided included, with the type's own name", () => {
     const rows = readSiblingTickets([
-      ticketRow(),
-      ticketRow({ id: TICKET_2, holder_name: "Beto", status: "voided" }),
+      siblingRow(),
+      siblingRow({ id: TICKET_2, holder_name: "Beto", status: "voided" }),
     ]);
     expect(rows).not.toBeNull();
     expect(rows?.map((row) => row.holderName)).toEqual(["Ana R.", "Beto"]);
+    expect(rows?.[0]?.typeName).toBe("General");
     expect(rows?.[1]?.status).toBe("voided");
   });
 
+  it("sorts the way the QR e-mail lists them: line order first, then holder name", () => {
+    const rows = readSiblingTickets([
+      siblingRow({ holder_name: "Zoe" }),
+      siblingRow({
+        id: TICKET_2,
+        ticket_type_id: TYPE_B,
+        holder_name: "Ana",
+        ticket_types: { id: TYPE_B, name: "VIP", sort_order: 0, created_at: "2026-11-01" },
+      }),
+      siblingRow({ id: TICKET_3, holder_name: "Beto" }),
+    ]);
+    expect(rows?.map((row) => row.holderName)).toEqual(["Ana", "Beto", "Zoe"]);
+    expect(rows?.map((row) => row.typeName)).toEqual(["VIP", "General", "General"]);
+  });
+
   it("refuses one bad row whole", () => {
-    expect(readSiblingTickets([ticketRow(), ticketRow({ id: "nope" })])).toBeNull();
+    expect(readSiblingTickets([siblingRow(), siblingRow({ id: "nope" })])).toBeNull();
+    expect(readSiblingTickets([siblingRow(), siblingRow({ ticket_types: { name: "  " } })])).toBeNull();
+    expect(readSiblingTickets([siblingRow(), siblingRow({ ticket_types: null })])).toBeNull();
     expect(readSiblingTickets("nope")).toBeNull();
   });
 });
