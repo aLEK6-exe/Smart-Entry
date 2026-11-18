@@ -405,6 +405,30 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
    instant need two connections and are not in it); `rls.test.sql` inserts its ticket types as the postgres role and
    only reads them, so it is unchanged.
 13. **Order state machine and stock reservation** are not in this migration. They arrive in
-   Phase 2 as a server transaction that locks the ticket type row
-   (`select ... for update`) and counts entries held by orders in
-   `pending_payment`, `proof_submitted`, `rejected` (while the hold is active) and `approved`.
+    Phase 2 as a server transaction that locks the ticket type row
+    (`select ... for update`) and counts entries held by orders in
+    `pending_payment`, `proof_submitted`, `rejected` (while the hold is active) and `approved`.
+14. **The e-mail delivery log and the organizer address list** (`20261123120000_log_email.sql`, step 2.7).
+    Schema v0 already created `public.email_log` (event_id, order_id, type, provider_id, status,
+    error; read policy: owner, manager, admin) but gave it no writer; this migration gives it the
+    only one the app uses: `public.log_email(p_event, p_order, p_type, p_status, p_provider_id,
+    p_error)`, EXECUTE for `service_role` ONLY (revoked from public, anon and authenticated),
+    security definer like `attach_payment_proof` — the caller is the app's secret-key client, there
+    is no auth.uid() to check. The same door grants the log nothing else: no update, no delete,
+    because the table becomes APPEND-ONLY (the same `private.forbid_change()` triggers the audit
+    log has had since schema v0, row/statement for update/delete/truncate) — a delivery that never
+    happened is a lie nobody can erase, and the future bounce webhook (DLV-04) will write its own
+    rows, never rewrite one. The words it accepts are pinned: type in `tickets`, `order_links`,
+    `rejection`, `proof_notice` (one word per door, the words `email-log.ts` knows) and status in
+    `sent`, `failed`, `skipped` — `bounced`/`complained` wait for the webhook; provider id null or
+    1..200 trimmed, error null or 1..500 trimmed (NEVER the buyer's address: the log is
+    append-only and could never erase it); a given order must exist, and a given event must be the
+    order's own (a log row cannot point at another event's team). Returns `{id}`; no audit entry,
+    because the e-mail log IS the e-mail trail, the way audit_log is for people and money.
+    `public.list_organizer_emails(p_event)` reads the e-mail addresses of the event's
+    organization's ACTIVE owners and managers from `auth.users` (PostgREST cannot expose that
+    table; `list_team_members` is the authenticated door when a page needs the list — this one is
+    the server's), owners first then alphabetical, at most 10, EXECUTE for `service_role` only,
+    and an unknown event answers an empty list, not an error. Its one caller is ORD-14's
+    proof-notice e-mail. Tests: `supabase/tests/database/log_email.test.sql` (28 checks) and the
+    drift pinner `src/lib/email-log-sql.test.ts`.
