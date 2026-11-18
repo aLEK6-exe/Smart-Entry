@@ -19,7 +19,7 @@
 -- with 32^8 per event. What happens after the order exists (proof, approval, expiry) is 2.3 to 2.8.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(73);
+select plan(101);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (inserted as the postgres role, which bypasses RLS)
@@ -65,6 +65,21 @@ insert into public.ticket_types (id, event_id, name, price_minor, quantity, is_a
   ('00000000-0000-0000-0000-000000c0a012', '00000000-0000-0000-0000-000000c0e008', 'CO Max 2', 2000, 50, true,  'public', null, null, 1, null),
   ('00000000-0000-0000-0000-000000c0a021', '00000000-0000-0000-0000-000000c0e009', 'CO Line 1', 1000, 50, true,  'public', now() - interval '2 hours', now() - interval '1 hour', 1, null),
   ('00000000-0000-0000-0000-000000c0a022', '00000000-0000-0000-0000-000000c0e009', 'CO Line 2', 1000, 1, true,  'public', null, null, 1, null);
+
+-- 2.6 Part 1 fixtures (ORD-19/20, EVT-10): e00a collects no names (recipient_names off) ·
+--   e00b demands them (required) · e00c allows only group (allow_separate off) ·
+--   e00d allows only separate (allow_group off). One roomy type each.
+insert into public.events (id, org_id, title, slug, starts_at, ends_at, status, currency, hold_minutes, recipient_names, allow_separate, allow_group) values
+  ('00000000-0000-0000-0000-000000c0e00a', '00000000-0000-0000-0000-000000c0a000', 'CO names off', 'pgtap-co-noff', now() + interval '2 days', now() + interval '3 days', 'published', 'PYG', 45, 'off', true, true),
+  ('00000000-0000-0000-0000-000000c0e00b', '00000000-0000-0000-0000-000000c0a000', 'CO names req', 'pgtap-co-nreq', now() + interval '2 days', now() + interval '3 days', 'published', 'PYG', 45, 'required', true, true),
+  ('00000000-0000-0000-0000-000000c0e00c', '00000000-0000-0000-0000-000000c0a000', 'CO group only', 'pgtap-co-ngrp', now() + interval '2 days', now() + interval '3 days', 'published', 'PYG', 45, 'optional', false, true),
+  ('00000000-0000-0000-0000-000000c0e00d', '00000000-0000-0000-0000-000000c0a000', 'CO sep only', 'pgtap-co-nsep', now() + interval '2 days', now() + interval '3 days', 'published', 'PYG', 45, 'optional', true, false);
+
+insert into public.ticket_types (id, event_id, name, price_minor, quantity) values
+  ('00000000-0000-0000-0000-000000c0a0b1', '00000000-0000-0000-0000-000000c0e00a', 'CO Off type', 1000, 100),
+  ('00000000-0000-0000-0000-000000c0a0b2', '00000000-0000-0000-0000-000000c0e00b', 'CO Req type', 1000, 100),
+  ('00000000-0000-0000-0000-000000c0a0c1', '00000000-0000-0000-0000-000000c0e00c', 'CO Grp type', 1000, 100),
+  ('00000000-0000-0000-0000-000000c0a0d1', '00000000-0000-0000-0000-000000c0e00d', 'CO Sep type', 1000, 100);
 
 -- The two side-effect tables must not learn about a buyer's order (2.5 starts the audit trail, 2.2 the mail).
 select set_config('co.audit_before', (select count(*)::text from public.audit_log), true);
@@ -349,10 +364,15 @@ select is((select jsonb_agg(jsonb_build_object('qty', quantity, 'price', unit_pr
             from public.order_items where order_id = (current_setting('co.order1')::jsonb ->> 'id')::uuid),
   '[{"qty": 4, "price": 50000}, {"qty": 1, "price": 0}]'::jsonb,
   'the lines carry their quantities and the prices COPIED from the types (TKT-04)');
-select is((select bool_and(delivery_mode = 'separate' and holder_names = '{}')
-            from public.order_items where order_id = (current_setting('co.order1')::jsonb ->> 'id')::uuid),
-  true,
-  'delivery mode and holder names keep their defaults (ORD-19/20 arrive with 2.2)');
+select is((select delivery_mode::text from public.order_items where order_id = (current_setting('co.order1')::jsonb ->> 'id')::uuid and ticket_type_id = '00000000-0000-0000-0000-000000c0a001'),
+  'separate',
+  'a line that sends no mode keeps the default ''separate'' (the shape every order had until 2.6)');
+select is((select holder_names from public.order_items where order_id = (current_setting('co.order1')::jsonb ->> 'id')::uuid and ticket_type_id = '00000000-0000-0000-0000-000000c0a001'),
+  array['Ana Perez', 'Ana Perez · guest 2', 'Ana Perez · guest 3', 'Ana Perez · guest 4']::text[],
+  'a separate line with no names gets the ORD-20 defaults: the buyer for the first, guest numbers after');
+select is((select holder_names from public.order_items where order_id = (current_setting('co.order1')::jsonb ->> 'id')::uuid and ticket_type_id = '00000000-0000-0000-0000-000000c0a002'),
+  array['Ana Perez']::text[],
+  'a line of one needs no guest number: the buyer''s own name');
 select is(current_setting('co.order1')::jsonb -> 'expires_at' > to_jsonb(now()),
   true,
   'the call returns the expiry it wrote');
@@ -407,6 +427,152 @@ update public.ticket_types set price_minor = 99000 where id = '00000000-0000-000
 select is((select unit_price_minor from public.order_items where order_id = (current_setting('co.order1')::jsonb ->> 'id')::uuid and ticket_type_id = '00000000-0000-0000-0000-000000c0a001'),
   50000::bigint,
   'a price change after the order does not rewrite its lines');
+
+-- ---------------------------------------------------------------------------
+-- 2.6 Part 1: the line's structure — delivery mode and holder names (ORD-19/20, EVT-10)
+-- ---------------------------------------------------------------------------
+-- Shape, before any lock, in arrival order like the rest of the items pass.
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":1,"bogus":1}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'an unknown key in a line is still items_invalid (delivery_mode and holder_names are the only extras)');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":2,"delivery_mode":"solo"}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'a delivery mode that is not one of the two words is items_invalid');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":2,"delivery_mode":"Group"}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'the mode words are case-sensitive: Group is not group (the proof mime''s own strictness)');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":2,"delivery_mode":3}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'a mode that is not a json string is items_invalid');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":1,"delivery_mode":"group"}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'a group line of quantity 1 is items_invalid (ORD-19: a line of one has no choice)');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":1,"holder_names":"Ana"}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'holder_names that is not an array is items_invalid');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":2,"holder_names":["Ana",3]}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'a name that is not a string is items_invalid');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":2,"holder_names":["   "]}]'::jsonb)$$,
+  '22023', 'items_invalid',
+  'a name of only spaces cleans to nothing and is items_invalid');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, ('[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":1,"holder_names":["' || repeat('A', 201) || '"]}]')::jsonb)$$,
+  '22023', 'items_invalid',
+  'a name of 201 characters after cleaning is items_invalid (the buyer name''s own limit)');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":2,"holder_names":["A","B","C"]}]'::jsonb)$$,
+  '22023', 'names_invalid',
+  'three names for two separate entries is names_invalid (the table''s own cardinality check)');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e001'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":2,"delivery_mode":"group","holder_names":["A","B"]}]'::jsonb)$$,
+  '22023', 'names_invalid',
+  'two names on a group pass is names_invalid (a group carries one name)');
+
+-- The event's settings (EVT-10), re-read under the event row lock, per line in ticket type id order.
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e00a'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0b1","quantity":1,"holder_names":["Ana"]}]'::jsonb)$$,
+  '22023', 'names_invalid',
+  'a name on an event that collects none (recipient_names off) is names_invalid');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e00b'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0b2","quantity":3,"holder_names":["A","B"]}]'::jsonb)$$,
+  '22023', 'names_required',
+  'two names for three entries on a required event is names_required');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e00b'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0b2","quantity":4,"delivery_mode":"group"}]'::jsonb)$$,
+  '22023', 'names_required',
+  'a group pass without its one name on a required event is names_required');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e00c'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0c1","quantity":2,"delivery_mode":"separate"}]'::jsonb)$$,
+  '22023', 'delivery_mode_not_allowed',
+  'separate on an event that only allows group is delivery_mode_not_allowed');
+select throws_ok(
+  $$select public.create_order('00000000-0000-0000-0000-000000c0e00d'::uuid, 'Ana', 'x@co.dev', '0981 234 567', null, '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0d1","quantity":2,"delivery_mode":"group"}]'::jsonb)$$,
+  '22023', 'delivery_mode_not_allowed',
+  'group on an event that only allows separate is delivery_mode_not_allowed');
+
+-- An off event takes an order without names, and the rows keep '{}': no defaults are invented there
+-- (Part 2's defensive default makes the TICKET honest at issuance, not the line).
+set local role service_role;
+select set_config('co.order4', public.create_order(
+  '00000000-0000-0000-0000-000000c0e00a'::uuid,
+  'Ana', 'off@co.dev', '0981 234 567', null,
+  '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0b1","quantity":2}]'::jsonb
+)::text, true);
+reset role;
+
+select is(current_setting('co.order4')::jsonb ->> 'status', 'pending_payment',
+  'an order without names is placed on an off event');
+select is((select holder_names from public.order_items where order_id = (current_setting('co.order4')::jsonb ->> 'id')::uuid),
+  '{}'::text[],
+  'and its line keeps holder_names empty (the defaults are an optional-event rule)');
+
+-- A required event takes the names, and the CLEANED names are what is stored.
+set local role service_role;
+select set_config('co.order5', public.create_order(
+  '00000000-0000-0000-0000-000000c0e00b'::uuid,
+  'Ana', 'req@co.dev', '0981 234 567', null,
+  '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0b2","quantity":2,"holder_names":["  Luz  Sol ","Ana Perez"]}]'::jsonb
+)::text, true);
+reset role;
+
+select is(current_setting('co.order5')::jsonb ->> 'status', 'pending_payment',
+  'an order with every name is placed on a required event');
+select is((select holder_names from public.order_items where order_id = (current_setting('co.order5')::jsonb ->> 'id')::uuid),
+  array['Luz Sol', 'Ana Perez']::text[],
+  'the names are stored CLEANED (clean_one_line, the buyer name''s own cleaner)');
+
+-- Group on the group-only event: the single default is the buyer's own name.
+set local role service_role;
+select set_config('co.order6', public.create_order(
+  '00000000-0000-0000-0000-000000c0e00c'::uuid,
+  'Beto', 'grp@co.dev', '+595 981 987 654', null,
+  '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a0c1","quantity":2,"delivery_mode":"group"}]'::jsonb
+)::text, true);
+reset role;
+
+select is(current_setting('co.order6')::jsonb ->> 'status', 'pending_payment',
+  'a group pass is placed on a group-only event');
+select is((select holder_names from public.order_items where order_id = (current_setting('co.order6')::jsonb ->> 'id')::uuid),
+  array['Beto']::text[],
+  'a group''s single default name is the buyer''s own (ORD-20)');
+
+-- Back on the optional main event: a group pass with its given name, and a half-named separate line.
+set local role service_role;
+select set_config('co.order7', public.create_order(
+  '00000000-0000-0000-0000-000000c0e001'::uuid,
+  'Ana', 'grp2@co.dev', '0981 234 567', null,
+  '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a001","quantity":4,"delivery_mode":"group","holder_names":["Familia Perez"]}]'::jsonb
+)::text, true);
+reset role;
+
+select is(current_setting('co.order7')::jsonb ->> 'status', 'pending_payment',
+  'a group pass with its name is placed on the optional event');
+select is((select holder_names from public.order_items where order_id = (current_setting('co.order7')::jsonb ->> 'id')::uuid),
+  array['Familia Perez']::text[],
+  'the group''s one name is stored as given (cleaned), no guest numbering on a named group');
+
+set local role service_role;
+select set_config('co.order8', public.create_order(
+  '00000000-0000-0000-0000-000000c0e001'::uuid,
+  'Ana', 'mix@co.dev', '0981 234 567', null,
+  '[{"ticket_type_id":"00000000-0000-0000-0000-000000c0a002","quantity":3,"holder_names":["Luz"]}]'::jsonb
+)::text, true);
+reset role;
+
+select is(current_setting('co.order8')::jsonb ->> 'status', 'pending_payment',
+  'a half-named separate line is placed on the optional event');
+select is((select holder_names from public.order_items where order_id = (current_setting('co.order8')::jsonb ->> 'id')::uuid),
+  array['Luz', 'Ana · guest 2', 'Ana · guest 3']::text[],
+  'the given name fills the first place and the defaults the rest, numbered from 2 (ORD-20)');
 
 -- ---------------------------------------------------------------------------
 -- Side effects: a buyer's order touches no audit and no e-mail
