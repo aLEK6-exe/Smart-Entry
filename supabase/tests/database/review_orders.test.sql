@@ -1,8 +1,9 @@
--- Tests for reviewing a buyer's payment (step 2.5): public.approve_order and public.reject_order,
--- their grants (authenticated only: the organizer's browser client, never anon), every refusal rule
--- in the migration header's order, the reason's cleaning and limits (the database's own, never the
--- action's word), what they write (status, the cleared or overwritten reason, reviewed_by/at), what
--- they refuse to write (expires_at, e-mails, tickets), and the audit entries.
+-- Tests for reviewing a buyer's payment (steps 2.5 and 2.6 Part 2): public.approve_order and
+-- public.reject_order, their grants (authenticated only: the organizer's browser client, never
+-- anon), every refusal rule in the migration headers' order, the reason's cleaning and limits (the
+-- database's own, never the action's word), what they write (status, the cleared or overwritten
+-- reason, reviewed_by/at, and — for the approval — the TICKETS of ORD-22, issued in the same
+-- transaction), what they refuse to write (expires_at, e-mails), and the audit entries.
 -- Run with:  npm run db:test   (npx supabase test db)
 -- Everything happens in one transaction that is rolled back at the end.
 --
@@ -18,12 +19,12 @@
 --
 -- Not covered here (and why): order_not_found after the lock (orders are never deleted from the app,
 -- so the row cannot vanish between the two reads — the message exists so the function is honest on
--- its own), the tickets and e-mails of approval (2.6 and 2.7), and what the QUEUE looks like (Part 3,
--- the page). Concurrency: both functions share one row lock with attach_payment_proof and 2.8's job;
+-- its own), the e-mails of approval (2.7's plumbing), and what the QUEUE looks like (2.5 Part 3, the
+-- page). Concurrency: both functions share one row lock with attach_payment_proof and 2.8's job;
 -- the lock itself is not re-proved here (the create_order concurrency suite owns that machinery).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(64);
+select plan(81);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (inserted as the postgres role, which bypasses RLS)
@@ -90,6 +91,28 @@ insert into public.orders (id, event_id, reference, buyer_name, buyer_email, buy
   ('00000000-0000-0000-0000-00000000c30f', '00000000-0000-0000-0000-00000000c201', 'RVREF015', 'Ola', 'ola@rv.dev', '0981 111 015', 'proof_submitted', 10000, 'USD', now() + interval '30 minutes', null, now() - interval '1 hour', now() - interval '1 hour'),
   ('00000000-0000-0000-0000-00000000c310', '00000000-0000-0000-0000-00000000c201', 'RVREF016', 'Pia', 'pia@rv.dev', '0981 111 016', 'proof_submitted', 10000, 'USD', now() + interval '30 minutes', null, now() - interval '1 hour', now() - interval '1 hour');
 
+-- 2.6 Part 2 fixtures: two ticket types on the main event and four orders WITH LINES, so the
+-- approvals issue real tickets — c311 three separate tickets with names · c312 one group pass ·
+-- c313 a LEGACY line with no names (the defensive default) · c314 two lines, one per mode.
+insert into public.ticket_types (id, event_id, name, price_minor, quantity) values
+  ('00000000-0000-0000-0000-00000000c2b1', '00000000-0000-0000-0000-00000000c201', 'RV General', 1000, 100),
+  ('00000000-0000-0000-0000-00000000c2b2', '00000000-0000-0000-0000-00000000c201', 'RV VIP', 2000, 100);
+
+insert into public.orders (id, event_id, reference, buyer_name, buyer_email, buyer_phone, status, total_minor, currency, expires_at, created_at, updated_at) values
+  ('00000000-0000-0000-0000-00000000c311', '00000000-0000-0000-0000-00000000c201', 'RVREF017', 'Zoe', 'zoe@rv.dev', '0981 111 017', 'proof_submitted', 3000, 'USD', now() + interval '30 minutes', now() - interval '1 hour', now() - interval '1 hour'),
+  ('00000000-0000-0000-0000-00000000c312', '00000000-0000-0000-0000-00000000c201', 'RVREF018', 'Paz', 'paz@rv.dev', '0981 111 018', 'proof_submitted', 8000, 'USD', now() + interval '30 minutes', now() - interval '1 hour', now() - interval '1 hour'),
+  ('00000000-0000-0000-0000-00000000c313', '00000000-0000-0000-0000-00000000c201', 'RVREF019', 'Rocio', 'roci@rv.dev', '0981 111 019', 'proof_submitted', 2000, 'USD', now() + interval '30 minutes', now() - interval '1 hour', now() - interval '1 hour'),
+  ('00000000-0000-0000-0000-00000000c314', '00000000-0000-0000-0000-00000000c201', 'RVREF020', 'Tito', 'tito@rv.dev', '0981 111 020', 'proof_submitted', 6000, 'USD', now() + interval '30 minutes', now() - interval '1 hour', now() - interval '1 hour');
+
+insert into public.order_items (order_id, event_id, ticket_type_id, quantity, unit_price_minor, delivery_mode, holder_names) values
+  ('00000000-0000-0000-0000-00000000c311', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c2b1', 3, 1000, 'separate', array['Luz', 'Bo', 'Cai']),
+  ('00000000-0000-0000-0000-00000000c312', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c2b2', 4, 2000, 'group', array['Familia Paz']),
+  ('00000000-0000-0000-0000-00000000c313', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c2b1', 2, 1000, 'separate', '{}'::text[]),
+  ('00000000-0000-0000-0000-00000000c314', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c2b1', 2, 1000, 'separate', array['Ana', 'Bo']),
+  ('00000000-0000-0000-0000-00000000c314', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c2b2', 2, 2000, 'group', array['Pareja Tito']);
+
+select set_config('rv.tickets_before', (select count(*)::text from public.tickets), true);
+
 select set_config('rv.audit_before', (select count(*)::text from public.audit_log), true);
 select set_config('rv.email_before', (select count(*)::text from public.email_log), true);
 select set_config('rv.c301_expires', (select expires_at::text from public.orders where id = '00000000-0000-0000-0000-00000000c301'), true);
@@ -98,16 +121,21 @@ select set_config('rv.c301_expires', (select expires_at::text from public.orders
 -- Grants: the organizer's browser client may call them, nobody else
 -- ---------------------------------------------------------------------------
 set local role anon;
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '42501',
   'permission denied for function approve_order',
   'anon (a browser with the publishable key) cannot call approve_order');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c301', 'no')$$, '42501',
   'permission denied for function reject_order',
   'anon cannot call reject_order either');
+-- One door, one shape (2.6 Part 2): the 2.5 single-argument signature was DROPPED, not overloaded —
+-- an old approve_order that issues no tickets is exactly the drift a single door exists to prevent.
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301'::uuid)$$, '42883',
+  'function public.approve_order(uuid) does not exist',
+  'the one-argument approve_order is gone: one door, one shape');
 
 set local role authenticated;
 select set_config('request.jwt.claims', '{"role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '28000',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '28000',
   'not authenticated',
   'a request without a signed-in user cannot call approve_order');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c301', 'no')$$, '28000',
@@ -120,79 +148,89 @@ select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c
 -- ---------------------------------------------------------------------------
 -- door staff
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca04","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '42501',
   'not allowed', 'door staff cannot approve an order');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c301', 'no')$$, '42501',
   'not allowed', 'door staff cannot reject an order either');
 -- an RRPP
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca05","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '42501',
   'not allowed', 'an RRPP cannot approve an order');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c301', 'no')$$, '42501',
   'not allowed', 'an RRPP cannot reject an order either');
 -- a stranger
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ce01","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '42501',
   'not allowed', 'a stranger cannot approve an order');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c301', 'no')$$, '42501',
   'not allowed', 'a stranger cannot reject an order either');
 -- a removed owner
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca07","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '42501',
   'not allowed', 'a removed owner cannot approve an order');
 -- a platform admin (admins use the server, and the matrix gives them no review power anyway)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000cd01","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '42501',
   'not allowed', 'a platform admin cannot approve an order through the browser');
 -- cross-organization, both directions: an order belongs to its own event's team only
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000cb01","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$, '42501',
   'not allowed', 'org B''s owner cannot approve org A''s order');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca01","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30c')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30c', 1::smallint)$$, '42501',
   'not allowed', 'org A''s owner cannot approve org B''s order');
 -- unknown and missing ids answer "not allowed", so nobody can probe which orders exist
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000cbad')$$, '42501',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000cbad', 1::smallint)$$, '42501',
   'not allowed', 'an unknown order answers "not allowed" for approve_order');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000cbad', 'no')$$, '42501',
   'not allowed', 'an unknown order answers "not allowed" for reject_order too');
-select throws_ok($$select public.approve_order(null)$$, '42501',
+select throws_ok($$select public.approve_order(null, 1::smallint)$$, '42501',
   'not allowed', 'a missing order id answers "not allowed" as well');
 
 -- ---------------------------------------------------------------------------
 -- The status: exactly proof_submitted (authority outranks it, so these run as the owner)
 -- ---------------------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca01","role":"authenticated"}', true);
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c305')$$, 'P0001',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c305', 1::smallint)$$, 'P0001',
   'order_not_reviewable', 'pending_payment has no proof to judge: not reviewable');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c305', 'no')$$, 'P0001',
   'order_not_reviewable', 'pending_payment cannot be rejected either');
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c306')$$, 'P0001',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c306', 1::smallint)$$, 'P0001',
   'order_not_reviewable', 'a rejected order waits on the buyer''s new proof: not reviewable');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c306', 'no')$$, 'P0001',
   'order_not_reviewable', 'a rejected order cannot be rejected again');
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c307')$$, 'P0001',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c307', 1::smallint)$$, 'P0001',
   'order_not_reviewable', 'an approved order is closed');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c307', 'no')$$, 'P0001',
   'order_not_reviewable', 'an approved order cannot be rejected');
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c308')$$, 'P0001',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c308', 1::smallint)$$, 'P0001',
   'order_not_reviewable', 'an expired order is closed');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c308', 'no')$$, 'P0001',
   'order_not_reviewable', 'an expired order cannot be rejected');
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c309')$$, 'P0001',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c309', 1::smallint)$$, 'P0001',
   'order_not_reviewable', 'a voided order is closed');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c309', 'no')$$, 'P0001',
   'order_not_reviewable', 'a voided order cannot be rejected');
 
 -- The hold: the same refusal attach_payment_proof makes, so "still alive" has one definition
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30a')$$, 'P0001',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30a', 1::smallint)$$, 'P0001',
   'hold_expired', 'the deadline passed: approving an expired hold is hold_expired');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c30a', 'no')$$, 'P0001',
   'hold_expired', 'rejecting an expired hold is hold_expired too');
-select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30b')$$, 'P0001',
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30b', 1::smallint)$$, 'P0001',
   'hold_expired', 'an order that was never given a deadline fails the same way');
 select throws_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c30b', 'no')$$, 'P0001',
   'hold_expired', 'and so does rejecting it');
+
+-- The signing kid (2.6 Part 2): last of the rules, exactly where the reason's rule sits in reject —
+-- authority, state and hold outrank it — and BEFORE the first write, so a refused kid changes nothing.
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca01","role":"authenticated"}', true);
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30f', 0::smallint)$$, '22023',
+  'kid_invalid', 'a kid of 0 is kid_invalid (the ids run 1..255)');
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30f', 256::smallint)$$, '22023',
+  'kid_invalid', 'a kid of 256 is kid_invalid too');
+select throws_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30f', null)$$, '22023',
+  'kid_invalid', 'a missing kid is kid_invalid: the row records which key minted the QR, and no row may guess');
 
 -- ---------------------------------------------------------------------------
 -- The reason: required, cleaned by the database, counted in characters, refused whole
@@ -221,7 +259,7 @@ select is((select count(*)::text from public.email_log), current_setting('rv.ema
 -- ---------------------------------------------------------------------------
 -- Approve: the owner's happy path, and what the write leaves behind
 -- ---------------------------------------------------------------------------
-select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301')$$,
+select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c301', 1::smallint)$$,
   'the owner approves a proof_submitted order');
 select is(
   (select jsonb_build_object('status', status::text, 'reason', reject_reason, 'reviewer', reviewed_by::text, 'at', reviewed_at is not null)
@@ -247,23 +285,23 @@ select is(
 select is(
   (select metadata from public.audit_log
    where action = 'order.approved' and entity_id = '00000000-0000-0000-0000-00000000c301'),
-  '{"status": {"from": "proof_submitted", "to": "approved"}}'::jsonb,
-  'approve metadata records the move, and no reject_reason key when there was none to clear');
+  '{"status": {"from": "proof_submitted", "to": "approved"}, "tickets_issued": 0}'::jsonb,
+  'approve metadata records the move and the zero tickets of a line-less order, and no reject_reason key when there was none to clear');
 
 -- Approve clears a stale reason (the rejected-then-re-uploaded order)
-select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c303')$$,
+select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c303', 1::smallint)$$,
   'the owner approves an order that still carries its previous rejection''s reason');
 select is((select reject_reason is null from public.orders where id = '00000000-0000-0000-0000-00000000c303'),
   true, 'approve clears the stale reason: an approved order carries no old rejection under its badge');
 select is(
   (select metadata from public.audit_log
    where action = 'order.approved' and entity_id = '00000000-0000-0000-0000-00000000c303'),
-  '{"reject_reason": "cleared", "status": {"from": "proof_submitted", "to": "approved"}}'::jsonb,
+  '{"reject_reason": "cleared", "status": {"from": "proof_submitted", "to": "approved"}, "tickets_issued": 0}'::jsonb,
   'the audit entry says the reason was cleared, without keeping its words');
 
 -- A manager approves (the matrix: owner and manager, both full organizers)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca02","role":"authenticated"}', true);
-select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30d')$$,
+select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30d', 1::smallint)$$,
   'a manager approves an order');
 select is(
   (select status::text = 'approved' and reviewed_by = '00000000-0000-0000-0000-00000000ca02'::uuid
@@ -272,7 +310,7 @@ select is(
 
 -- A payment reviewer approves (the matrix''s specialist: review and nothing else)
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca03","role":"authenticated"}', true);
-select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30e')$$,
+select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c30e', 1::smallint)$$,
   'a payment reviewer approves an order');
 select is(
   (select status::text = 'approved' and reviewed_by = '00000000-0000-0000-0000-00000000ca03'::uuid
@@ -280,8 +318,64 @@ select is(
   true, 'the reviewer''s approval lands and reviewed_by is the reviewer');
 
 -- ---------------------------------------------------------------------------
+-- The issuance (2.6 Part 2, ORD-22): the approval writes the order's tickets in the same
+-- transaction — the reviewer's approvals above had no lines, so they issued zero; these four
+-- carry every shape a line can take. The approvals stay under the reviewer (approving is their
+-- power); the READS then run as the OWNER, on purpose: tickets are owner/manager/admin reading
+-- (schema v0's policy), so a reviewer who issues tickets they cannot read is the DESIGN — the
+-- same line the audit log draws (2.5's finding), pinned as its own check right below.
+-- ---------------------------------------------------------------------------
+select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c311', 1::smallint)$$,
+  'the reviewer approves a three-entry separate order');
+select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c312', 1::smallint)$$,
+  'the reviewer approves a group-pass order');
+select lives_ok($$select public.approve_order('00000000-0000-0000-0000-00000000c313', 1::smallint)$$,
+  'the reviewer approves a legacy order whose line predates the names');
+select is((select public.approve_order('00000000-0000-0000-0000-00000000c314'::uuid, 1::smallint)::text),
+  '{"id": "00000000-0000-0000-0000-00000000c314", "status": "approved", "tickets_issued": 3}',
+  'the return says what happened: the order, the move, and how many tickets were issued');
+select is((select count(*) from public.tickets where order_id = '00000000-0000-0000-0000-00000000c311'),
+  0::bigint,
+  'a payment reviewer cannot read tickets, not even the ones their approvals just issued (tickets are owner/manager/admin reading, the same line the audit log draws)');
+
+-- The owner reads what the reviewer issued (the claims switch, exactly like the audit metadata
+-- checks below: assert as a role that may read what you assert).
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca01","role":"authenticated"}', true);
+select is(
+  (select jsonb_agg(jsonb_build_object('name', t.holder_name, 'entries', t.entries) order by t.holder_name)
+     from public.tickets t where t.order_id = '00000000-0000-0000-0000-00000000c311'),
+  '[{"entries": 1, "name": "Bo"}, {"entries": 1, "name": "Cai"}, {"entries": 1, "name": "Luz"}]'::jsonb,
+  'a separate line issues one ticket PER PERSON, each admitting one, the names copied from the line');
+select is(
+  (select bool_and(t.kid = 1 and t.status = 'issued' and t.order_item_id is not null
+                      and t.event_id = '00000000-0000-0000-0000-00000000c201'
+                      and t.ticket_type_id = '00000000-0000-0000-0000-00000000c2b1')
+     from public.tickets t where t.order_id = '00000000-0000-0000-0000-00000000c311'),
+  true,
+  'every ticket carries the kid it was issued under, the issued status, its line, its type and its event');
+
+select is(
+  (select jsonb_agg(jsonb_build_object('name', t.holder_name, 'entries', t.entries))
+     from public.tickets t where t.order_id = '00000000-0000-0000-0000-00000000c312'),
+  '[{"entries": 4, "name": "Familia Paz"}]'::jsonb,
+  'a group line issues ONE ticket admitting the line''s four people under its one name');
+
+select is(
+  (select jsonb_agg(jsonb_build_object('name', t.holder_name, 'entries', t.entries) order by t.holder_name)
+     from public.tickets t where t.order_id = '00000000-0000-0000-0000-00000000c313'),
+  '[{"entries": 1, "name": "Rocio"}, {"entries": 1, "name": "Rocio · guest 2"}]'::jsonb,
+  'a line without names reads the order''s buyer at issuance, the same guest rule create_order uses');
+
+select is((select count(*) from public.tickets where order_id = '00000000-0000-0000-0000-00000000c314'),
+  3::bigint,
+  'two lines issue 2 + 1 tickets: separate per person, the group pass as one');
+
+-- ---------------------------------------------------------------------------
 -- Reject: the reason stored, cleaned and overwritten
 -- ---------------------------------------------------------------------------
+-- The claims return to the reviewer: the section's first two rejects are theirs (the ticket reads
+-- above borrowed the owner's eyes, and give them back here).
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca03","role":"authenticated"}', true);
 select lives_ok($$select public.reject_order('00000000-0000-0000-0000-00000000c302', 'El monto no coincide.')$$,
   'a payment reviewer rejects an order with a reason');
 select is(
@@ -323,13 +417,28 @@ select is(
   true, 'the stored reason is 500 characters of emoji, stored whole and never cut short');
 
 -- ---------------------------------------------------------------------------
--- Side effects: exactly eight audit entries (one per write), and no e-mail rows
+-- Side effects: exactly twelve audit entries (one per write), and no e-mail rows
 -- ---------------------------------------------------------------------------
-select is(((select count(*) from public.audit_log) - current_setting('rv.audit_before')::bigint)::text, '8',
-  'exactly eight audit entries: four approved (c301, c303, c30d, c30e) and four rejected (c302, c304, c30f, c310)');
+select is(((select count(*) from public.audit_log) - current_setting('rv.audit_before')::bigint)::text, '12',
+  'exactly twelve audit entries: four 2.5 approvals, four rejections and the four 2.6 approvals');
 -- ...and the email log never moved (the count check above reads as the owner, who sees them all).
 select is((select count(*)::text from public.email_log), current_setting('rv.email_before'),
   'no review wrote an e-mail row (2.7''s e-mails ride the same approval, later)');
+
+-- ---------------------------------------------------------------------------
+-- The tickets exist exactly where approval put them (2.6 Part 2): nowhere else
+-- ---------------------------------------------------------------------------
+select is((select count(*) from public.tickets where order_id = '00000000-0000-0000-0000-00000000c302'),
+  0::bigint,
+  'reject issues no tickets (c302 was rejected with everything its order had)');
+select is(
+  (select count(*) from public.tickets
+   where order_id not in ('00000000-0000-0000-0000-00000000c311', '00000000-0000-0000-0000-00000000c312',
+                          '00000000-0000-0000-0000-00000000c313', '00000000-0000-0000-0000-00000000c314')),
+  0::bigint,
+  'no tickets exist outside the four approvals: refusals, rejections and untouched orders issue none');
+select is(((select count(*) from public.tickets) - current_setting('rv.tickets_before')::bigint)::text, '9',
+  'exactly nine tickets were issued: 3 + 1 + 2 + 3 (the database started empty of them)');
 
 select * from finish();
 rollback;

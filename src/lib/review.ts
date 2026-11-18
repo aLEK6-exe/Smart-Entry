@@ -3,8 +3,10 @@
 // mapped to friendly keys. Pure rules, no I/O, testable without a server — the same division as
 // members.ts and org-settings.ts: the page decides, this file is the decision's arithmetic.
 //
-// WHAT PART 2 WILL BUILD (the header is its spec — the sql-drift test pins that they agree):
-//   public.approve_order(p_order)        -> {id, status}
+// WHAT THE DATABASE OFFERS (the header is its spec — the sql-drift test pins that they agree):
+//   public.approve_order(p_order, p_kid)   -> {id, status, tickets_issued} (2.6 Part 2: the approval
+//                                            issues the order's tickets in the same transaction,
+//                                            under the signing kid the action passes — FRD-01)
 //   public.reject_order(p_order, p_reason) -> {id, status}
 // Both granted to authenticated, authority = owner, manager or payment_reviewer of the order's
 // event (the matrix's approve/reject row; platform admins keep going through the server). Both take
@@ -22,6 +24,12 @@
 //                                      mapped to not_reviewable: the order is simply not waiting
 //   reason_invalid           [22023]  a reason that fails cleanRejectReason here (the database
 //                                      re-cleans and re-counts; the action's word is never trusted)
+//   kid_invalid              [22023]  a signing kid outside 1..255 — a server misconfiguration
+//                                      (SIGNING_KID), never the organizer's mistake, so it reads
+//                                      generic: the queue's "try again" text and the server log is
+//                                      where the answer lives. The message check must outrank the
+//                                      22023 catch-all below, which otherwise reads it as a
+//                                      reason problem.
 //
 // DECISIONS (from the step's plan in requirements.md §0, Part 1):
 //   * The reason is REQUIRED. ORD-10 sends the buyer the reason; an empty reason is a silent
@@ -102,6 +110,9 @@ type DbError = { message?: string | null; code?: string | null };
  */
 export function mapReviewError(error: DbError): ReviewError {
   const message = error.message ?? "";
+  // kid_invalid shares reason_invalid's SQLSTATE (22023) but is nothing like it: the code would read
+  // it as a reason problem and lie to the organizer. The message wins.
+  if (message.includes("kid_invalid")) return "generic";
   if (message.includes("order_not_found") || error.code === "P0002") return "order_not_found";
   if (message.includes("order_not_reviewable") || message.includes("hold_expired")) {
     return "not_reviewable";
@@ -122,15 +133,21 @@ export function mapReviewError(error: DbError): ReviewError {
 // The result, read back
 // ---------------------------------------------------------------------------
 
-/** What both review functions return: enough for the page to say what happened, nothing more. */
+/** What the review functions return: enough for the page to say what happened, nothing more. */
 export type ReviewResult = {
   id: string;
   status: OrderStatus;
+  /**
+   * How many tickets the approval issued (2.6 Part 2). Null when the result carries no count —
+   * reject_order's answer, which issues nothing and says nothing.
+   */
+  ticketsIssued: number | null;
 };
 
 /**
  * The sceptic reader (the readOrderResult habit): a result that does not read back — a wrong uuid,
- * a status outside the enum — is null, because a result nobody can act on is not a result.
+ * a status outside the enum, a tickets_issued that is not a whole number of tickets — is null,
+ * because a result nobody can act on is not a result.
  */
 export function readReviewResult(data: unknown): ReviewResult | null {
   if (typeof data !== "object" || data === null) return null;
@@ -140,5 +157,12 @@ export function readReviewResult(data: unknown): ReviewResult | null {
     return null;
   }
   if (!isOrderStatus(status)) return null;
-  return { id, status };
+  // tickets_issued: absent means reject's answer (null); present means it must be a whole number of
+  // tickets — anything else is a drifted shape, and a drifted shape is refused whole.
+  if ("tickets_issued" in row) {
+    const count = row.tickets_issued;
+    if (typeof count !== "number" || !Number.isInteger(count) || count < 0) return null;
+    return { id, status, ticketsIssued: count };
+  }
+  return { id, status, ticketsIssued: null };
 }

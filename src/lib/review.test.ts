@@ -93,6 +93,13 @@ describe("mapReviewError", () => {
     expect(mapReviewError({ message: "hold_expired" })).toBe("not_reviewable");
   });
 
+  it("reads kid_invalid as generic although it shares reason_invalid's SQLSTATE", () => {
+    // A server misconfiguration (SIGNING_KID), not the organizer's mistake: the message must
+    // outrank the 22023 catch-all, which would read it as a reason problem and lie.
+    expect(mapReviewError({ message: "kid_invalid", code: "22023" })).toBe("generic");
+    expect(mapReviewError({ message: "kid_invalid" })).toBe("generic");
+  });
+
   it("says generic for anything it does not know", () => {
     expect(mapReviewError({})).toBe("generic");
     expect(mapReviewError({ message: "connection refused" })).toBe("generic");
@@ -103,8 +110,31 @@ describe("readReviewResult", () => {
   const ID = "00000000-0000-0000-0000-000000000001";
 
   it("reads back what the functions return", () => {
-    expect(readReviewResult({ id: ID, status: "approved" })).toEqual({ id: ID, status: "approved" });
-    expect(readReviewResult({ id: ID, status: "rejected" })).toEqual({ id: ID, status: "rejected" });
+    expect(readReviewResult({ id: ID, status: "approved" })).toEqual({
+      id: ID,
+      status: "approved",
+      ticketsIssued: null,
+    });
+    expect(readReviewResult({ id: ID, status: "rejected" })).toEqual({ id: ID, status: "rejected", ticketsIssued: null });
+  });
+
+  it("reads the approval's count, and only as a whole number of tickets", () => {
+    expect(readReviewResult({ id: ID, status: "approved", tickets_issued: 3 })).toEqual({
+      id: ID,
+      status: "approved",
+      ticketsIssued: 3,
+    });
+    expect(readReviewResult({ id: ID, status: "approved", tickets_issued: 0 })).toEqual({
+      id: ID,
+      status: "approved",
+      ticketsIssued: 0,
+    });
+    // A count that is not a whole number of tickets is a drifted shape, and a drifted shape is
+    // refused whole — the same scepticism as a wrong uuid.
+    expect(readReviewResult({ id: ID, status: "approved", tickets_issued: "3" })).toBeNull();
+    expect(readReviewResult({ id: ID, status: "approved", tickets_issued: 1.5 })).toBeNull();
+    expect(readReviewResult({ id: ID, status: "approved", tickets_issued: -1 })).toBeNull();
+    expect(readReviewResult({ id: ID, status: "approved", tickets_issued: null })).toBeNull();
   });
 
   it("refuses a wrong uuid, a status outside the enum, and shapes that are not rows", () => {

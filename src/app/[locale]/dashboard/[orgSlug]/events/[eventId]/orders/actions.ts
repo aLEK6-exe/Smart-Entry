@@ -8,6 +8,7 @@ import {
   readReviewResult,
 } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
+import { ticketSigner } from "@/lib/ticket-signer-server";
 import type { ReviewActionState } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
@@ -75,7 +76,13 @@ export async function approveOrder(
   formData: FormData,
 ): Promise<ReviewActionState> {
   return reviewAction(formData, async (supabase, orderId) => {
-    const { data, error } = await supabase.rpc("approve_order", { p_order: orderId });
+    // The signing kid rides the approval (2.6 Part 2): the tickets the approval issues record which
+    // key minted the QRs the buyer will hold. No usable key on this server means no approval — the
+    // ticket is load-bearing (unlike the order link), and issuing rows nothing can sign is worse
+    // than refusing the press. The buyer's page is never revalidated either way (the header above).
+    const signer = ticketSigner();
+    if (signer === null) return { status: "error", error: "generic" };
+    const { data, error } = await supabase.rpc("approve_order", { p_order: orderId, p_kid: signer.kid });
     if (error) return { status: "error", error: mapReviewError(error) };
     // A result that does not read back is not a result (readReviewResult): refuse rather than
     // act on a shape nobody can name.
