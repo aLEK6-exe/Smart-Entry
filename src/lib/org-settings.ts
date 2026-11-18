@@ -56,8 +56,8 @@ export function cleanOneLine(raw: unknown): string {
   return blankControlChars(raw).replace(/\s+/g, " ").trim();
 }
 
-/** Several lines (the notes): each line cleaned like one line, at most one blank line in a row. */
-function cleanMultiLine(raw: unknown): string {
+/** Several lines (the notes; the review's rejection reason, 2.5): each line cleaned like one line, at most one blank line in a row. */
+export function cleanMultiLine(raw: unknown): string {
   if (typeof raw !== "string") return "";
   return raw
     .split(/\r\n|\r|\n/)
