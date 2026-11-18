@@ -2,7 +2,7 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useRef, useState } from "react";
+import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
@@ -180,11 +180,14 @@ export function CheckoutForm({
   // typed. The mode lives in state even when no picker is shown — a group-only event's lines are
   // group passes from the first render — and the first name field of every line is pre-filled
   // with the buyer's name until the buyer types there (the ref remembers which lines those are).
-  const structureSettings = {
-    allowSeparate: event.allowSeparate,
-    allowGroup: event.allowGroup,
-    recipientNames: event.recipientNames,
-  };
+  const structureSettings = useMemo(
+    () => ({
+      allowSeparate: event.allowSeparate,
+      allowGroup: event.allowGroup,
+      recipientNames: event.recipientNames,
+    }),
+    [event.allowSeparate, event.allowGroup, event.recipientNames],
+  );
   const defaultMode = defaultDeliveryMode(structureSettings);
   const [modes, setModes] = useState<Record<string, DeliveryMode>>({});
   const [holders, setHolders] = useState<Record<string, string[]>>({});
@@ -240,7 +243,12 @@ export function CheckoutForm({
       let changed = false;
       const next: Record<string, string[]> = { ...current };
       for (const type of types) {
-        if ((quantities[type.id] ?? 0) === 0) continue;
+        const quantity = quantities[type.id] ?? 0;
+        if (quantity === 0) continue;
+        // Only lines whose name fields EXIST: a names-off event renders none, so its lines carry
+        // no prefill either — the confirmation must not show a holder name no field ever asked
+        // for (found by hand in the 2.6 Part 5 test).
+        if (!nameFieldsVisible(quantity, structureSettings)) continue;
         if (untouchedFirst.current.has(type.id)) continue;
         const line = current[type.id] ?? [];
         if ((line[0] ?? "") === buyer.name) continue;
@@ -249,7 +257,7 @@ export function CheckoutForm({
       }
       return changed ? next : current;
     });
-  }, [buyer.name, types, quantities]);
+  }, [buyer.name, types, quantities, structureSettings]);
 
   // The live summary, from the page's prices. The placed order's own total is what the
   // confirmation shows: the server copied the price under the lock, and this is display only.
@@ -591,10 +599,14 @@ function SummaryList({
       {lines.map((line) => (
         <li key={line.id} className="flex items-baseline justify-between gap-4 font-body text-sm">
           <div className="flex min-w-0 flex-col gap-0.5">
-            <span className="min-w-0">{t("summaryLine", { quantity: line.quantity, name: line.name })}</span>
-            {line.structureText !== null && (
-              <span className="text-fg-muted">{line.structureText}</span>
-            )}
+            {/* The structure joins the line inline (ORD-21: "4 × General, group pass, 1 QR"), the
+                same one-line shape the buyer's status page shows — one product, one voice. */}
+            <span className="min-w-0">
+              {t("summaryLine", { quantity: line.quantity, name: line.name })}
+              {line.structureText !== null && (
+                <span className="text-fg-muted"> · {line.structureText}</span>
+              )}
+            </span>
             {line.holderNames !== null && line.holderNames.length > 0 && (
               <span className="text-fg-muted">
                 {t("holderNamesLabel")}: {line.holderNames.join(" · ")}
