@@ -686,7 +686,31 @@
     },
     "emailSent": "Tickets e-mailed.",
     "emailFailed": "We could not send the e-mail. The delivery log is below.",
-    "emailSkipped": "E-mail is not connected on this server; the tickets stand."
+    "emailSkipped": "E-mail is not connected on this server; the tickets stand.",
+    "resendButton": "Resend tickets",
+    "resending": "Resending…",
+    "logHeading": "Deliveries for this order",
+    "logTypes": {
+      "tickets": "Tickets",
+      "order_links": "Order links",
+      "rejection": "Rejection",
+      "proof_notice": "Proof notice"
+    },
+    "logStatuses": {
+      "sent": "sent",
+      "failed": "failed",
+      "skipped": "skipped"
+    }
+  },
+  "Resend": {
+    "title": "Recover your orders",
+    "heading": "Recover your orders",
+    "intro": "Type the e-mail you bought with and we will send your order links.",
+    "emailLabel": "E-mail",
+    "emailInvalid": "Type a valid e-mail address.",
+    "submitButton": "Send links",
+    "sending": "Sending…",
+    "done": "If that e-mail has orders, a message with the links is on its way. If you do not see it, check spam or wait a few minutes before asking again."
   },
   "TicketEmail": {
     "subject": "Your tickets — {title}",

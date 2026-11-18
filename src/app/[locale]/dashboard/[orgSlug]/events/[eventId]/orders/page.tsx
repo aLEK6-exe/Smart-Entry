@@ -3,6 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { getPathname, Link, redirect } from "@/i18n/navigation";
 import { DEFAULT_FORMAT_LOCALE } from "@/lib/constants";
+import { readEmailLogRows, type EmailLogEntry } from "@/lib/email-log";
 import { ORDER_STATUSES, orderBadgeTone, orderHolding } from "@/lib/order-status";
 import { PROOF_BUCKET } from "@/lib/payment-proof";
 import { can, type OrgRole } from "@/lib/permissions";
@@ -18,6 +19,7 @@ import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { formatPriceMinor } from "@/lib/ticket-types";
 import { loadReviewOrders, loadTicketTypeNames } from "./load-review-orders";
 import { ProofPreview } from "./proof-preview";
+import { ResendTicketsButton } from "./resend-button";
 import { ReviewControls } from "./review-controls";
 
 // A value that is not a UUID makes Postgres throw when it is compared with a uuid column, so it
@@ -141,6 +143,40 @@ export default async function OrdersPage({
         .createSignedUrl(order.proof.storagePath, 300);
       if (data && typeof data.signedUrl === "string" && data.signedUrl !== "") {
         proofUrls.set(order.id, data.signedUrl);
+      }
+    }
+  }
+
+  // 2.7 Part 5: the per-order DELIVERY LOG (DLV-04's organizer half). Read through the SIGNED-IN
+  // organizer's client — never the service role — so row-level security is the gate: the email_log
+  // read policy is owner, manager and admin, so a payment_reviewer's identical query returns
+  // nothing and their rows simply carry no block (the log is the money team's trail, not the
+  // reviewer's). One query for the filtered orders' ids, grouped here, read per order with
+  // readEmailLogRows' all-or-nothing (an organizer shown two of three sends would trust a log that
+  // lies — a row that will not vouch draws no block, the same silence as a reviewer's).
+  const emailLogs = new Map<string, readonly EmailLogEntry[]>();
+  if (!loadFailed && filtered.length > 0) {
+    const { data: logRows } = await supabase
+      .from("email_log")
+      .select("id, order_id, type, status, provider_id, error, created_at")
+      .in(
+        "order_id",
+        filtered.map((order) => order.id),
+      )
+      .order("created_at", { ascending: false });
+    if (Array.isArray(logRows)) {
+      const byOrder = new Map<string, unknown[]>();
+      for (const row of logRows) {
+        if (typeof row !== "object" || row === null) continue;
+        const orderId = (row as Record<string, unknown>).order_id;
+        if (typeof orderId !== "string") continue;
+        const list = byOrder.get(orderId) ?? [];
+        list.push(row);
+        byOrder.set(orderId, list);
+      }
+      for (const [orderId, rows] of byOrder) {
+        const entries = readEmailLogRows(rows);
+        if (entries !== null && entries.length > 0) emailLogs.set(orderId, entries);
       }
     }
   }
@@ -315,6 +351,46 @@ export default async function OrdersPage({
                           <p className="whitespace-pre-line">{order.rejectReason}</p>
                         </div>
                       )}
+                    {/* 2.7 Part 5, DLV-03's organizer half: the resend on an approved row (the
+                        sender itself re-checks the status, so a stale press sends nothing). */}
+                    {order.status === "approved" && (
+                      <ResendTicketsButton orgId={org.id} eventId={event.id} orderId={order.id} />
+                    )}
+                    {/* 2.7 Part 5, DLV-04: the per-order delivery log. Each row names what left,
+                        when, and how it ended — the error word is the log's own sanitized word,
+                        never an address (the log is append-only). Owners and managers only: the
+                        query above already decided, through RLS, who holds this trail. */}
+                    {emailLogs.has(order.id) && (
+                      <div className="flex flex-col gap-1 rounded-xl border border-white/15 p-3 text-sm">
+                        <span className="opacity-70">{t("logHeading")}</span>
+                        <ul className="flex flex-col gap-0.5">
+                          {emailLogs.get(order.id)!.map((entry) => {
+                            const at = instant(entry.createdAt);
+                            return (
+                              <li key={entry.id}>
+                                {t(`logTypes.${entry.type}`)}
+                                {" · "}
+                                <span
+                                  className={
+                                    entry.status === "failed"
+                                      ? "text-amber-300"
+                                      : entry.status === "sent"
+                                        ? "text-emerald-300"
+                                        : "opacity-70"
+                                  }
+                                >
+                                  {t(`logStatuses.${entry.status}`)}
+                                </span>
+                                {at !== null && <span className="opacity-70"> · {at}</span>}
+                                {entry.error !== null && (
+                                  <span className="opacity-70"> · {entry.error}</span>
+                                )}
+                              </li>
+                            );
+                          })}
+                        </ul>
+                      </div>
+                    )}
                   </li>
                 );
               })}

@@ -127,3 +127,21 @@ export async function rejectOrder(
     return { status: "idle", email };
   });
 }
+
+// DLV-03's organizer half: the "Resend tickets" button on an approved row. The same review_payments
+// authority the approval needed (the money decision and the inbox it fills are one power), the same
+// sender the approval used (trigger "resend" — the e-mail's own words say "te reenviamos"), and the
+// sender itself re-reads the order and re-checks that it is approved: a stale press on a row that
+// was voided in another tab sends nothing and answers 'skipped', never an e-mail for tickets that
+// no longer admit. The outcome lands in ReviewActionState.email, the EmailNote word the queue
+// already shows, and the delivery log on the row is the trail.
+export async function resendTicketsEmail(
+  _previous: ReviewActionState,
+  formData: FormData,
+): Promise<ReviewActionState> {
+  return reviewAction(formData, async (_supabase, orderId) => {
+    const email = await sendTicketsEmail(orderId, "resend");
+    revalidateOrganizerPages();
+    return { status: "idle", email };
+  });
+}

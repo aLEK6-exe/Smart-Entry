@@ -686,7 +686,31 @@
     },
     "emailSent": "Entradas enviadas por correo.",
     "emailFailed": "No pudimos enviar el correo. El registro de envíos queda abajo.",
-    "emailSkipped": "El correo no está conectado en este servidor; las entradas quedaron emitidas."
+    "emailSkipped": "El correo no está conectado en este servidor; las entradas quedaron emitidas.",
+    "resendButton": "Reenviar entradas",
+    "resending": "Reenviando…",
+    "logHeading": "Envíos de este pedido",
+    "logTypes": {
+      "tickets": "Entradas",
+      "order_links": "Enlaces de pedido",
+      "rejection": "Rechazo",
+      "proof_notice": "Aviso de comprobante"
+    },
+    "logStatuses": {
+      "sent": "enviado",
+      "failed": "falló",
+      "skipped": "omitido"
+    }
+  },
+  "Resend": {
+    "title": "Recuperar tus pedidos",
+    "heading": "Recuperar tus pedidos",
+    "intro": "Escribí el correo con el que compraste y te enviamos los enlaces de tus pedidos.",
+    "emailLabel": "Correo",
+    "emailInvalid": "Escribí un correo válido.",
+    "submitButton": "Enviar enlaces",
+    "sending": "Enviando…",
+    "done": "Si ese correo tiene pedidos, le llega un mensaje con los enlaces. Si no lo ves, revisá el spam o esperá unos minutos antes de pedirlo de nuevo."
   },
   "TicketEmail": {
     "subject": "Tus entradas — {title}",
