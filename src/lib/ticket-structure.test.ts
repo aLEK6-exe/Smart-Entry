@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 import {
   cleanHolderName,
   cleanTicketStructure,
+  defaultDeliveryMode,
+  holderFieldCount,
   mapStructureError,
+  modePickerVisible,
+  nameFieldsVisible,
   structureForDisplay,
   structurePeopleTotal,
   HOLDER_NAME_MAX,
@@ -267,5 +271,50 @@ describe("structurePeopleTotal", () => {
     if (group === null || separate === null) throw new Error("the fixture lines must read");
     expect(structurePeopleTotal([group, separate])).toBe(6);
     expect(structurePeopleTotal([])).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The form side (Part 4): what the checkout form renders per line
+// ---------------------------------------------------------------------------
+
+describe("defaultDeliveryMode", () => {
+  it("separate when the event allows it, the only other mode when it does not", () => {
+    expect(defaultDeliveryMode(bothOptional)).toBe("separate");
+    expect(defaultDeliveryMode(groupOnly)).toBe("group");
+  });
+});
+
+describe("holderFieldCount", () => {
+  it("one field per person for separate, one for a group pass", () => {
+    expect(holderFieldCount("separate", 4)).toBe(4);
+    expect(holderFieldCount("group", 4)).toBe(1);
+  });
+
+  it("a line of one person still gets its one field: a names-required event demands it", () => {
+    expect(holderFieldCount("separate", 1)).toBe(1);
+  });
+});
+
+describe("modePickerVisible", () => {
+  it("a choice exists only when both modes are allowed and the line has more than one person", () => {
+    expect(modePickerVisible(4, bothOptional)).toBe(true);
+    expect(modePickerVisible(1, bothOptional)).toBe(false);
+    expect(modePickerVisible(0, bothOptional)).toBe(false);
+  });
+
+  it("no picker on a one-mode event: the field set is forced, not asked", () => {
+    expect(modePickerVisible(4, groupOnly)).toBe(false);
+    expect(modePickerVisible(4, { allowSeparate: true, allowGroup: false, recipientNames: "optional" })).toBe(false);
+  });
+});
+
+describe("nameFieldsVisible", () => {
+  it("never on a names-off event, for every chosen line otherwise (ORD-20)", () => {
+    expect(nameFieldsVisible(4, bothOptional)).toBe(true);
+    expect(nameFieldsVisible(1, bothOptional)).toBe(true);
+    expect(nameFieldsVisible(4, offEvent)).toBe(false);
+    expect(nameFieldsVisible(1, offEvent)).toBe(false);
+    expect(nameFieldsVisible(0, bothOptional)).toBe(false);
   });
 });

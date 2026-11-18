@@ -13,6 +13,9 @@
 //     "4 × General, 4 separate tickets", each recipient name, and the total in PEOPLE (EVT-05
 //     counts people, never QR codes). The WORDS live in the ES/EN messages (Checkout and Order);
 //     this file owns the RULES and returns the parts.
+//   * the FORM side (Part 4: `defaultDeliveryMode`, `holderFieldCount`, `modePickerVisible`,
+//     `nameFieldsVisible`): what the checkout form renders per line — which mode a line starts
+//     on, whether the ORD-19 picker is a choice at all, and how many name fields follow from it.
 //
 // THE LINE'S TWO MEMBERS, exactly as Part 1 defined them:
 //   * delivery_mode: 'separate' (one ticket per person, entries = 1 each) or 'group' (ONE ticket,
@@ -276,4 +279,43 @@ export function structureForDisplay(input: {
  */
 export function structurePeopleTotal(lines: readonly LineStructure[]): number {
   return lines.reduce((sum, line) => sum + line.quantity, 0);
+}
+
+// ---------------------------------------------------------------------------
+// The form side (Part 4): what the checkout form renders per line
+// ---------------------------------------------------------------------------
+
+/**
+ * The mode a line starts on: separate when the event allows it (the shape every order had until
+ * 2.6), the only other mode when it does not — a group-only event's lines are group passes from
+ * the first render, with no picker to say so.
+ */
+export function defaultDeliveryMode(settings: StructureSettings): DeliveryMode {
+  return settings.allowSeparate ? "separate" : "group";
+}
+
+/**
+ * How many name fields a line renders (ORD-20): one per person for separate tickets, one for a
+ * group pass. A quantity of 1 is one field, never none — the database demands one name for a
+ * separate line of one on a names-required event, so the form must offer it.
+ */
+export function holderFieldCount(mode: DeliveryMode, quantity: number): number {
+  return mode === "group" ? 1 : quantity;
+}
+
+/**
+ * Whether the line shows the ORD-19 picker: a choice exists only when the event allows BOTH
+ * modes and the line carries more than one person. A line of one has no choice (separate), and
+ * a one-mode event forces its own field set without asking.
+ */
+export function modePickerVisible(quantity: number, settings: StructureSettings): boolean {
+  return quantity > 1 && settings.allowSeparate && settings.allowGroup;
+}
+
+/**
+ * Whether the line shows name fields: never on a names-off event, for every chosen line
+ * otherwise (ORD-20 — optional asks with pre-filled blanks allowed, required demands them).
+ */
+export function nameFieldsVisible(quantity: number, settings: StructureSettings): boolean {
+  return quantity > 0 && settings.recipientNames !== "off";
 }

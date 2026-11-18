@@ -32,7 +32,10 @@
 // never refused as duplicate_ticket_type). A quantity of 0 means "not buying this type" and is
 // dropped. Everything else the database would refuse (a non-number, a negative, a 7-digit
 // overflow, a type id that is not a uuid) is `items_invalid` here, because the form cannot
-// produce it.
+// produce it. The structure rides alongside, in fields the form names `mode-{typeId}` (one radio
+// value) and `name-{typeId}-{index}` (one text field per name, the count Part 4's form decides):
+// the action reads them with `cleanTicketStructure` (ticket-structure.ts, 2.6 Part 3), which
+// owns those rules — this file only carries the answer.
 //
 // THE PRE-CHECKS are create_order's own checks, in its own order, read against the PUBLIC view
 // (`get_public_event`, the same door the page used, re-read at submit time so the page's age
@@ -43,10 +46,12 @@
 // database is the one that cannot be fooled, and when IT refuses (something changed between the
 // pre-check and the locks), `attributeOrderError` finds the line to put the message under.
 //
-// WHAT 2.2 STILL DOES NOT DO, on purpose: delivery mode and holder names (ORD-19/20 — the lines
-// keep the table defaults 'separate' and '{}'), payment proofs (2.3), the order-status magic link
-// (2.4), the hold-expiry job (2.8 — a pending order holds its stock until then), CAPTCHA and
-// open-order limits (ORD-13, 2.9), and RRPP attribution (Phase 4).
+// WHAT 2.2 STILL DOES NOT DO, on purpose: the friendly STRUCTURE cleaning (ORD-19/20) lives in
+// ticket-structure.ts (2.6 Part 3), and the action runs it per line before these pre-checks —
+// this file only carries the cleaned members into p_items (`orderItemsParam`). Still not here:
+// payment proofs (2.3), the order-status magic link (2.4), the hold-expiry job (2.8 — a pending
+// order holds its stock until then), CAPTCHA and open-order limits (ORD-13, 2.9), and RRPP
+// attribution (Phase 4).
 //
 // Error messages the app maps to friendly text (SQLSTATE in brackets; the messages test pins one
 // ES/EN text per code):
@@ -66,6 +71,7 @@ import {
   type BankDetails,
 } from "./org-settings";
 import type { PublicTicketTypeView } from "./public-event";
+import type { DeliveryMode, LineStructureInput, StructureDbError } from "./ticket-structure";
 import { saleWindowState } from "./ticket-type-options";
 import { TICKET_TYPES_MAX_PER_EVENT } from "./ticket-types";
 
@@ -205,7 +211,13 @@ export type OrderError =
   | "reference_collision"
   /** Never raised by the database: the form sent only zero quantities. */
   | "no_lines"
-  | "generic";
+  | "generic"
+  /**
+   * The three structure words of 2.6 (ORD-19/20), raised by the database and by the friendly
+   * copy alike: ticket-structure.ts owns them and their messages, and `mapStructureError` (not
+   * `mapOrderError`) is the map that recognizes them — the action chains the two.
+   */
+  | StructureDbError;
 
 type DbError = { message?: string | null; code?: string | null };
 
@@ -301,12 +313,36 @@ export function readCheckoutLines(entries: Iterable<[string, FormDataEntryValue]
   return { ok: true, lines: [...byType].map(([ticketTypeId, quantity]) => ({ ticketTypeId, quantity })) };
 }
 
+/** One order line as create_order receives it: the two original members plus the 2.6 structure. */
+export type OrderItemParam = {
+  ticket_type_id: string;
+  quantity: number;
+  delivery_mode?: DeliveryMode;
+  holder_names?: string[];
+};
+
 /**
- * What goes into create_order's p_items: one object per line with exactly a ticket type and a
- * quantity, the only two keys the function accepts.
+ * What goes into create_order's p_items: one object per line with a ticket type and a quantity,
+ * plus the line's two structure members (2.6, ORD-19/20) when the caller cleaned them. A line
+ * without a structure keeps the two-key shape, which means the same thing to the function as a
+ * separate line with no names: its own defaults.
  */
-export function orderItemsParam(lines: readonly CheckoutLine[]): { ticket_type_id: string; quantity: number }[] {
-  return lines.map((line) => ({ ticket_type_id: line.ticketTypeId, quantity: line.quantity }));
+export function orderItemsParam(
+  lines: readonly CheckoutLine[],
+  structures?: ReadonlyMap<string, LineStructureInput>,
+): OrderItemParam[] {
+  return lines.map((line) => {
+    const structure = structures?.get(line.ticketTypeId);
+    if (structure === undefined) {
+      return { ticket_type_id: line.ticketTypeId, quantity: line.quantity };
+    }
+    return {
+      ticket_type_id: line.ticketTypeId,
+      quantity: line.quantity,
+      delivery_mode: structure.deliveryMode,
+      holder_names: structure.holderNames,
+    };
+  });
 }
 
 // ---------------------------------------------------------------------------

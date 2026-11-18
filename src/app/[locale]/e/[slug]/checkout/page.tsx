@@ -136,6 +136,9 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
                 currency: event.currency,
                 timeZone: event.timezone,
                 maxEntriesPerOrder: event.maxEntriesPerOrder,
+                allowSeparate: event.allowSeparate,
+                allowGroup: event.allowGroup,
+                recipientNames: event.recipientNames,
               }}
               types={onSaleTypes}
               ticketType={ticketTypeId}

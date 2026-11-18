@@ -22,6 +22,7 @@ import {
   type CheckoutLine,
   type OrderError,
 } from "./checkout";
+import type { LineStructureInput } from "./ticket-structure";
 import type { PublicTicketTypeView } from "./public-event";
 
 // ---------------------------------------------------------------------------
@@ -345,6 +346,35 @@ describe("orderItemsParam", () => {
     expect(orderItemsParam(lines)).toEqual([
       { ticket_type_id: TYPE_B, quantity: 4 },
       { ticket_type_id: TYPE_A, quantity: 1 },
+    ]);
+  });
+
+  it("carries the two structure members on the lines the caller cleaned (2.6)", () => {
+    const structures = new Map<string, LineStructureInput>([
+      [TYPE_A, { deliveryMode: "group", holderNames: ["Familia Paz"] }],
+      [TYPE_B, { deliveryMode: "separate", holderNames: [] }],
+    ]);
+    const lines: CheckoutLine[] = [
+      { ticketTypeId: TYPE_B, quantity: 2 },
+      { ticketTypeId: TYPE_A, quantity: 4 },
+    ];
+    expect(orderItemsParam(lines, structures)).toEqual([
+      { ticket_type_id: TYPE_B, quantity: 2, delivery_mode: "separate", holder_names: [] },
+      { ticket_type_id: TYPE_A, quantity: 4, delivery_mode: "group", holder_names: ["Familia Paz"] },
+    ]);
+  });
+
+  it("leaves a line without a structure on the two-key shape, which means the same thing", () => {
+    const structures = new Map<string, LineStructureInput>([
+      [TYPE_A, { deliveryMode: "separate", holderNames: ["Bo"] }],
+    ]);
+    const lines: CheckoutLine[] = [
+      { ticketTypeId: TYPE_B, quantity: 2 },
+      { ticketTypeId: TYPE_A, quantity: 1 },
+    ];
+    expect(orderItemsParam(lines, structures)).toEqual([
+      { ticket_type_id: TYPE_B, quantity: 2 },
+      { ticket_type_id: TYPE_A, quantity: 1, delivery_mode: "separate", holder_names: ["Bo"] },
     ]);
   });
 });

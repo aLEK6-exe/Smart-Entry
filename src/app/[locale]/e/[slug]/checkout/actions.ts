@@ -19,6 +19,11 @@ import { orderLinkPath } from "@/lib/order-link";
 import { orderLinkToken } from "@/lib/order-link-server";
 import { pageUrl } from "@/lib/page-url";
 import { createSecretClient } from "@/lib/supabase/secret";
+import {
+  cleanTicketStructure,
+  mapStructureError,
+  type LineStructureInput,
+} from "@/lib/ticket-structure";
 import { loadPublicEvent } from "../load-event";
 import type { CheckoutState } from "./types";
 
@@ -46,6 +51,10 @@ function failed(error: OrderError, field: BuyerField | null, lineTypeId: string 
 //      not a closed sale.
 //   3. The buyer fields, first among the values (a bad request never takes a lock).
 //   4. The lines, read out of the form's qty-{typeId} selects and merged per type.
+//   4b. The structure of every line (2.6 Part 4, ORD-19/20): the mode radio and the name fields,
+//      cleaned by Part 3's friendly copy against the FRESH settings (the page's may be minutes
+//      old, and EVT-10 is read at submit time here too), in the order the form rendered the
+//      lines — Part 3's own rule for the structure copy.
 //   5. The friendly pre-checks, in create_order's own order, against that fresh read.
 //   6. create_order itself, under its locks: the price is copied there, the stock is reserved
 //      (pending_payment counts as committed), and the reference is generated. When it refuses
@@ -93,6 +102,35 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
   const lines = readCheckoutLines(formData.entries());
   if (!lines.ok) return failed(lines.error, null, null);
 
+  // 4b. The structure of every line (2.6 Part 4, ORD-19/20): the mode radio (`mode-{typeId}`) and
+  //     the name fields (`name-{typeId}-{index}`), raw from the form, cleaned by Part 3's copy
+  //     against the settings of the FRESH read above. The first rule broken lands under the line
+  //     that broke it; the database re-checks every rule under its locks whatever this copy says.
+  //     The name fields are read by index up to the line's quantity — the only ones the form
+  //     renders (a group line carries one) — and a field the form never rendered reads as absent,
+  //     which is exactly what the copy's blank rule wants.
+  const structures = new Map<string, LineStructureInput>();
+  for (const line of lines.lines) {
+    const names: unknown[] = [];
+    for (let index = 0; index < line.quantity; index += 1) {
+      names.push(formData.get(`name-${line.ticketTypeId}-${index}`));
+    }
+    const structure = cleanTicketStructure(
+      {
+        quantity: line.quantity,
+        mode: formData.get(`mode-${line.ticketTypeId}`),
+        names,
+      },
+      {
+        allowSeparate: event.allowSeparate,
+        allowGroup: event.allowGroup,
+        recipientNames: event.recipientNames,
+      },
+    );
+    if (!structure.ok) return failed(structure.error, null, line.ticketTypeId);
+    structures.set(line.ticketTypeId, structure.line);
+  }
+
   // 5. The friendly pre-checks, in create_order's order.
   const pre = preCheckLines(lines.lines, {
     types: ticketTypes.types,
@@ -109,10 +147,11 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
     p_buyer_email: buyer.values.email,
     p_buyer_phone: buyer.values.phone,
     p_buyer_id_number: buyer.values.idNumber,
-    p_items: orderItemsParam(lines.lines),
+    p_items: orderItemsParam(lines.lines, structures),
   });
   if (error !== null) {
-    const mapped = mapOrderError(error);
+    // The structure words are ticket-structure.ts's; every other answer keeps its old map.
+    const mapped = mapStructureError(error) ?? mapOrderError(error);
     const lineTypeId = attributeOrderError(mapped, lines.lines, { types: ticketTypes.types, now });
     return failed(mapped, checkoutErrorField(mapped), lineTypeId);
   }

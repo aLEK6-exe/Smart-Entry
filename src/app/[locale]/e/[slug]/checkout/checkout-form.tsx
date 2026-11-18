@@ -2,17 +2,30 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useRef, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
+import { cx } from "@/components/ui/cx";
 import {
   BUYER_ID_NUMBER_MAX,
   BUYER_NAME_MAX,
   type BuyerField,
   type OrderError,
 } from "@/lib/checkout";
+import type { RecipientNamesMode } from "@/lib/event-settings";
 import { publicPriceText, type PublicTicketTypeView } from "@/lib/public-event";
+import {
+  cleanHolderName,
+  defaultDeliveryMode,
+  holderFieldCount,
+  modePickerVisible,
+  nameFieldsVisible,
+  structureForDisplay,
+  structurePeopleTotal,
+  type DeliveryMode,
+  type LineStructure,
+} from "@/lib/ticket-structure";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { lineTotalMinor } from "@/lib/ticket-types";
 import type { BankDetailField } from "@/lib/org-settings";
@@ -61,6 +74,14 @@ export type CheckoutEventInfo = {
   currency: string;
   timeZone: string;
   maxEntriesPerOrder: number;
+  /**
+   * The three structure settings (2.6 Part 4, EVT-10/ORD-19/20): which delivery modes the picker
+   * may offer, and whether holder names are off, optional or required. Public page data — the
+   * buyer's own browser draws the picker — read through the same anonymous door as the price.
+   */
+  allowSeparate: boolean;
+  allowGroup: boolean;
+  recipientNames: RecipientNamesMode;
 };
 
 /** One line of the live summary. */
@@ -69,6 +90,10 @@ type SummaryLine = {
   name: string;
   quantity: number;
   totalText: string | null;
+  /** The ORD-21 structure text ("Group pass · 1 QR" / "4 separate tickets"), when there is one. */
+  structureText: string | null;
+  /** The holder names as they will be stored; the live summary does not repeat them. */
+  holderNames: readonly string[] | null;
 };
 
 /**
@@ -89,6 +114,21 @@ type SummaryLine = {
  * the bank details, each with a copy button. The copy can fail (no clipboard outside a secure
  * context, a permission refused), so every value is also select-all text: press and hold, and the
  * phone selects it in one gesture.
+ *
+ * THE STRUCTURE OF A LINE (2.6 Part 4, ORD-19/20): a line that carries more than one person
+ * while the event allows both modes gets the ORD-19 picker (two radios, each saying what its
+ * mode means); the name fields follow from the mode — one per person for separate tickets, one
+ * for a group pass — always honoring the event's recipient_names: none on a names-off event,
+ * pre-filled-but-optional on an optional one, demanded on a required one. A line of one person
+ * shows no picker (it is a separate ticket, the only thing it can be) but still its one name
+ * field when the event asks for names: the database demands one name for a separate line of one
+ * on a names-required event, so the form must offer it. The first name field of every line is
+ * pre-filled with the buyer's name, live, until the buyer types their own. A group-only event
+ * offers no quantity 1 at all (a pass of one is not a thing) and forces the group field set.
+ * What the form sends is `mode-{typeId}` (a hidden input, the same reset-proof rule as the
+ * quantities) and `name-{typeId}-{index}`; the submitted mode rides the hidden input, and the
+ * radios' own name is only their grouping. Everything is re-cleaned by the action and re-checked
+ * by create_order under its locks.
  */
 export function CheckoutForm({
   event,
@@ -126,12 +166,29 @@ export function CheckoutForm({
   );
   const [quantities, setQuantities] = useState<Record<string, number>>(() => {
     // A checkout opened from a link-only type starts at that type's minimum: the buyer already
-    // chose WHAT to buy by opening the link; every other picker starts at 0.
+    // chose WHAT to buy by opening the link; every other picker starts at 0. A group-only event
+    // starts at two when the minimum is one — it offers no quantity 1 at all (ORD-19).
     if (ticketType === null) return {};
     const opened = types.find((type) => type.id === ticketType);
-    return opened === undefined ? {} : { [ticketType]: opened.minPerOrder };
+    if (opened === undefined) return {};
+    const first = event.allowSeparate ? opened.minPerOrder : Math.max(2, opened.minPerOrder);
+    return first > opened.maxSelectable ? {} : { [ticketType]: first };
   });
   const [buyer, setBuyer] = useState({ name: "", email: "", phone: "", idNumber: "" });
+
+  // The structure of every line (2.6 Part 4): the mode its radios chose and the names its fields
+  // typed. The mode lives in state even when no picker is shown — a group-only event's lines are
+  // group passes from the first render — and the first name field of every line is pre-filled
+  // with the buyer's name until the buyer types there (the ref remembers which lines those are).
+  const structureSettings = {
+    allowSeparate: event.allowSeparate,
+    allowGroup: event.allowGroup,
+    recipientNames: event.recipientNames,
+  };
+  const defaultMode = defaultDeliveryMode(structureSettings);
+  const [modes, setModes] = useState<Record<string, DeliveryMode>>({});
+  const [holders, setHolders] = useState<Record<string, string[]>>({});
+  const untouchedFirst = useRef<ReadonlySet<string>>(new Set());
 
   // Belt and braces for the same reset: if the remount inside the action's own continuation is
   // clobbered by the reset, this runs after the state's render and remounts the pickers again.
@@ -145,14 +202,60 @@ export function CheckoutForm({
   }, [state]);
 
   const setQuantity = (id: string) => (value: string) => {
-    setQuantities((current) => ({ ...current, [id]: Number(value) }));
+    const quantity = Number(value);
+    setQuantities((current) => ({ ...current, [id]: quantity }));
+    // A line of one cannot be a group pass (ORD-19): back to separate the moment it is a choice.
+    // A group-only event never offers 1, so the reset only ever runs where separate exists.
+    if (quantity === 1 && event.allowSeparate) {
+      setModes((current) => (current[id] === undefined ? current : { ...current, [id]: "separate" }));
+    }
   };
   const setBuyerField = (field: keyof typeof buyer) => (value: string) => {
     setBuyer((current) => ({ ...current, [field]: value }));
   };
+  const setMode = (typeId: string, mode: DeliveryMode) => {
+    setModes((current) => ({ ...current, [typeId]: mode }));
+  };
+  const setHolder = (typeId: string, index: number) => (value: string) => {
+    // Typing in a line's FIRST field ends the prefill for that line, even when the typing empties
+    // it: the buyer said what they want there, and the form must not fight them.
+    if (index === 0) {
+      untouchedFirst.current = new Set([...untouchedFirst.current, typeId]);
+    }
+    setHolders((current) => {
+      const line = [...(current[typeId] ?? [])];
+      while (line.length < index) line.push("");
+      line[index] = value;
+      return { ...current, [typeId]: line };
+    });
+  };
+  const lineMode = (typeId: string): DeliveryMode => modes[typeId] ?? defaultMode;
+
+  // The prefill (ORD-20): every line's first name field follows the buyer's own name, live — the
+  // buyer usually types their name after picking the tickets — until they type in that field
+  // themselves. The setState-in-effect rule does not fit here for the same reason as the remount
+  // above: the buyer section's own typing is the external system this synchronizes with.
+  useEffect(() => {
+    setHolders((current) => {
+      let changed = false;
+      const next: Record<string, string[]> = { ...current };
+      for (const type of types) {
+        if ((quantities[type.id] ?? 0) === 0) continue;
+        if (untouchedFirst.current.has(type.id)) continue;
+        const line = current[type.id] ?? [];
+        if ((line[0] ?? "") === buyer.name) continue;
+        next[type.id] = [buyer.name, ...line.slice(1)];
+        changed = true;
+      }
+      return changed ? next : current;
+    });
+  }, [buyer.name, types, quantities]);
 
   // The live summary, from the page's prices. The placed order's own total is what the
   // confirmation shows: the server copied the price under the lock, and this is display only.
+  // Each line carries its ORD-21 structure text, the live echo of the picker right above it.
+  const structureText = (mode: DeliveryMode, quantity: number): string =>
+    mode === "group" ? t("structureGroup") : t("structureSeparate", { count: quantity });
   const selected: SummaryLine[] = [];
   let totalMinor = 0;
   let entries = 0;
@@ -167,6 +270,8 @@ export function CheckoutForm({
       name: type.name,
       quantity,
       totalText: publicPriceText(lineTotal, event.currency, tPublic("free"), locale),
+      structureText: structureText(lineMode(type.id), quantity),
+      holderNames: null,
     });
   }
   const totalText = publicPriceText(totalMinor, event.currency, tPublic("free"), locale);
@@ -200,6 +305,8 @@ export function CheckoutForm({
         event={event}
         types={types}
         quantities={quantities}
+        modes={modes}
+        holders={holders}
         locale={locale}
       />
     );
@@ -218,7 +325,10 @@ export function CheckoutForm({
       <section className="flex flex-col gap-3">
         <h1 className="font-display text-xl font-bold">{t("heading")}</h1>
         <ul className="flex flex-col gap-3">
-          {types.map((type) => (
+          {types.map((type) => {
+            const quantity = quantities[type.id] ?? 0;
+            const mode = lineMode(type.id);
+            return (
             <Surface as="li" key={type.id} level={2} className="flex flex-col gap-2">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex min-w-0 flex-col gap-1">
@@ -232,21 +342,96 @@ export function CheckoutForm({
                     failed action cannot rewrite what the buyer chose. The select is the picker
                     the buyer sees; its key includes the action counter so it is remounted after
                     every answer and never disagrees with the state. */}
-                <input type="hidden" name={`qty-${type.id}`} value={String(quantities[type.id] ?? 0)} />
+                <input type="hidden" name={`qty-${type.id}`} value={String(quantity)} />
                 <Select
                   key={`${type.id}:${actionCount}`}
-                  value={String(quantities[type.id] ?? 0)}
+                  value={String(quantity)}
                   onChange={(event_) => setQuantity(type.id)(event_.target.value)}
                   aria-label={`${type.name}: ${t("quantityLabel")}`}
                   className="w-20 shrink-0 text-center tabular-nums"
                 >
-                  {quantityOptions(type).map((option) => (
+                  {quantityOptions(type, event.allowSeparate).map((option) => (
                     <option key={option} value={option}>
                       {option}
                     </option>
                   ))}
                 </Select>
               </div>
+
+              {/* The structure of a chosen line (2.6 Part 4, ORD-19/20). The submitted mode is
+                  the hidden input, never the radios (the same reset rule as the quantities); the
+                  radios' own name is only their grouping. The picker and the name fields are
+                  remounted after every action answer, the same trick as the selects. */}
+              {quantity > 0 && (
+                <>
+                  <input type="hidden" name={`mode-${type.id}`} value={mode} />
+                  {modePickerVisible(quantity, structureSettings) && (
+                    <fieldset
+                      key={`mode-${type.id}:${actionCount}`}
+                      className="flex flex-col gap-2"
+                    >
+                      <legend className="font-body text-sm font-medium text-fg">
+                        {t("modeLabel")}
+                      </legend>
+                      {(["separate", "group"] as const).map((option) => (
+                        <label
+                          key={option}
+                          className={cx(
+                            "flex min-h-11 cursor-pointer items-start gap-3 rounded-ui-sm border bg-surface-3 px-3.5 py-2.5",
+                            mode === option ? "border-neon-cyan" : "border-line-strong",
+                          )}
+                        >
+                          <input
+                            type="radio"
+                            name={`mode-picker-${type.id}`}
+                            checked={mode === option}
+                            onChange={() => setMode(type.id, option)}
+                            className="mt-1 size-4 shrink-0 accent-neon-cyan"
+                          />
+                          <span className="flex min-w-0 flex-col">
+                            <span className="font-body text-sm font-medium text-fg">
+                              {option === "separate" ? t("modeSeparate") : t("modeGroup")}
+                            </span>
+                            <span className="font-body text-sm text-fg-muted">
+                              {option === "separate" ? t("modeSeparateHelp") : t("modeGroupHelp")}
+                            </span>
+                          </span>
+                        </label>
+                      ))}
+                    </fieldset>
+                  )}
+                  {nameFieldsVisible(quantity, structureSettings) && (
+                    <div
+                      key={`names-${type.id}:${actionCount}`}
+                      className="flex flex-col gap-3"
+                    >
+                      <p className="font-body text-sm text-fg-muted">{t("holderNameHelp")}</p>
+                      {Array.from({ length: holderFieldCount(mode, quantity) }, (_, index) => (
+                        <Field
+                          key={index}
+                          label={
+                            mode === "group"
+                              ? t("holderNameGroupLabel")
+                              : t("holderNameLabel", { number: index + 1 })
+                          }
+                        >
+                          {(control) => (
+                            <Input
+                              {...control}
+                              name={`name-${type.id}-${index}`}
+                              type="text"
+                              value={holders[type.id]?.[index] ?? ""}
+                              onChange={(event_) => setHolder(type.id, index)(event_.target.value)}
+                              autoComplete="off"
+                            />
+                          )}
+                        </Field>
+                      ))}
+                    </div>
+                  )}
+                </>
+              )}
+
               {lineError(type.id) !== null && (
                 <div role="alert" className="flex flex-col gap-2">
                   <p className="font-body text-sm font-medium text-danger">{lineError(type.id)}</p>
@@ -265,7 +450,8 @@ export function CheckoutForm({
                 </div>
               )}
             </Surface>
-          ))}
+            );
+          })}
         </ul>
       </section>
 
@@ -371,10 +557,15 @@ export function CheckoutForm({
   );
 }
 
-/** 0 and every quantity from the type's minimum to its real per-order maximum. */
-function quantityOptions(type: PublicTicketTypeView): number[] {
+/**
+ * 0 and every quantity from the type's minimum to its real per-order maximum. A group-only
+ * event starts at two when the minimum is one: it offers no quantity 1 at all, because a pass
+ * of one is not a thing (ORD-19) and the sale would only refuse it.
+ */
+function quantityOptions(type: PublicTicketTypeView, allowSeparate: boolean): number[] {
   const options: number[] = [0];
-  for (let value = type.minPerOrder; value <= type.maxSelectable; value += 1) options.push(value);
+  const first = allowSeparate ? type.minPerOrder : Math.max(2, type.minPerOrder);
+  for (let value = first; value <= type.maxSelectable; value += 1) options.push(value);
   return options;
 }
 
@@ -383,10 +574,13 @@ function SummaryList({
   lines,
   totalText,
   emptyText,
+  peopleTotal,
 }: {
   lines: readonly SummaryLine[];
   totalText: string | null;
   emptyText: string;
+  /** The ORD-21 total in people; null (the live summary) keeps the list as it was before 2.6. */
+  peopleTotal?: number | null;
 }) {
   const t = useTranslations("Checkout");
   if (lines.length === 0) {
@@ -396,7 +590,17 @@ function SummaryList({
     <ul className="flex flex-col gap-1.5">
       {lines.map((line) => (
         <li key={line.id} className="flex items-baseline justify-between gap-4 font-body text-sm">
-          <span className="min-w-0">{t("summaryLine", { quantity: line.quantity, name: line.name })}</span>
+          <div className="flex min-w-0 flex-col gap-0.5">
+            <span className="min-w-0">{t("summaryLine", { quantity: line.quantity, name: line.name })}</span>
+            {line.structureText !== null && (
+              <span className="text-fg-muted">{line.structureText}</span>
+            )}
+            {line.holderNames !== null && line.holderNames.length > 0 && (
+              <span className="text-fg-muted">
+                {t("holderNamesLabel")}: {line.holderNames.join(" · ")}
+              </span>
+            )}
+          </div>
           <span className="shrink-0 tabular-nums text-fg-muted">{line.totalText}</span>
         </li>
       ))}
@@ -404,6 +608,11 @@ function SummaryList({
         <span className="font-body text-sm font-semibold">{t("totalLabel")}</span>
         <span className="font-display text-lg font-bold tabular-nums">{totalText}</span>
       </li>
+      {peopleTotal != null && (
+        <li className="font-body text-sm text-fg-muted">
+          {t("peopleTotal", { count: peopleTotal })}
+        </li>
+      )}
     </ul>
   );
 }
@@ -424,12 +633,16 @@ function Confirmation({
   event,
   types,
   quantities,
+  modes,
+  holders,
   locale,
 }: {
   order: PlacedOrderState;
   event: CheckoutEventInfo;
   types: readonly PublicTicketTypeView[];
   quantities: Readonly<Record<string, number>>;
+  modes: Readonly<Record<string, DeliveryMode>>;
+  holders: Readonly<Record<string, readonly string[]>>;
   locale: string;
 }) {
   const t = useTranslations("Checkout");
@@ -439,19 +652,52 @@ function Confirmation({
   const deadline = formatSaleInstant(order.expiresAt, event.timeZone, locale);
 
   // The echo of what was bought, from the buyer's own selection; the total is the SERVER's,
-  // copied under the lock, not the live one the form added up.
+  // copied under the lock, not the live one the form added up. Each line carries its ORD-21
+  // structure (2.6 Part 4): the mode the buyer picked and the names as they will be stored —
+  // cleaned here the way cleanTicketStructure cleans them, then read by the skeptical reader
+  // both displays share, so a line the reader refuses shows no structure at all rather than a
+  // made-up one. All-or-nothing like the totals: a people count over half the lines is not a
+  // count the buyer can trust.
+  const defaultMode = defaultDeliveryMode({
+    allowSeparate: event.allowSeparate,
+    allowGroup: event.allowGroup,
+    recipientNames: event.recipientNames,
+  });
   const lines: SummaryLine[] = [];
+  const structureLines: LineStructure[] = [];
   for (const type of types) {
     const quantity = quantities[type.id] ?? 0;
     if (quantity === 0) continue;
+    const mode = modes[type.id] ?? defaultMode;
+    const names: string[] = [];
+    for (let index = 0; index < holderFieldCount(mode, quantity); index += 1) {
+      const name = cleanHolderName(holders[type.id]?.[index] ?? "");
+      if (name !== "") names.push(name);
+    }
+    const structure = structureForDisplay({
+      typeName: type.name,
+      quantity,
+      deliveryMode: mode,
+      holderNames: names,
+    });
     lines.push({
       id: type.id,
       name: type.name,
       quantity,
       totalText: publicPriceText(lineTotalMinor(type.priceMinor, quantity) ?? 0, order.currency, tPublic("free"), locale),
+      structureText:
+        structure === null
+          ? null
+          : structure.mode === "group"
+            ? t("structureGroup")
+            : t("structureSeparate", { count: structure.quantity }),
+      holderNames: structure === null ? null : structure.holderNames,
     });
+    if (structure !== null) structureLines.push(structure);
   }
   const totalText = publicPriceText(order.totalMinor, order.currency, tPublic("free"), locale);
+  const peopleTotal =
+    structureLines.length === lines.length ? structurePeopleTotal(structureLines) : null;
 
   return (
     <div className="flex flex-col gap-8">
@@ -500,7 +746,12 @@ function Confirmation({
 
       <section className="flex flex-col gap-2">
         <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
-        <SummaryList lines={lines} totalText={totalText} emptyText={t("summaryEmpty")} />
+        <SummaryList
+          lines={lines}
+          totalText={totalText}
+          emptyText={t("summaryEmpty")}
+          peopleTotal={peopleTotal}
+        />
       </section>
 
       {/* The last step of paying (ORD-04): the transfer receipt, sent from the phone the buyer
