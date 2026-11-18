@@ -51,3 +51,31 @@ export async function loadOrgEvents(
   // The clock is read here, not in the page component, the same way pending.ts does it.
   return groupEventsByTime(events, Date.now());
 }
+
+// ORD-14's count for the events list (2.5, Part 3): how many orders of each event are waiting on
+// the organizer, in ONE query for the whole list (the per-event reader the edit page uses is
+// countAwaitingReview in the orders page folder; both count exactly status = 'proof_submitted').
+// Read through the signed-in client, so row-level security applies: a payment reviewer reads their
+// own org's orders, and the query is filtered by these event ids, so another org's rows cannot
+// even arrive. A count is a number on a link, never a gate: null (the read failed) means the page
+// shows the links without numbers, not that it hides the queue.
+export async function loadAwaitingCounts(
+  supabase: SupabaseClient,
+  eventIds: readonly string[],
+): Promise<Map<string, number> | null> {
+  if (eventIds.length === 0) return new Map();
+  const { data, error } = await supabase
+    .from("orders")
+    .select("event_id")
+    .eq("status", "proof_submitted")
+    .in("event_id", eventIds);
+  if (error || !Array.isArray(data)) return null;
+
+  const counts = new Map<string, number>();
+  for (const row of data) {
+    const eventId = row.event_id;
+    if (typeof eventId !== "string") return null;
+    counts.set(eventId, (counts.get(eventId) ?? 0) + 1);
+  }
+  return counts;
+}

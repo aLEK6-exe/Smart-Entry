@@ -619,5 +619,31 @@
     "rejectReasonLabel": "Motivo del rechazo",
     "deadline": "Tenemos tus entradas reservadas hasta las {time}.",
     "readError": "No pudimos leer tu pedido. Refrescá la página y probá de nuevo."
+  },
+  "Orders": {
+    "title": "Revisar pagos",
+    "link": "Revisar pagos",
+    "awaiting": "{count, plural, one {# pedido espera tu revisión} other {# pedidos esperan tu revisión}}",
+    "emptyTitle": "Nada por revisar",
+    "emptyBody": "Cuando un comprador envíe el comprobante de pago, el pedido aparece acá.",
+    "emptyFiltered": "Ningún pedido coincide con el filtro.",
+    "loadFailed": "No pudimos cargar los pedidos. Refrescá la página y probá de nuevo.",
+    "filterStatus": "Estado",
+    "filterAwaiting": "Pendientes de revisión",
+    "filterAll": "Todos",
+    "filterType": "Tipo de entrada",
+    "filterApply": "Aplicar",
+    "placed": "Pedido hecho",
+    "buyer": "Comprador",
+    "deadline": "Reservado hasta",
+    "total": "Total",
+    "lineQuantity": "{count} × {name}",
+    "unitPrice": "{price} c/u",
+    "typeMissing": "un tipo de entrada eliminado",
+    "priceUnavailable": "precio no disponible",
+    "proof": "Comprobante",
+    "proofNone": "Sin comprobante todavía",
+    "proofUploaded": "Comprobante enviado {time}",
+    "duplicate": "Este comprobante también se usó en otro pedido."
   }
 }

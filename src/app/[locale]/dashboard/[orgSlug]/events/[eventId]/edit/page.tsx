@@ -19,6 +19,7 @@ import { CoverSection } from "./cover-section";
 import { EditEventForm } from "./edit-event-form";
 import { LifecycleSection } from "./lifecycle-section";
 import { lifecycleView } from "./lifecycle-view";
+import { countAwaitingReview } from "../orders/load-review-orders";
 import { PublicLinkSection } from "./public-link-section";
 import { EventSettingsSection } from "./settings-section";
 
@@ -35,6 +36,7 @@ export default async function EditEventPage({
   setRequestLocale(locale);
   const t = await getTranslations("Events");
   const tTickets = await getTranslations("Tickets");
+  const tOrders = await getTranslations("Orders");
 
   const supabase = await createClient();
   const {
@@ -98,6 +100,11 @@ export default async function EditEventPage({
       </main>
     );
   }
+
+  // ORD-14's dashboard half (2.5, Part 3): the queue is one link away, and the count says how much
+  // is waiting. A count that could not be read (null) must not hide the door — the link stays,
+  // without the number.
+  const awaitingReview = await countAwaitingReview(supabase, event.id);
 
   // Built here, on the server, so the select has the same options when the browser hydrates it.
   const timeZones = listTimeZones();
@@ -185,6 +192,16 @@ export default async function EditEventPage({
           className="self-start text-sm underline"
         >
           {tTickets("link")}
+        </Link>
+        {/* The review queue (ORD-14): the link carries the awaiting count when there is one, so
+            the organizer reads their own work list right here. */}
+        <Link
+          href={`/dashboard/${org.slug}/events/${event.id}/orders`}
+          className="self-start text-sm underline"
+        >
+          {awaitingReview !== null && awaitingReview > 0
+            ? tOrders("awaiting", { count: awaitingReview })
+            : tOrders("link")}
         </Link>
       </header>
 

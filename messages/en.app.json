@@ -619,5 +619,31 @@
     "rejectReasonLabel": "Reason for the rejection",
     "deadline": "We are holding your tickets until {time}.",
     "readError": "We could not read your order. Refresh the page and try again."
+  },
+  "Orders": {
+    "title": "Review payments",
+    "link": "Review payments",
+    "awaiting": "{count, plural, one {# order is waiting for your review} other {# orders are waiting for your review}}",
+    "emptyTitle": "Nothing to review",
+    "emptyBody": "When a buyer sends their payment proof, the order shows up here.",
+    "emptyFiltered": "No order matches the filter.",
+    "loadFailed": "We could not load the orders. Refresh the page and try again.",
+    "filterStatus": "Status",
+    "filterAwaiting": "Awaiting review",
+    "filterAll": "All",
+    "filterType": "Ticket type",
+    "filterApply": "Apply",
+    "placed": "Order placed",
+    "buyer": "Buyer",
+    "deadline": "Held until",
+    "total": "Total",
+    "lineQuantity": "{count} × {name}",
+    "unitPrice": "{price} each",
+    "typeMissing": "a removed ticket type",
+    "priceUnavailable": "price unavailable",
+    "proof": "Proof",
+    "proofNone": "No proof yet",
+    "proofUploaded": "Proof sent {time}",
+    "duplicate": "This proof was also used on another order."
   }
 }

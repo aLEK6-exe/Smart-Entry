@@ -5,7 +5,7 @@ import { isEventEditable } from "@/lib/event-edit";
 import { eventTimeZone, isEventStatus, type EventStatus } from "@/lib/event-list";
 import { can, type OrgRole } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
-import { loadOrgEvents, type OrgEvent } from "./org-events";
+import { loadAwaitingCounts, loadOrgEvents, type OrgEvent } from "./org-events";
 
 const STATUS_BADGE: Record<EventStatus, string> = {
   draft: "bg-white/10 text-white/80",
@@ -26,6 +26,13 @@ type EventRowProps = {
   /** Where the Ticket types link goes: null exactly when editHref is null (same rule). */
   ticketsHref: string | null;
   ticketsLabel: string;
+  /** Where the Review payments link goes (2.5, Part 3): null when this person may not see the
+   *  orders. Unlike edit/tickets it does NOT follow isEventEditable — reviewing money is not
+   *  editing an event, and a closed event still owes its buyers a review. */
+  ordersHref: string | null;
+  ordersLabel: string;
+  /** ORD-14's count beside the queue link: null = unknown or none, the link shows without it. */
+  awaitingCount: number | null;
 };
 
 // The row is not a link yet (there is no event page); only its Edit and Ticket types links go anywhere.
@@ -38,6 +45,9 @@ function EventRow({
   editLabel,
   ticketsHref,
   ticketsLabel,
+  ordersHref,
+  ordersLabel,
+  awaitingCount,
 }: EventRowProps) {
   const badge = isEventStatus(event.status) ? STATUS_BADGE[event.status] : STATUS_BADGE.draft;
   return (
@@ -53,7 +63,7 @@ function EventRow({
           <p className="text-sm opacity-80">{when}</p>
           <p className="font-mono text-xs opacity-60">{timeZone}</p>
         </div>
-        {(editHref || ticketsHref) && (
+        {(editHref || ticketsHref || ordersHref) && (
           <div className="flex shrink-0 items-center gap-3">
             {editHref && (
               <Link href={editHref} className="text-sm underline">
@@ -63,6 +73,15 @@ function EventRow({
             {ticketsHref && (
               <Link href={ticketsHref} className="text-sm underline">
                 {ticketsLabel}
+              </Link>
+            )}
+            {ordersHref && (
+              <Link href={ordersHref} className="text-sm underline">
+                {/* The awaiting count rides in the link itself (ORD-14): it is the organizer's own
+                    work list, and a number in brackets reads at a glance beside the label. */}
+                {awaitingCount !== null && awaitingCount > 0
+                  ? `${ordersLabel} (${awaitingCount})`
+                  : ordersLabel}
               </Link>
             )}
           </div>
@@ -81,6 +100,7 @@ export default async function OrganizationHomePage({
   setRequestLocale(locale);
   const t = await getTranslations("Events");
   const tTickets = await getTranslations("Tickets");
+  const tOrders = await getTranslations("Orders");
   const tDashboard = await getTranslations("Dashboard");
   const tRoles = await getTranslations("Dashboard.roles");
   const format = await getFormatter();
@@ -121,8 +141,23 @@ export default async function OrganizationHomePage({
   const canSettings = can({ role }, "manage_organization");
   // Same check as events/new/page.tsx (it answers 404 to everyone else).
   const canCreateEvent = can({ role }, "manage_events");
+  // The review queue's own gate (2.5, Part 3): owner, manager and payment_reviewer. This is the
+  // one link of the row a PAYMENT REVIEWER can see — the edit and tickets links need
+  // manage_events — so without it the reviewer could open the queue but never reach it.
+  const canViewOrders = can({ role }, "view_orders");
 
   const events = await loadOrgEvents(supabase, org.id);
+
+  // ORD-14's counts for the rows (one query for the whole list), only when the links can show.
+  // A failed read (null) leaves the links without numbers, never without themselves.
+  const eventIds =
+    events === null
+      ? []
+      : [...events.upcoming, ...events.past].map((event) => event.id);
+  const awaitingCounts =
+    canViewOrders && eventIds.length > 0
+      ? await loadAwaitingCounts(supabase, eventIds)
+      : null;
 
   const emptyBody =
     role === "door_staff" ? t("emptyBodyDoor") : role === "rrpp" ? t("emptyBodyRrpp") : t("emptyBody");
@@ -158,6 +193,11 @@ export default async function OrganizationHomePage({
             : null
         }
         ticketsLabel={tTickets("link")}
+        ordersHref={
+          canViewOrders ? `/dashboard/${org.slug}/events/${event.id}/orders` : null
+        }
+        ordersLabel={tOrders("link")}
+        awaitingCount={awaitingCounts?.get(event.id) ?? null}
       />
     );
   };
