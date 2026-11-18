@@ -5,6 +5,7 @@ import {
   orderHolding,
   orderStepStates,
   readIssuedTickets,
+  readOrderLines,
   type OrderStatus,
 } from "./order-status";
 
@@ -87,17 +88,20 @@ describe("isOrderStatus", () => {
 });
 
 describe("readIssuedTickets", () => {
-  it("reads the tickets of an order: each holder, and how many each admits", () => {
+  const TYPE_A = "11111111-1111-1111-1111-111111111111";
+  const TYPE_B = "22222222-2222-2222-2222-222222222222";
+
+  it("reads the tickets of an order: each holder, the line it belongs to, and how many each admits", () => {
     expect(
       readIssuedTickets([
-        { holder_name: "Bo", entries: 1 },
-        { holder_name: "Cai", entries: 1 },
-        { holder_name: "Familia Paz", entries: 4 },
+        { ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 },
+        { ticket_type_id: TYPE_A, holder_name: "Cai", entries: 1 },
+        { ticket_type_id: TYPE_B, holder_name: "Familia Paz", entries: 4 },
       ]),
     ).toEqual([
-      { holderName: "Bo", entries: 1 },
-      { holderName: "Cai", entries: 1 },
-      { holderName: "Familia Paz", entries: 4 },
+      { ticketTypeId: TYPE_A, holderName: "Bo", entries: 1 },
+      { ticketTypeId: TYPE_A, holderName: "Cai", entries: 1 },
+      { ticketTypeId: TYPE_B, holderName: "Familia Paz", entries: 4 },
     ]);
   });
 
@@ -108,22 +112,126 @@ describe("readIssuedTickets", () => {
   it("refuses anything that is not a list of rows, whole", () => {
     expect(readIssuedTickets(null)).toBeNull();
     expect(readIssuedTickets("rows")).toBeNull();
-    expect(readIssuedTickets([{ holder_name: "Bo", entries: 1 }, "not a row"])).toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "Bo", entries: 1 }, "not a row"])).toBeNull();
+  });
+
+  it("refuses a row without the ticket type it belongs to", () => {
+    expect(readIssuedTickets([{ holder_name: "Bo", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: "", holder_name: "Bo", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: 7, holder_name: "Bo", entries: 1 }])).toBeNull();
   });
 
   it("refuses a holder name that is not a stored name: blank, two lines, too long, not text", () => {
-    expect(readIssuedTickets([{ holder_name: "", entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ holder_name: "Bo\nPaz", entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ holder_name: "a".repeat(201), entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ holder_name: 7, entries: 1 }])).toBeNull();
-    expect(readIssuedTickets([{ entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "Bo\nPaz", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "a".repeat(201), entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: 7, entries: 1 }])).toBeNull();
     // Exactly 200 characters is a stored name (the buyer name's own limit).
-    expect(readIssuedTickets([{ holder_name: "a".repeat(200), entries: 1 }])).not.toBeNull();
+    expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "a".repeat(200), entries: 1 }])).not.toBeNull();
   });
 
   it("refuses an entries that is not a whole number of people", () => {
     for (const entries of [0, -1, 1.5, "2", null, undefined]) {
-      expect(readIssuedTickets([{ holder_name: "Bo", entries }])).toBeNull();
+      expect(readIssuedTickets([{ ticket_type_id: TYPE_A, holder_name: "Bo", entries }])).toBeNull();
     }
+  });
+});
+
+describe("readOrderLines", () => {
+  const TYPE_A = "11111111-1111-1111-1111-111111111111";
+  const TYPE_B = "22222222-2222-2222-2222-222222222222";
+
+  /** A line row the way the page's embed brings it: the members plus the type it belongs to. */
+  function lineRow(overrides: {
+    typeId: string;
+    name: string;
+    sortOrder: number;
+    createdAt: string;
+    quantity: number;
+    deliveryMode?: string;
+    holderNames?: string[];
+  }) {
+    return {
+      quantity: overrides.quantity,
+      delivery_mode: overrides.deliveryMode ?? "separate",
+      holder_names: overrides.holderNames ?? [],
+      ticket_types: {
+        id: overrides.typeId,
+        name: overrides.name,
+        sort_order: overrides.sortOrder,
+        created_at: overrides.createdAt,
+      },
+    };
+  }
+
+  it("reads the lines with their structure, in the public side's own listing order", () => {
+    // VIP sorts first (sort_order 0) even though it arrived second; the tie on sort_order 1
+    // falls to created_at, exactly the way get_public_event lists types.
+    const rows = [
+      lineRow({ typeId: TYPE_A, name: "General", sortOrder: 1, createdAt: "2027-01-02T00:00:00Z", quantity: 4, deliveryMode: "group", holderNames: ["Familia Paz"] }),
+      lineRow({ typeId: TYPE_B, name: "VIP", sortOrder: 0, createdAt: "2027-01-01T00:00:00Z", quantity: 2, holderNames: ["Bo", "Ana"] }),
+    ];
+    const lines = readOrderLines(rows);
+    expect(lines).not.toBeNull();
+    expect(lines?.map((line) => line.typeName)).toEqual(["VIP", "General"]);
+    const vip = lines?.[0];
+    expect(vip?.quantity).toBe(2);
+    expect(vip?.structure?.mode).toBe("separate");
+    expect(vip?.structure?.qrCount).toBe(2);
+    expect(vip?.structure?.holderNames).toEqual(["Bo", "Ana"]);
+    const general = lines?.[1];
+    expect(general?.structure?.mode).toBe("group");
+    expect(general?.structure?.qrCount).toBe(1);
+  });
+
+  it("reads the legacy shape: a line with no mode and no names is a separate line with none", () => {
+    const rows = [
+      {
+        quantity: 1,
+        ticket_types: { id: TYPE_A, name: "General", sort_order: 0, created_at: "2027-01-01T00:00:00Z" },
+      },
+    ];
+    const lines = readOrderLines(rows);
+    expect(lines).toEqual([
+      {
+        ticketTypeId: TYPE_A,
+        typeName: "General",
+        quantity: 1,
+        structure: { typeName: "General", quantity: 1, mode: "separate", qrCount: 1, holderNames: [] },
+      },
+    ]);
+  });
+
+  it("shows a line whose structure it cannot read BARE, and refuses the whole read only for a broken basic", () => {
+    // A structure the skeptical reader refuses (a mode that is not one of the two words) leaves
+    // the line standing, without a made-up structure.
+    const odd = [lineRow({ typeId: TYPE_A, name: "General", sortOrder: 0, createdAt: "2027-01-01T00:00:00Z", quantity: 2, deliveryMode: "mystery" })];
+    const lines = readOrderLines(odd);
+    expect(lines?.[0]?.structure).toBeNull();
+    expect(lines?.[0]?.quantity).toBe(2);
+    // A quantity that is not a whole number of people is a row nobody can act on: whole refusal.
+    expect(
+      readOrderLines([
+        lineRow({ typeId: TYPE_A, name: "General", sortOrder: 0, createdAt: "2027-01-01T00:00:00Z", quantity: 2.5 }),
+      ]),
+    ).toBeNull();
+  });
+
+  it("refuses anything that is not a list of rows, whole — and an order always has lines", () => {
+    expect(readOrderLines(null)).toBeNull();
+    expect(readOrderLines("rows")).toBeNull();
+    expect(readOrderLines([])).toBeNull();
+    expect(readOrderLines([{ quantity: 2 }, "not a row"])).toBeNull();
+    // A type the row cannot name or sort is a row the page cannot place in the listing order.
+    expect(
+      readOrderLines([
+        { quantity: 2, ticket_types: { id: TYPE_A, name: "", sort_order: 0, created_at: "2027-01-01T00:00:00Z" } },
+      ]),
+    ).toBeNull();
+    expect(
+      readOrderLines([
+        { quantity: 2, ticket_types: { id: TYPE_A, name: "General", created_at: "2027-01-01T00:00:00Z" } },
+      ]),
+    ).toBeNull();
   });
 });

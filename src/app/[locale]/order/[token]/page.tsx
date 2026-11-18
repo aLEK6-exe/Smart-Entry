@@ -15,11 +15,16 @@ import {
   orderBadgeTone,
   orderHolding,
   orderStepStates,
+  readIssuedTickets,
+  readOrderLines,
+  type IssuedTicket,
+  type OrderLineView,
   type OrderStatus,
   type OrderStepName,
 } from "@/lib/order-status";
 import { publicPriceText } from "@/lib/public-event";
 import { createSecretClient } from "@/lib/supabase/secret";
+import { structurePeopleTotal } from "@/lib/ticket-structure";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import type { BankDetailField } from "@/lib/org-settings";
 
@@ -39,6 +44,12 @@ import type { BankDetailField } from "@/lib/org-settings";
 // stock — the deadline, the copy rows to pay with (reference, exact amount, bank details), and the
 // proof upload (2.3's component, re-used): the re-upload after a rejection is ORD-05's second half.
 // A rejected order also shows the organizer's reason, verbatim: the buyer earned that answer.
+// On an APPROVED order, 2.6 Part 5 adds the tickets block (ORD-21/22): the lines with their
+// structure ("4 × General, group pass, 1 QR" — the same words the confirmation used), each line's
+// tickets under it (the holder name as issued, "admits N" for a group pass), and the total in
+// people. The lines come with the order's own read (order_items embedded); the tickets are a
+// second read through the same secret client, and the block shows only when BOTH read whole — an
+// approved order promised tickets, and a block that cannot name them is worse than no block.
 // No index: this is the buyer's own business, not a page for a search engine.
 
 type PageProps = {
@@ -72,7 +83,18 @@ const BANK_LABEL_KEYS: Readonly<Record<BankDetailField, string>> = {
 function readOrderRow(data: unknown): OrderView | null {
   if (typeof data !== "object" || data === null) return null;
   const row = data as Record<string, unknown>;
-  const { id, event_id, reference, status, total_minor, currency, expires_at, reject_reason, events } = row;
+  const {
+    id,
+    event_id,
+    reference,
+    status,
+    total_minor,
+    currency,
+    expires_at,
+    reject_reason,
+    order_items: orderItems,
+    events,
+  } = row;
   if (typeof id !== "string" || typeof event_id !== "string") return null;
   if (typeof reference !== "string" || reference === "") return null;
   if (!isOrderStatus(status)) return null;
@@ -96,6 +118,8 @@ function readOrderRow(data: unknown): OrderView | null {
     currency,
     expiresAt: expires_at,
     rejectReason: reject_reason,
+    // The lines are readOrderLines' business (Part 5): raw until that reader vouches for them.
+    orderItems,
     eventTitle: eventRow.title,
     eventTimezone: eventRow.timezone,
     bank: readCheckoutBankDetails(override, orgBank),
@@ -112,6 +136,8 @@ type OrderView = {
   /** ISO text or null; the deadline line only shows while the hold runs. */
   expiresAt: string | null;
   rejectReason: string | null;
+  /** The order's lines, raw from the embed; readOrderLines reads them or refuses them whole. */
+  orderItems: unknown;
   eventTitle: string;
   eventTimezone: string;
   bank: ReturnType<typeof readCheckoutBankDetails>;
@@ -156,6 +182,8 @@ export default async function OrderStatusPage({ params }: PageProps) {
     .from("orders")
     .select(
       `id, event_id, reference, status, total_minor, currency, expires_at, reject_reason,
+       order_items ( quantity, delivery_mode, holder_names,
+                     ticket_types ( id, name, sort_order, created_at ) ),
        events ( title, timezone, bank_details_override, organizations ( bank_details ) )`,
     )
     .eq("id", verified.orderId)
@@ -194,6 +222,50 @@ export default async function OrderStatusPage({ params }: PageProps) {
       ? formatSaleInstant(order.expiresAt, order.eventTimezone, locale)
       : null;
 
+  // The tickets block (Part 5, ORD-21/22), on an approved order only: the lines with their
+  // structure from the order's own read, and the tickets issued at approval from a second read
+  // through the same secret client. The tickets are placed under their line — one order line per
+  // type, so the type id is the key — in the line's own order, the holder names alphabetically
+  // within a line (the issued_at of one approval's batch is one clock tick; determinism is the
+  // promise, not the order somebody typed). Both readers must vouch whole: an approved order
+  // PROMISED tickets, and a block that cannot name them all is worse than no block at all.
+  let ticketsBlock: { lines: readonly OrderLineView[]; tickets: readonly IssuedTicket[] } | null = null;
+  if (order.status === "approved") {
+    const lines = readOrderLines(order.orderItems);
+    if (lines !== null) {
+      const { data: ticketRows, error: ticketError } = await supabase
+        .from("tickets")
+        .select("ticket_type_id, holder_name, entries")
+        .eq("order_id", order.id);
+      const lineOrder = new Map(lines.map((line, index) => [line.ticketTypeId, index]));
+      const tickets =
+        ticketError !== null
+          ? null
+          : readIssuedTickets(
+              [...(ticketRows ?? [])].sort((a, b) => {
+                const aLine = lineOrder.get((a as { ticket_type_id?: string }).ticket_type_id ?? "") ?? lines.length;
+                const bLine = lineOrder.get((b as { ticket_type_id?: string }).ticket_type_id ?? "") ?? lines.length;
+                if (aLine !== bLine) return aLine - bLine;
+                const aName = (a as { holder_name?: string }).holder_name ?? "";
+                const bName = (b as { holder_name?: string }).holder_name ?? "";
+                return aName < bName ? -1 : aName > bName ? 1 : 0;
+              }),
+            );
+      if (tickets !== null && tickets.length > 0) ticketsBlock = { lines, tickets };
+    }
+  }
+  // The people total, all-or-nothing like the confirmation's: only when every line's structure
+  // read whole does the page count the people on them.
+  const peopleTotal =
+    ticketsBlock !== null && ticketsBlock.lines.every((line) => line.structure !== null)
+      ? structurePeopleTotal(
+          ticketsBlock.lines.map((line) => {
+            if (line.structure === null) throw new Error("every line read whole — the guard said so");
+            return line.structure;
+          }),
+        )
+      : null;
+
   return (
     <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10">
       <AmbientGlow />
@@ -224,6 +296,51 @@ export default async function OrderStatusPage({ params }: PageProps) {
           <p className="font-body text-sm text-fg-muted">{t("deadline", { time: deadline })}</p>
         )}
       </Surface>
+
+      {/* The tickets an approval issued (2.6 Part 5, ORD-21/22): the lines with their structure —
+          the confirmation's own words, so the buyer reads one product — each line's tickets under
+          it, and the total in people. A group pass says how many it admits; a separate ticket's
+          name says the rest. */}
+      {ticketsBlock !== null && (
+        <Surface level={2} className="flex flex-col gap-4">
+          <h2 className="font-display text-xl font-bold">{t("ticketsHeading")}</h2>
+          {ticketsBlock.lines.map((line) => {
+            const lineTickets = ticketsBlock.tickets.filter(
+              (ticket) => ticket.ticketTypeId === line.ticketTypeId,
+            );
+            return (
+              <div key={line.ticketTypeId} className="flex flex-col gap-1.5">
+                <p className="font-body text-sm font-medium text-fg">
+                  {tCheckout("summaryLine", { quantity: line.quantity, name: line.typeName })}
+                  {line.structure !== null && (
+                    <span className="font-normal text-fg-muted">
+                      {" · "}
+                      {line.structure.mode === "group"
+                        ? tCheckout("structureGroup")
+                        : tCheckout("structureSeparate", { count: line.structure.quantity })}
+                    </span>
+                  )}
+                </p>
+                <ul className="flex flex-col gap-1">
+                  {lineTickets.map((ticket) => (
+                    <li key={`${ticket.ticketTypeId}:${ticket.holderName}`} className="font-body text-sm text-fg">
+                      {ticket.holderName}
+                      {ticket.entries > 1 && (
+                        <span className="text-fg-muted"> — {t("ticketAdmits", { count: ticket.entries })}</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            );
+          })}
+          {peopleTotal !== null && (
+            <p className="font-body text-sm text-fg-muted">
+              {tCheckout("peopleTotal", { count: peopleTotal })}
+            </p>
+          )}
+        </Surface>
+      )}
 
       {/* Why it was rejected, in the organizer's own words. */}
       {order.status === "rejected" && order.rejectReason !== null && order.rejectReason !== "" && (
