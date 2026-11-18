@@ -34,6 +34,9 @@ const EVENT_ROW = {
   status: "published",
   currency: "PYG",
   max_entries_per_order: 10,
+  allow_separate: true,
+  allow_group: true,
+  recipient_names: "optional",
   organization: { name: "  Ñandú Producciones ", slug: "nandu" },
 };
 
@@ -70,6 +73,9 @@ describe("publicEventFromRow", () => {
       status: "published",
       currency: "PYG",
       maxEntriesPerOrder: 10,
+      allowSeparate: true,
+      allowGroup: true,
+      recipientNames: "optional",
       organization: { name: "Ñandú Producciones", slug: "nandu" },
     });
   });
@@ -135,6 +141,9 @@ describe("publicEventFromRow", () => {
       "no max entries": { ...EVENT_ROW, max_entries_per_order: null },
       "a max of zero": { ...EVENT_ROW, max_entries_per_order: 0 },
       "a fractional max": { ...EVENT_ROW, max_entries_per_order: 2.5 },
+      "no names rule": { ...EVENT_ROW, recipient_names: null },
+      "an unknown names rule": { ...EVENT_ROW, recipient_names: "asked" },
+      "no delivery mode at all": { ...EVENT_ROW, allow_separate: false, allow_group: false },
     };
     for (const [label, row] of Object.entries(bad)) {
       expect(publicEventFromRow(row as never), label).toBeNull();
@@ -143,6 +152,18 @@ describe("publicEventFromRow", () => {
 
   it("accepts max_entries_per_order as the text a client may send", () => {
     expect(publicEventFromRow({ ...EVENT_ROW, max_entries_per_order: "12" })?.maxEntriesPerOrder).toBe(12);
+  });
+
+  it("reads the three structure settings the checkout form draws (2.6 Part 4)", () => {
+    const both = publicEventFromRow(EVENT_ROW);
+    expect(both?.allowSeparate).toBe(true);
+    expect(both?.allowGroup).toBe(true);
+    expect(both?.recipientNames).toBe("optional");
+    // A group-only event is a legal event: the picker offers what the event allows, nothing more.
+    const groupOnly = publicEventFromRow({ ...EVENT_ROW, allow_separate: false, recipient_names: "required" });
+    expect(groupOnly?.allowSeparate).toBe(false);
+    expect(groupOnly?.allowGroup).toBe(true);
+    expect(groupOnly?.recipientNames).toBe("required");
   });
 });
 
@@ -378,6 +399,9 @@ describe("publicEventPage", () => {
       organization: { name: "Ñandú Producciones", slug: "demo-org" },
       cover_image_path: "cover-1.jpg",
       max_entries_per_order: 6,
+      allow_separate: true,
+      allow_group: true,
+      recipient_names: "optional",
     },
     ticket_types: [
       {

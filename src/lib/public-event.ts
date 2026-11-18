@@ -68,6 +68,7 @@
 // it could read plus how many it could not, so the page can say so instead of hiding a type.
 
 import { DEFAULT_FORMAT_LOCALE } from "./constants";
+import { RECIPIENT_NAMES_MODES, type RecipientNamesMode } from "./event-settings";
 import { cleanTimezone } from "./events";
 import { isEventStatus, type EventStatus } from "./event-list";
 import { isValidSlug } from "./slug";
@@ -96,6 +97,9 @@ export type PublicEventRow = {
   status?: unknown;
   currency?: unknown;
   max_entries_per_order?: unknown;
+  allow_separate?: unknown;
+  allow_group?: unknown;
+  recipient_names?: unknown;
   organization?: unknown;
 };
 
@@ -161,6 +165,11 @@ function readLabel(value: unknown): string | null {
 
 const CURRENCY_SHAPE = /^[A-Z]{3}$/;
 
+/** Reads the names rule back from an untrusted row: the three EVT-10 words or nothing. */
+function isRecipientNamesMode(value: unknown): value is RecipientNamesMode {
+  return typeof value === "string" && (RECIPIENT_NAMES_MODES as readonly string[]).includes(value);
+}
+
 // ---------------------------------------------------------------------------
 // The event
 // ---------------------------------------------------------------------------
@@ -184,6 +193,15 @@ export type PublicEventView = {
   status: EventStatus;
   currency: string;
   maxEntriesPerOrder: number;
+  /**
+   * The three structure settings the checkout form renders (2.6 Part 4, EVT-10/ORD-19/20): which
+   * delivery modes the picker may offer, and whether holder names are off, optional or required.
+   * Public page data by nature — the buyer's own browser draws the picker — read through the same
+   * anonymous door as everything else here; how to PAY still never leaves the server.
+   */
+  allowSeparate: boolean;
+  allowGroup: boolean;
+  recipientNames: RecipientNamesMode;
   /** The organizer's name and address; null when the payload does not carry them. */
   organization: { name: string; slug: string } | null;
 };
@@ -217,6 +235,11 @@ export function publicEventFromRow(row: PublicEventRow | null | undefined): Publ
   const currency =
     typeof row.currency === "string" && CURRENCY_SHAPE.test(row.currency) ? row.currency : null;
   const maxEntriesPerOrder = readWholeNumber(row.max_entries_per_order);
+  // The structure settings (2.6 Part 4): three whole answers or the row is unreadable — a form
+  // that cannot know which picker to draw must not guess one.
+  const allowSeparate = row.allow_separate === true;
+  const allowGroup = row.allow_group === true;
+  const recipientNames = isRecipientNamesMode(row.recipient_names) ? row.recipient_names : null;
 
   if (
     id === null ||
@@ -229,7 +252,9 @@ export function publicEventFromRow(row: PublicEventRow | null | undefined): Publ
     status === null ||
     currency === null ||
     maxEntriesPerOrder === null ||
-    maxEntriesPerOrder < 1
+    maxEntriesPerOrder < 1 ||
+    recipientNames === null ||
+    (!allowSeparate && !allowGroup)
   ) {
     return null;
   }
@@ -251,6 +276,9 @@ export function publicEventFromRow(row: PublicEventRow | null | undefined): Publ
     status,
     currency,
     maxEntriesPerOrder,
+    allowSeparate,
+    allowGroup,
+    recipientNames,
     organization: readOrganization(row.organization),
   };
 }

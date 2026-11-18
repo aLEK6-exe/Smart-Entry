@@ -15,7 +15,7 @@
 -- event (a message, not a database fact).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(44);
+select plan(47);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -55,7 +55,9 @@ update public.events set status = 'cancelled' where id = current_setting('pe.can
 -- created one (has_org_role refuses), and the point here is the READ side.
 update public.organizations set suspended_at = now() where id = '00000000-0000-0000-0000-00000000e0b0';
 
--- The event's public columns, so the assertions can name what they expect.
+-- The event's public columns, so the assertions can name what they expect. The structure settings
+-- are set OFF their table defaults on purpose, so the value checks below pin real reads: this
+-- event sells separate tickets only, and asks for every holder's name.
 update public.events set
   description = 'Una noche de música.',
   cover_image_path = 'cover-1.jpg',
@@ -64,7 +66,9 @@ update public.events set
   map_url = 'https://maps.example.com/noche-neon',
   category = 'Fiesta',
   city = 'Asunción',
-  max_entries_per_order = 6
+  max_entries_per_order = 6,
+  allow_group = false,
+  recipient_names = 'required'
 where id = current_setting('pe.pub')::uuid;
 
 -- Types of the published event: two listed, three that must never be listed, one sold out.
@@ -116,9 +120,9 @@ select ok(public.get_public_event('pgtap-pe-cancelled') is not null, 'a cancelle
 -- ---------------------------------------------------------------------------
 select is(
   (select array_agg(k order by k) from jsonb_object_keys(public.get_public_event('pgtap-pe-pub') -> 'event') as k),
-  array['address', 'category', 'city', 'cover_image_path', 'currency', 'description', 'ends_at', 'id',
-        'map_url', 'max_entries_per_order', 'organization', 'slug', 'starts_at', 'status', 'timezone',
-        'title', 'venue_name'],
+  array['address', 'allow_group', 'allow_separate', 'category', 'city', 'cover_image_path', 'currency',
+        'description', 'ends_at', 'id', 'map_url', 'max_entries_per_order', 'organization',
+        'recipient_names', 'slug', 'starts_at', 'status', 'timezone', 'title', 'venue_name'],
   'the event object has exactly the keys the helper reads'
 );
 select is(
@@ -127,11 +131,13 @@ select is(
         'price_minor', 'quantity', 'sale_ends_at', 'sale_starts_at'],
   'a ticket type object has exactly the keys the helper reads'
 );
+-- 2.6 Part 4: the three STRUCTURE settings leave the server now — the checkout form's own browser
+-- renders the picker and the name fields, so they are public page data like the price (the
+-- migration header says why). The payment settings still do not leave, and this pins it.
 select ok(
   not (public.get_public_event('pgtap-pe-pub') -> 'event') ?| array['org_id', 'bank_details_override', 'hold_minutes',
-    'proof_required', 'allow_separate', 'allow_group', 'recipient_names', 'capacity', 'door_manual_admit',
-    'listed_publicly', 'created_by'],
-  'no setting, no bank detail and no internal id leaves the server'
+    'proof_required', 'capacity', 'door_manual_admit', 'listed_publicly', 'created_by'],
+  'no payment setting, no bank detail and no internal id leaves the server'
 );
 select ok(
   not (public.get_public_event('pgtap-pe-pub') -> 'ticket_types' -> 0) ?| array['is_active', 'visibility', 'sort_order', 'event_id'],
@@ -148,6 +154,9 @@ select is(public.get_public_event('pgtap-pe-pub') #>> '{event,max_entries_per_or
 select is(public.get_public_event('pgtap-pe-pub') #>> '{event,organization,name}', 'Ñandú Producciones', 'the organizer');
 select is(public.get_public_event('pgtap-pe-pub') #>> '{event,organization,slug}', 'pgtap-pe-org-a', 'the organizer address');
 select is(public.get_public_event('pgtap-pe-pub') #>> '{event,description}', 'Una noche de música.', 'the description');
+select is(public.get_public_event('pgtap-pe-pub') #>> '{event,allow_separate}', 'true', 'separate tickets are on (the default, pinned anyway)');
+select is(public.get_public_event('pgtap-pe-pub') #>> '{event,allow_group}', 'false', 'group passes are off: the fixture left the default so this check reads a real column');
+select is(public.get_public_event('pgtap-pe-pub') #>> '{event,recipient_names}', 'required', 'the names rule the checkout form must honor (EVT-10)');
 
 -- ---------------------------------------------------------------------------
 -- Which types are listed, and in what order
