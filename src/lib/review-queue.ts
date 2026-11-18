@@ -37,6 +37,8 @@ export type QueueLine = {
 };
 
 export type QueueProof = {
+  /** The bucket path of the bytes; Part 4's preview mints its short-lived URL from it. */
+  storagePath: string;
   fileHash: string;
   mimeType: string;
   sizeBytes: number;
@@ -85,14 +87,21 @@ function readProof(raw: unknown): QueueProof | null {
   if (typeof raw !== "object" || raw === null) return null;
   const row = raw as Record<string, unknown>;
   // payment_proofs' clock column is named uploaded_at (schema v0), unlike the orders' created_at.
-  const { file_hash, mime_type, size_bytes, uploaded_at } = row;
+  const { storage_path, file_hash, mime_type, size_bytes, uploaded_at } = row;
+  if (typeof storage_path !== "string" || storage_path === "") return null;
   if (typeof file_hash !== "string" || !/^[0-9a-f]{64}$/.test(file_hash)) return null;
   if (typeof mime_type !== "string" || mime_type === "") return null;
   if (typeof size_bytes !== "number" || !Number.isSafeInteger(size_bytes) || size_bytes < 1) {
     return null;
   }
   if (typeof uploaded_at !== "string" || uploaded_at === "") return null;
-  return { fileHash: file_hash, mimeType: mime_type, sizeBytes: size_bytes, uploadedAt: uploaded_at };
+  return {
+    storagePath: storage_path,
+    fileHash: file_hash,
+    mimeType: mime_type,
+    sizeBytes: size_bytes,
+    uploadedAt: uploaded_at,
+  };
 }
 
 function readOrder(raw: unknown): QueueOrder | null {

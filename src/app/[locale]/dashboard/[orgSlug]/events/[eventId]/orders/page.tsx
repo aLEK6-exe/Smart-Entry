@@ -4,6 +4,7 @@ import { Badge } from "@/components/ui/badge";
 import { getPathname, Link, redirect } from "@/i18n/navigation";
 import { DEFAULT_FORMAT_LOCALE } from "@/lib/constants";
 import { ORDER_STATUSES, orderBadgeTone, orderHolding } from "@/lib/order-status";
+import { PROOF_BUCKET } from "@/lib/payment-proof";
 import { can, type OrgRole } from "@/lib/permissions";
 import {
   applyQueueFilters,
@@ -11,10 +12,13 @@ import {
   duplicateProofHashes,
   parseQueueStatus,
 } from "@/lib/review-queue";
+import { isReviewableStatus } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { formatPriceMinor } from "@/lib/ticket-types";
 import { loadReviewOrders, loadTicketTypeNames } from "./load-review-orders";
+import { ProofPreview } from "./proof-preview";
+import { ReviewControls } from "./review-controls";
 
 // A value that is not a UUID makes Postgres throw when it is compared with a uuid column, so it
 // is turned away here, before any query, with the same 404 as an event that does not exist.
@@ -123,6 +127,23 @@ export default async function OrdersPage({
   const filtered = loadFailed ? [] : applyQueueFilters(orders, statusFilter, typeFilter);
   const awaiting = orders === null ? 0 : countAwaiting(orders);
   const duplicates = orders === null ? new Set<string>() : duplicateProofHashes(orders);
+
+  // Part 4: the preview's short-lived signed URLs, minted HERE on the server for the newest proof
+  // of every REVIEWABLE row (nobody needs to zoom in on history). A mint that fails draws no
+  // preview, not a load failure — the row keeps its facts, and the organizer can refresh. The
+  // bucket is private; the URL is the only door and it closes in five minutes.
+  const proofUrls = new Map<string, string>();
+  if (!loadFailed) {
+    for (const order of filtered) {
+      if (!isReviewableStatus(order.status) || order.proof === null) continue;
+      const { data } = await supabase.storage
+        .from(PROOF_BUCKET)
+        .createSignedUrl(order.proof.storagePath, 300);
+      if (data && typeof data.signedUrl === "string" && data.signedUrl !== "") {
+        proofUrls.set(order.id, data.signedUrl);
+      }
+    }
+  }
 
   // A plain GET form, no script: the address is the whole state of the filter, so it can be
   // shared, bookmarked and reloaded. getPathname builds the localized action (the /es prefix),
@@ -266,6 +287,24 @@ export default async function OrdersPage({
                       </p>
                     )}
                     {duplicate && <p className="text-sm text-amber-300">{t("duplicate")}</p>}
+                    {/* Part 4's write side: the two presses and the preview live only on the rows
+                        that wait (proof_submitted) — history has nothing to decide and nothing to
+                        zoom in on. */}
+                    {isReviewableStatus(order.status) && (
+                      <div className="flex flex-col gap-2">
+                        <ReviewControls
+                          orgId={org.id}
+                          eventId={event.id}
+                          orderId={order.id}
+                        />
+                        {proofUrls.has(order.id) && order.proof !== null && (
+                          <ProofPreview
+                            url={proofUrls.get(order.id)!}
+                            mimeType={order.proof.mimeType}
+                          />
+                        )}
+                      </div>
+                    )}
                     {/* Why it was rejected, in the organizer's own words, verbatim (ORD-10): the
                         buyer's page already shows this same text to the buyer. */}
                     {order.status === "rejected" &&

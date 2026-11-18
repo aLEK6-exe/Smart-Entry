@@ -29,6 +29,7 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     order_items: [{ ticket_type_id: TYPE, quantity: 2, unit_price_minor: 5000 }],
     payment_proofs: [
       {
+        storage_path: `${ID}/proof.jpg`,
         file_hash: "0a".repeat(32),
         mime_type: "image/jpeg",
         size_bytes: 12345,
@@ -87,8 +88,8 @@ describe("readQueueOrders", () => {
     const orders = readQueueOrders([
       row({
         payment_proofs: [
-          { file_hash: "0b".repeat(32), mime_type: "image/jpeg", size_bytes: 99, uploaded_at: "2026-11-17T10:02:00Z" },
-          { file_hash: "0c".repeat(32), mime_type: "application/pdf", size_bytes: 9999, uploaded_at: "2026-11-17T10:09:00Z" },
+          { storage_path: `${ID}/proof-0.jpg`, file_hash: "0b".repeat(32), mime_type: "image/jpeg", size_bytes: 99, uploaded_at: "2026-11-17T10:02:00Z" },
+          { storage_path: `${ID}/proof-1.pdf`, file_hash: "0c".repeat(32), mime_type: "application/pdf", size_bytes: 9999, uploaded_at: "2026-11-17T10:09:00Z" },
         ],
       }),
     ]);
@@ -160,6 +161,7 @@ describe("duplicateProofHashes", () => {
         id,
         reference: `REF${id.slice(-2)}`,
         payment_proofs: hashes.map((hash, index) => ({
+          storage_path: `${id}/proof-${index}.jpg`,
           file_hash: hash,
           mime_type: "image/jpeg",
           size_bytes: 100 + index,

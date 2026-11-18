@@ -644,6 +644,28 @@
     "proof": "Proof",
     "proofNone": "No proof yet",
     "proofUploaded": "Proof sent {time}",
-    "duplicate": "This proof was also used on another order."
+    "duplicate": "This proof was also used on another order.",
+    "approveButton": "Approve",
+    "approveConfirm": "Approve this order? The buyer is told by email once ticket delivery is wired.",
+    "confirmApprove": "Approve order",
+    "approving": "Approving…",
+    "rejectButton": "Reject",
+    "reasonLabel": "Why are you rejecting this proof? The buyer will read this.",
+    "reasonPlaceholder": "For example: the amount does not match the order.",
+    "confirmReject": "Reject order",
+    "rejecting": "Rejecting…",
+    "cancel": "Cancel",
+    "refresh": "Refresh",
+    "proofView": "View proof",
+    "proofOpen": "Open proof",
+    "proofClose": "Close",
+    "proofDialogLabel": "Payment proof",
+    "errors": {
+      "order_not_found": "This order is gone. Refresh the page and try again.",
+      "not_allowed": "You can no longer review payments for this event.",
+      "not_reviewable": "This order was already reviewed.",
+      "reason_invalid": "Write a reason (1 to 500 characters).",
+      "generic": "Something went wrong. Try again."
+    }
   }
 }

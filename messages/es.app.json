@@ -644,6 +644,28 @@
     "proof": "Comprobante",
     "proofNone": "Sin comprobante todavía",
     "proofUploaded": "Comprobante enviado {time}",
-    "duplicate": "Este comprobante también se usó en otro pedido."
+    "duplicate": "Este comprobante también se usó en otro pedido.",
+    "approveButton": "Aprobar",
+    "approveConfirm": "¿Aprobar este pedido? Al comprador se le avisa por correo cuando el envío de entradas esté conectado.",
+    "confirmApprove": "Aprobar pedido",
+    "approving": "Aprobando…",
+    "rejectButton": "Rechazar",
+    "reasonLabel": "¿Por qué rechazás este comprobante? El comprador va a leer esto.",
+    "reasonPlaceholder": "Por ejemplo: el monto no coincide con el pedido.",
+    "confirmReject": "Rechazar pedido",
+    "rejecting": "Rechazando…",
+    "cancel": "Cancelar",
+    "refresh": "Refrescar",
+    "proofView": "Ver comprobante",
+    "proofOpen": "Abrir comprobante",
+    "proofClose": "Cerrar",
+    "proofDialogLabel": "Comprobante de pago",
+    "errors": {
+      "order_not_found": "Este pedido ya no existe. Refrescá la página y probá de nuevo.",
+      "not_allowed": "Ya no podés revisar pagos de este evento.",
+      "not_reviewable": "Este pedido ya fue revisado.",
+      "reason_invalid": "Escribí un motivo (de 1 a 500 caracteres).",
+      "generic": "Algo salió mal. Probá de nuevo."
+    }
   }
 }

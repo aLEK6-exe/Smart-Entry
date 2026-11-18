@@ -23,7 +23,7 @@ export async function loadReviewOrders(
       `id, reference, status, buyer_name, buyer_email, buyer_phone, created_at, expires_at,
        reject_reason, total_minor, currency,
        order_items ( ticket_type_id, quantity, unit_price_minor ),
-       payment_proofs ( file_hash, mime_type, size_bytes, uploaded_at )`,
+       payment_proofs ( storage_path, file_hash, mime_type, size_bytes, uploaded_at )`,
     )
     .eq("event_id", eventId)
     .order("created_at", { ascending: false });

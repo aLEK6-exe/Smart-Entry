@@ -1,0 +1,110 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { can, type OrgRole } from "@/lib/permissions";
+import {
+  cleanRejectReason,
+  mapReviewError,
+  readReviewResult,
+} from "@/lib/review";
+import { createClient } from "@/lib/supabase/server";
+import type { ReviewActionState } from "./types";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+// The queue's write side (step 2.5, Part 4): approve_order and reject_order do the moving (the
+// migration of Part 2, with its pgTAP suite). They check that the caller is an owner, a manager
+// or a payment_reviewer of the order's event, take the order's row lock, re-check the authority
+// under it, refuse anything but proof_submitted, and write the audit log. We check the role first
+// so a request that could never work fails fast with a clear message — the same order moveEvent
+// uses: the two ids (a value that is not a UUID makes Postgres throw, so it is stopped here),
+// then who is asking, then the call, then the friendly error. The calls go through the signed-in
+// client, never the service role, so row-level security and the functions' own checks always
+// apply.
+//
+// The page is refreshed by revalidatePath ONLY where the organizer's own screens must show the
+// change: the queue itself (the row leaves the awaiting view), the org home and the edit page
+// (both carry ORD-14's awaiting count). The buyer's page is deliberately NOT revalidated — the
+// organizer does not hold the buyer's token, and the buyer's page re-reads on its own visits.
+//
+// Stale presses are not errors to hide: a second click, or a click in a second tab, meets
+// order_not_reviewable and the row shows "this order was already reviewed" with a Refresh button
+// (review-controls.tsx) — the row re-reads by hand, the same way a removed member's row does.
+
+async function reviewAction(
+  formData: FormData,
+  call: (supabase: Awaited<ReturnType<typeof createClient>>, orderId: string, reason: string | null) => Promise<ReviewActionState>,
+): Promise<ReviewActionState> {
+  const orgIdValue = formData.get("orgId");
+  const eventIdValue = formData.get("eventId");
+  const orderIdValue = formData.get("orderId");
+  const orgId = typeof orgIdValue === "string" ? orgIdValue.trim() : "";
+  const eventId = typeof eventIdValue === "string" ? eventIdValue.trim() : "";
+  const orderId = typeof orderIdValue === "string" ? orderIdValue.trim() : "";
+  if (!UUID.test(orgId) || !UUID.test(eventId) || !UUID.test(orderId)) {
+    return { status: "error", error: "generic" };
+  }
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) return { status: "error", error: "not_allowed" };
+
+  const { data: membership } = await supabase
+    .from("memberships")
+    .select("role")
+    .eq("org_id", orgId)
+    .eq("user_id", user.id)
+    .eq("active", true)
+    .maybeSingle();
+  const role = (membership?.role ?? null) as OrgRole | null;
+  if (!can({ role }, "review_payments")) return { status: "error", error: "not_allowed" };
+
+  return call(supabase, orderId, null);
+}
+
+function revalidateOrganizerPages(): void {
+  revalidatePath("/[locale]/dashboard/[orgSlug]", "page");
+  revalidatePath("/[locale]/dashboard/[orgSlug]/events/[eventId]/edit", "page");
+  revalidatePath("/[locale]/dashboard/[orgSlug]/events/[eventId]/orders", "page");
+}
+
+export async function approveOrder(
+  _previous: ReviewActionState,
+  formData: FormData,
+): Promise<ReviewActionState> {
+  return reviewAction(formData, async (supabase, orderId) => {
+    const { data, error } = await supabase.rpc("approve_order", { p_order: orderId });
+    if (error) return { status: "error", error: mapReviewError(error) };
+    // A result that does not read back is not a result (readReviewResult): refuse rather than
+    // act on a shape nobody can name.
+    if (readReviewResult(data) === null) return { status: "error", error: "generic" };
+
+    revalidateOrganizerPages();
+    return { status: "idle" };
+  });
+}
+
+export async function rejectOrder(
+  _previous: ReviewActionState,
+  formData: FormData,
+): Promise<ReviewActionState> {
+  // The reason is cleaned HERE, first (the buyer is told why — ORD-10 — so an empty reason is a
+  // silent rejection and never leaves the browser). The database re-cleans and re-counts anyway;
+  // its word is the referee, ours is only the early answer.
+  const reason = cleanRejectReason(formData.get("reason"));
+  if (reason === null) return { status: "error", error: "reason_invalid" };
+
+  return reviewAction(formData, async (supabase, orderId) => {
+    const { data, error } = await supabase.rpc("reject_order", {
+      p_order: orderId,
+      p_reason: reason,
+    });
+    if (error) return { status: "error", error: mapReviewError(error) };
+    if (readReviewResult(data) === null) return { status: "error", error: "generic" };
+
+    revalidateOrganizerPages();
+    return { status: "idle" };
+  });
+}
