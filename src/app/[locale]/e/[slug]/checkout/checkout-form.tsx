@@ -1,0 +1,512 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { useRouter } from "next/navigation";
+import { useActionState, useEffect, useState } from "react";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
+import {
+  BUYER_ID_NUMBER_MAX,
+  BUYER_NAME_MAX,
+  type BuyerField,
+  type OrderError,
+} from "@/lib/checkout";
+import { publicPriceText, type PublicTicketTypeView } from "@/lib/public-event";
+import { formatSaleInstant } from "@/lib/ticket-type-options";
+import { lineTotalMinor } from "@/lib/ticket-types";
+import type { BankDetailField } from "@/lib/org-settings";
+import { placeOrder } from "./actions";
+import { CopyRow } from "@/components/copy-row";
+import { ProofUpload } from "@/components/proof-upload";
+import type { CheckoutState, PlacedOrderState } from "./types";
+
+const IDLE: CheckoutState = { status: "idle" };
+
+// Errors that say the page on screen is out of date: the sale closed, the stock moved, the type
+// went away. They come with a Refresh button, never an automatic refresh, so the message can be
+// read (the same set the dashboard forms keep for their own stale cases).
+const STALE_ERRORS: ReadonlySet<OrderError> = new Set<OrderError>([
+  "event_not_on_sale",
+  "sold_out",
+  "window_not_open",
+  "ticket_type_not_available",
+]);
+
+// The bank fields in display order, with their label keys.
+const BANK_LABEL_KEYS: Readonly<Record<BankDetailField, string>> = {
+  bank: "bankBank",
+  holder: "bankHolder",
+  account: "bankAccount",
+  notes: "bankNotes",
+};
+
+// The numbers an error text may use, so the text follows the constants and never a copy of them.
+function errorValues(error: OrderError, maxEntriesPerOrder: number): Record<string, number> {
+  switch (error) {
+    case "buyer_name_invalid":
+      return { max: BUYER_NAME_MAX };
+    case "buyer_id_number_invalid":
+      return { max: BUYER_ID_NUMBER_MAX };
+    case "too_many_entries":
+      return { max: maxEntriesPerOrder };
+    default:
+      return {};
+  }
+}
+
+/** What the form needs to know about the event; the secret side stays on the server. */
+export type CheckoutEventInfo = {
+  slug: string;
+  currency: string;
+  timeZone: string;
+  maxEntriesPerOrder: number;
+};
+
+/** One line of the live summary. */
+type SummaryLine = {
+  id: string;
+  name: string;
+  quantity: number;
+  totalText: string | null;
+};
+
+/**
+ * The checkout form (step 2.2, ORD-01..03) and, once the order is placed, the confirmation that
+ * replaces it. It is the one client component of the step: the live total, the field errors and
+ * the clipboard cannot be done on the server, and everything the buyer submits is re-checked by
+ * `placeOrder` and then by `create_order` under its locks.
+ *
+ * The inputs follow the rules every form of this project follows: controlled (React 19 empties a
+ * form after its action, and a failed submit must never wipe what somebody just typed), no
+ * maxLength (a browser cuts pasted text without saying so; a too-long value is refused with a
+ * message under its own field) and nothing `required` (an empty field gets the site's own message,
+ * in the site's language, not the browser's). The quantity is a select, never a number input: the
+ * options are the bounds the event page already showed, so nobody can type a number the sale
+ * refuses — and the phone's own picker opens on a phone.
+ *
+ * After a successful submit the form is replaced by ORD-03: the reference, the exact amount and
+ * the bank details, each with a copy button. The copy can fail (no clipboard outside a secure
+ * context, a permission refused), so every value is also select-all text: press and hold, and the
+ * phone selects it in one gesture.
+ */
+export function CheckoutForm({
+  event,
+  types,
+  ticketType,
+  locale,
+}: {
+  event: CheckoutEventInfo;
+  /** Only the types a buyer may pick now; everything else stays on the event page. */
+  types: readonly PublicTicketTypeView[];
+  /** The link-only type this checkout was opened on, when it was. */
+  ticketType: string | null;
+  locale: string;
+}) {
+  const t = useTranslations("Checkout");
+  // The same free word as the event page: one translation of "Gratis" in the product, not two.
+  const tPublic = useTranslations("PublicEvent");
+  const router = useRouter();
+
+  // React 19 resets a form's DOM after its action finishes — a FAILED action included — and it
+  // restores controlled text inputs but not controlled selects: a picker can be left showing 0
+  // while the state still holds the buyer's choice, so the pickers would disagree with the
+  // summary and with what the next submit sends (found by hand in the 2.2 tests). Two guards:
+  // the submitted quantities come from hidden inputs, which a form reset never touches, and
+  // every picker is remounted once per action answer (the counter below changes the key), so
+  // the DOM picks the controlled value up again.
+  const [actionCount, setActionCount] = useState(0);
+  const [state, formAction, pending] = useActionState(
+    async (previous: CheckoutState, formData: FormData): Promise<CheckoutState> => {
+      const result = await placeOrder(previous, formData);
+      setActionCount((count) => count + 1);
+      return result;
+    },
+    IDLE,
+  );
+  const [quantities, setQuantities] = useState<Record<string, number>>(() => {
+    // A checkout opened from a link-only type starts at that type's minimum: the buyer already
+    // chose WHAT to buy by opening the link; every other picker starts at 0.
+    if (ticketType === null) return {};
+    const opened = types.find((type) => type.id === ticketType);
+    return opened === undefined ? {} : { [ticketType]: opened.minPerOrder };
+  });
+  const [buyer, setBuyer] = useState({ name: "", email: "", phone: "", idNumber: "" });
+
+  // Belt and braces for the same reset: if the remount inside the action's own continuation is
+  // clobbered by the reset, this runs after the state's render and remounts the pickers again.
+  // The setState-in-effect rule does not fit here: React's own action reset is the external
+  // system this synchronizes with — without it the pickers show 0 while the summary and the next
+  // submit both say 2 (tried both ways by hand; React 19 restores controlled inputs after an
+  // action, but not controlled selects).
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- a framework workaround, see above
+    if (state.status !== "idle") setActionCount((count) => count + 1);
+  }, [state]);
+
+  const setQuantity = (id: string) => (value: string) => {
+    setQuantities((current) => ({ ...current, [id]: Number(value) }));
+  };
+  const setBuyerField = (field: keyof typeof buyer) => (value: string) => {
+    setBuyer((current) => ({ ...current, [field]: value }));
+  };
+
+  // The live summary, from the page's prices. The placed order's own total is what the
+  // confirmation shows: the server copied the price under the lock, and this is display only.
+  const selected: SummaryLine[] = [];
+  let totalMinor = 0;
+  let entries = 0;
+  for (const type of types) {
+    const quantity = quantities[type.id] ?? 0;
+    if (quantity === 0) continue;
+    const lineTotal = lineTotalMinor(type.priceMinor, quantity) ?? 0;
+    totalMinor += lineTotal;
+    entries += quantity;
+    selected.push({
+      id: type.id,
+      name: type.name,
+      quantity,
+      totalText: publicPriceText(lineTotal, event.currency, tPublic("free"), locale),
+    });
+  }
+  const totalText = publicPriceText(totalMinor, event.currency, tPublic("free"), locale);
+  // The event's cap, live: EVT-05 counts people across every line, and the submit is refused
+  // while the selection cannot obey it, with the same message the server would answer.
+  const overCap = entries > event.maxEntriesPerOrder;
+
+  // Where the error goes: under a buyer field, under a ticket line, or above the button.
+  const errorText = (field: BuyerField): string | null =>
+    state.status === "error" && state.field === field
+      ? t(`errors.${state.error}`, errorValues(state.error, event.maxEntriesPerOrder))
+      : null;
+  const lineError = (typeId: string): string | null =>
+    state.status === "error" && state.lineTypeId === typeId
+      ? t(`errors.${state.error}`, errorValues(state.error, event.maxEntriesPerOrder))
+      : null;
+  const shownTypeIds = new Set(types.map((type) => type.id));
+  const formError =
+    state.status === "error" &&
+    state.field === null &&
+    // A line error whose line is no longer on the page (after a refresh, say) is shown above the
+    // button instead of vanishing under a row that is not there any more.
+    (state.lineTypeId === null || !shownTypeIds.has(state.lineTypeId))
+      ? state.error
+      : null;
+
+  if (state.status === "placed") {
+    return (
+      <Confirmation
+        order={state.order}
+        event={event}
+        types={types}
+        quantities={quantities}
+        locale={locale}
+      />
+    );
+  }
+
+  return (
+    <form action={formAction} className="flex flex-col gap-8">
+      <input type="hidden" name="slug" value={event.slug} />
+      {/* The order link (2.4) is built in the language the buyer is reading; pageUrl reads the
+          locale from the form, never from a cookie, for the same reason page-url.ts gives. */}
+      <input type="hidden" name="locale" value={locale} />
+      {ticketType !== null && <input type="hidden" name="ticketType" value={ticketType} />}
+
+      {/* ORD-01, the first half: the quantities. A sold-out or closed type is not here — the
+          event page tells the buyer about those; this page is for buying. */}
+      <section className="flex flex-col gap-3">
+        <h1 className="font-display text-xl font-bold">{t("heading")}</h1>
+        <ul className="flex flex-col gap-3">
+          {types.map((type) => (
+            <Surface as="li" key={type.id} level={2} className="flex flex-col gap-2">
+              <div className="flex items-start justify-between gap-4">
+                <div className="flex min-w-0 flex-col gap-1">
+                  <p className="font-display text-lg font-semibold break-words">{type.name}</p>
+                  <p className="text-sm text-fg-muted">
+                    {publicPriceText(type.priceMinor, event.currency, tPublic("free"), locale)}
+                  </p>
+                </div>
+                {/* The submitted quantity is the hidden input below, not the select: a hidden
+                    input is not a resettable control, so React's automatic form reset after a
+                    failed action cannot rewrite what the buyer chose. The select is the picker
+                    the buyer sees; its key includes the action counter so it is remounted after
+                    every answer and never disagrees with the state. */}
+                <input type="hidden" name={`qty-${type.id}`} value={String(quantities[type.id] ?? 0)} />
+                <Select
+                  key={`${type.id}:${actionCount}`}
+                  value={String(quantities[type.id] ?? 0)}
+                  onChange={(event_) => setQuantity(type.id)(event_.target.value)}
+                  aria-label={`${type.name}: ${t("quantityLabel")}`}
+                  className="w-20 shrink-0 text-center tabular-nums"
+                >
+                  {quantityOptions(type).map((option) => (
+                    <option key={option} value={option}>
+                      {option}
+                    </option>
+                  ))}
+                </Select>
+              </div>
+              {lineError(type.id) !== null && (
+                <div role="alert" className="flex flex-col gap-2">
+                  <p className="font-body text-sm font-medium text-danger">{lineError(type.id)}</p>
+                  {/* A stale line error (the stock moved, the window changed) comes with the
+                      same Refresh button the whole-form stale errors get: the page on screen
+                      is out of date, and the message says so. */}
+                  {state.status === "error" && state.lineTypeId === type.id && STALE_ERRORS.has(state.error) && (
+                    <button
+                      type="button"
+                      onClick={() => router.refresh()}
+                      className={buttonClasses("secondary", "self-start")}
+                    >
+                      {t("refresh")}
+                    </button>
+                  )}
+                </div>
+              )}
+            </Surface>
+          ))}
+        </ul>
+      </section>
+
+      {/* The live summary. The bounds each select offers are already the sale's own, so the only
+          live guard left is the event's cap across every line. */}
+      <section className="flex flex-col gap-2">
+        <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
+        <SummaryList lines={selected} totalText={totalText} emptyText={t("summaryEmpty")} />
+        {overCap && (
+          <p role="alert" className="font-body text-sm font-medium text-danger">
+            {t("errors.too_many_entries", errorValues("too_many_entries", event.maxEntriesPerOrder))}
+          </p>
+        )}
+      </section>
+
+      {/* ORD-01, the second half: the buyer. */}
+      <section className="flex flex-col gap-4">
+        <h2 className="font-display text-xl font-bold">{t("buyerHeading")}</h2>
+        <Field label={t("nameLabel")} error={errorText("name") ?? undefined}>
+          {(control) => (
+            <Input
+              {...control}
+              name="buyerName"
+              type="text"
+              value={buyer.name}
+              onChange={(event_) => setBuyerField("name")(event_.target.value)}
+              autoComplete="name"
+            />
+          )}
+        </Field>
+        <Field label={t("emailLabel")} hint={t("emailHelp")} error={errorText("email") ?? undefined}>
+          {(control) => (
+            <Input
+              {...control}
+              name="buyerEmail"
+              type="text"
+              inputMode="email"
+              value={buyer.email}
+              onChange={(event_) => setBuyerField("email")(event_.target.value)}
+              autoComplete="email"
+            />
+          )}
+        </Field>
+        <Field label={t("phoneLabel")} hint={t("phoneHelp")} error={errorText("phone") ?? undefined}>
+          {(control) => (
+            <Input
+              {...control}
+              name="buyerPhone"
+              type="text"
+              inputMode="tel"
+              value={buyer.phone}
+              onChange={(event_) => setBuyerField("phone")(event_.target.value)}
+              autoComplete="tel"
+            />
+          )}
+        </Field>
+        <Field
+          label={t("idNumberLabel")}
+          labelSuffix={t("idNumberOptional")}
+          error={errorText("idNumber") ?? undefined}
+        >
+          {(control) => (
+            <Input
+              {...control}
+              name="buyerIdNumber"
+              type="text"
+              value={buyer.idNumber}
+              onChange={(event_) => setBuyerField("idNumber")(event_.target.value)}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+      </section>
+
+      {formError !== null && (
+        <div role="alert" className="flex flex-col gap-3">
+          <p className="font-body text-sm font-medium text-danger">
+            {t(`errors.${formError}`, errorValues(formError, event.maxEntriesPerOrder))}
+          </p>
+          {STALE_ERRORS.has(formError) && (
+            <button
+              type="button"
+              onClick={() => router.refresh()}
+              className={buttonClasses("secondary", "self-start")}
+            >
+              {t("refresh")}
+            </button>
+          )}
+        </div>
+      )}
+
+      <Button
+        type="submit"
+        loading={pending}
+        // Nothing chosen, or a selection the event's cap refuses: the button waits instead of
+        // sending the request to be told the same thing.
+        disabled={selected.length === 0 || overCap}
+        className="w-full"
+      >
+        {t("submit")}
+      </Button>
+    </form>
+  );
+}
+
+/** 0 and every quantity from the type's minimum to its real per-order maximum. */
+function quantityOptions(type: PublicTicketTypeView): number[] {
+  const options: number[] = [0];
+  for (let value = type.minPerOrder; value <= type.maxSelectable; value += 1) options.push(value);
+  return options;
+}
+
+/** The summary the form and the confirmation share: one line per chosen type, then the total. */
+function SummaryList({
+  lines,
+  totalText,
+  emptyText,
+}: {
+  lines: readonly SummaryLine[];
+  totalText: string | null;
+  emptyText: string;
+}) {
+  const t = useTranslations("Checkout");
+  if (lines.length === 0) {
+    return <p className="font-body text-sm text-fg-muted">{emptyText}</p>;
+  }
+  return (
+    <ul className="flex flex-col gap-1.5">
+      {lines.map((line) => (
+        <li key={line.id} className="flex items-baseline justify-between gap-4 font-body text-sm">
+          <span className="min-w-0">{t("summaryLine", { quantity: line.quantity, name: line.name })}</span>
+          <span className="shrink-0 tabular-nums text-fg-muted">{line.totalText}</span>
+        </li>
+      ))}
+      <li className="mt-1 flex items-baseline justify-between gap-4 border-t border-line pt-2">
+        <span className="font-body text-sm font-semibold">{t("totalLabel")}</span>
+        <span className="font-display text-lg font-bold tabular-nums">{totalText}</span>
+      </li>
+    </ul>
+  );
+}
+
+/**
+ * The confirmation (ORD-03): the order exists, the stock is reserved, and this is everything the
+ * buyer needs to pay. No submit button and no form: a refresh takes the buyer back to an empty
+ * checkout, and a second order would be a second reservation — the expiry job (2.8) is what
+ * untangles that, not this page.
+ *
+ * The last block (2.4) is the order link: the signed magic link this app gives the buyer instead
+ * of an account (AUTH-05, D7). Until the order e-mail exists (2.7) the confirmation is the only
+ * place the link is handed out, so the help text says the one thing that matters: SAVE IT, because
+ * a refresh loses the page and there is no e-mail in the mailbox yet to bring it back.
+ */
+function Confirmation({
+  order,
+  event,
+  types,
+  quantities,
+  locale,
+}: {
+  order: PlacedOrderState;
+  event: CheckoutEventInfo;
+  types: readonly PublicTicketTypeView[];
+  quantities: Readonly<Record<string, number>>;
+  locale: string;
+}) {
+  const t = useTranslations("Checkout");
+  const tPublic = useTranslations("PublicEvent");
+
+  // The deadline in the event's timezone, the clock the whole public side speaks.
+  const deadline = formatSaleInstant(order.expiresAt, event.timeZone, locale);
+
+  // The echo of what was bought, from the buyer's own selection; the total is the SERVER's,
+  // copied under the lock, not the live one the form added up.
+  const lines: SummaryLine[] = [];
+  for (const type of types) {
+    const quantity = quantities[type.id] ?? 0;
+    if (quantity === 0) continue;
+    lines.push({
+      id: type.id,
+      name: type.name,
+      quantity,
+      totalText: publicPriceText(lineTotalMinor(type.priceMinor, quantity) ?? 0, order.currency, tPublic("free"), locale),
+    });
+  }
+  const totalText = publicPriceText(order.totalMinor, order.currency, tPublic("free"), locale);
+
+  return (
+    <div className="flex flex-col gap-8">
+      <Surface level={1} radius="lg" className="flex flex-col gap-3">
+        <h1 className="font-display text-2xl font-bold text-balance">{t("placedTitle")}</h1>
+        <p className="font-body text-sm text-fg-muted">{t("placedBody")}</p>
+        {deadline !== null && (
+          <p className="font-body text-sm text-fg">{t("deadline", { time: deadline })}</p>
+        )}
+      </Surface>
+
+      {/* The two things to copy first: the reference for the concept, the exact amount. */}
+      <Surface level={2} className="flex flex-col gap-5">
+        <CopyRow label={t("referenceLabel")} value={order.reference} big />
+        {totalText !== null && <CopyRow label={t("amountLabel")} value={totalText} />}
+      </Surface>
+
+      {/* The order link (2.4): what stands in for an account. Shown only when the server could
+          sign it — a build with no signing key loses the block, not the order. */}
+      {order.statusUrl !== null && (
+        <Surface level={2} className="flex flex-col gap-3">
+          <CopyRow label={t("orderLinkLabel")} value={order.statusUrl} />
+          <p className="font-body text-sm text-fg-muted">{t("orderLinkHelp")}</p>
+        </Surface>
+      )}
+
+      {order.bank !== null ? (
+        <Surface level={2} className="flex flex-col gap-5">
+          <h2 className="font-display text-xl font-bold">{t("bankHeading")}</h2>
+          {(Object.keys(BANK_LABEL_KEYS) as BankDetailField[])
+            .filter((field) => order.bank?.[field].trim() !== "")
+            .map((field) => (
+              <CopyRow
+                key={field}
+                label={t(BANK_LABEL_KEYS[field])}
+                value={order.bank?.[field] ?? ""}
+                preLine={field === "notes"}
+              />
+            ))}
+        </Surface>
+      ) : (
+        <p role="status" className="font-body text-sm text-fg-muted">
+          {t("noBank")}
+        </p>
+      )}
+
+      <section className="flex flex-col gap-2">
+        <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
+        <SummaryList lines={lines} totalText={totalText} emptyText={t("summaryEmpty")} />
+      </section>
+
+      {/* The last step of paying (ORD-04): the transfer receipt, sent from the phone the buyer
+          is already on. Its own ids come from the placed order, never from a hidden field a stale
+          tab could have written. */}
+      <ProofUpload orderId={order.id} eventId={order.eventId} />
+    </div>
+  );
+}

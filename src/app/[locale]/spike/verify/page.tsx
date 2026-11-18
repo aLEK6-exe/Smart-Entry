@@ -4,7 +4,7 @@
 import { setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { VerifyForm } from "./verify-form";
-
+export const dynamic = "force-dynamic";
 export default async function SpikeVerifyPage({
   params,
 }: {

@@ -1,0 +1,266 @@
+import type { Metadata } from "next";
+import { getTranslations, setRequestLocale } from "next-intl/server";
+import { notFound } from "next/navigation";
+import { CopyRow } from "@/components/copy-row";
+import { ProofUpload } from "@/components/proof-upload";
+import { AmbientGlow } from "@/components/ui/ambient-glow";
+import { Badge } from "@/components/ui/badge";
+import { cx } from "@/components/ui/cx";
+import { Surface } from "@/components/ui/surface";
+import { readBankRow, readCheckoutBankDetails, CHECKOUT_BANK_FIELDS } from "@/lib/checkout";
+import { verifyOrderToken } from "@/lib/order-link";
+import { orderLinkKeys } from "@/lib/order-link-server";
+import {
+  isOrderStatus,
+  orderBadgeTone,
+  orderHolding,
+  orderStepStates,
+  type OrderStatus,
+  type OrderStepName,
+} from "@/lib/order-status";
+import { publicPriceText } from "@/lib/public-event";
+import { createSecretClient } from "@/lib/supabase/secret";
+import { formatSaleInstant } from "@/lib/ticket-type-options";
+import type { BankDetailField } from "@/lib/org-settings";
+
+// The buyer's order-status page (step 2.4, ORD-05, AUTH-05): `/order/{token}`, where the token is
+// a signed magic link — the buyer has no account (D7), so the LINK is the login. The page is what
+// the confirmation hands out and what 2.7's e-mail will carry.
+//
+// THE TOKEN IS THE WHOLE OF THE AUTHORITY and the page trusts nothing else: no cookie, no session,
+// no order id in the query. One answer for every failure — the SAME 404 for a malformed token, an
+// unknown kid, a bad signature and a wrong length — so a guesser cannot even learn WHY a guess
+// failed. The order is then read through the secret-key client (service_role), because the buyer
+// is anonymous: there is no RLS identity to read with, and the signature has already proved the
+// visitor holds the link the server signed for exactly this order.
+//
+// WHAT IT SHOWS: the timeline (placed → payment sent → approved, the step that failed marked), the
+// status badge, the instructions each status owes the buyer, and — while the order still holds its
+// stock — the deadline, the copy rows to pay with (reference, exact amount, bank details), and the
+// proof upload (2.3's component, re-used): the re-upload after a rejection is ORD-05's second half.
+// A rejected order also shows the organizer's reason, verbatim: the buyer earned that answer.
+// No index: this is the buyer's own business, not a page for a search engine.
+
+type PageProps = {
+  params: Promise<{ locale: string; token: string }>;
+};
+
+export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
+  const { locale } = await params;
+  const t = await getTranslations({ locale, namespace: "Order" });
+  // The buyer's order is nobody else's business: no index, and a title that names no order.
+  return { title: t("title"), robots: { index: false } };
+}
+
+/** One step of the timeline, walked in order: placed, proof, approved. */
+const STEP_LABEL_KEYS: Readonly<Record<OrderStepName, string>> = {
+  placed: "stepPlaced",
+  proof: "stepProof",
+  approved: "stepApproved",
+};
+
+// The bank fields in display order, with their label keys (the same words the confirmation shows,
+// so the buyer reads one product, not two).
+const BANK_LABEL_KEYS: Readonly<Record<BankDetailField, string>> = {
+  bank: "bankBank",
+  holder: "bankHolder",
+  account: "bankAccount",
+  notes: "bankNotes",
+};
+
+/** The row the secret client read, narrowed to what the page shows — or null when it cannot. */
+function readOrderRow(data: unknown): OrderView | null {
+  if (typeof data !== "object" || data === null) return null;
+  const row = data as Record<string, unknown>;
+  const { id, event_id, reference, status, total_minor, currency, expires_at, reject_reason, events } = row;
+  if (typeof id !== "string" || typeof event_id !== "string") return null;
+  if (typeof reference !== "string" || reference === "") return null;
+  if (!isOrderStatus(status)) return null;
+  if (typeof total_minor !== "number" || !Number.isSafeInteger(total_minor) || total_minor < 0) return null;
+  if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) return null;
+  if (expires_at !== null && typeof expires_at !== "string") return null;
+  if (reject_reason !== null && typeof reject_reason !== "string") return null;
+  let event = events;
+  if (Array.isArray(event)) event = event[0];
+  if (typeof event !== "object" || event === null) return null;
+  const eventRow = event as Record<string, unknown>;
+  if (typeof eventRow.title !== "string" || eventRow.title === "") return null;
+  if (typeof eventRow.timezone !== "string" || eventRow.timezone === "") return null;
+  const { override, orgBank } = readBankRow(eventRow);
+  return {
+    id,
+    eventId: event_id,
+    reference,
+    status,
+    totalMinor: total_minor,
+    currency,
+    expiresAt: expires_at,
+    rejectReason: reject_reason,
+    eventTitle: eventRow.title,
+    eventTimezone: eventRow.timezone,
+    bank: readCheckoutBankDetails(override, orgBank),
+  };
+}
+
+type OrderView = {
+  id: string;
+  eventId: string;
+  reference: string;
+  status: OrderStatus;
+  totalMinor: number;
+  currency: string;
+  /** ISO text or null; the deadline line only shows while the hold runs. */
+  expiresAt: string | null;
+  rejectReason: string | null;
+  eventTitle: string;
+  eventTimezone: string;
+  bank: ReturnType<typeof readCheckoutBankDetails>;
+};
+
+/** The timeline dot and its label, per step state. */
+function stepDot(state: string): string {
+  switch (state) {
+    case "done":
+      return "border-accent bg-accent";
+    case "current":
+      return "border-accent bg-transparent";
+    case "danger":
+      return "border-danger bg-danger";
+    default:
+      return "border-line-strong bg-transparent";
+  }
+}
+
+function stepText(state: string): string {
+  switch (state) {
+    case "done":
+    case "current":
+      return "text-fg";
+    case "danger":
+      return "text-danger";
+    default:
+      return "text-fg-muted";
+  }
+}
+
+export default async function OrderStatusPage({ params }: PageProps) {
+  const { locale, token } = await params;
+  setRequestLocale(locale);
+
+  // The token, and nothing else. Every failure is the same notFound.
+  const verified = verifyOrderToken(token, { keys: orderLinkKeys() });
+  if (!verified.ok) notFound();
+
+  const supabase = createSecretClient();
+  const { data, error } = await supabase
+    .from("orders")
+    .select(
+      `id, event_id, reference, status, total_minor, currency, expires_at, reject_reason,
+       events ( title, timezone, bank_details_override, organizations ( bank_details ) )`,
+    )
+    .eq("id", verified.orderId)
+    .maybeSingle();
+
+  const t = await getTranslations("Order");
+  // The copy rows and the bank labels are the confirmation's own words: one product, one voice.
+  const tCheckout = await getTranslations("Checkout");
+  const tPublic = await getTranslations("PublicEvent");
+
+  // A read that failed is not a page that does not exist: the token is fine, the database hiccuped.
+  if (error !== null) {
+    return (
+      <main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-10">
+        <AmbientGlow />
+        <Surface level={1} radius="lg" className="flex flex-col gap-2">
+          <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
+          <p role="alert" className="font-body text-sm text-danger">
+            {t("readError")}
+          </p>
+        </Surface>
+      </main>
+    );
+  }
+
+  const order = readOrderRow(data);
+  // A token nobody signed says notFound; a token the server signed points at an order that must
+  // exist (orders are never deleted), so this is the same answer for a case that cannot happen.
+  if (order === null) notFound();
+
+  const holding = orderHolding(order.status);
+  const steps = orderStepStates(order.status);
+  const amountText = publicPriceText(order.totalMinor, order.currency, tPublic("free"), locale);
+  const deadline =
+    holding && order.expiresAt !== null
+      ? formatSaleInstant(order.expiresAt, order.eventTimezone, locale)
+      : null;
+
+  return (
+    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10">
+      <AmbientGlow />
+
+      <Surface level={1} radius="lg" className="flex flex-col gap-3">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
+          <Badge tone={orderBadgeTone(order.status)}>{t(`statuses.${order.status}`)}</Badge>
+        </div>
+        <p className="font-body text-sm text-fg-muted">{order.eventTitle}</p>
+
+        {/* The timeline (ORD-05): three steps, the one the order stands on marked, the failed one
+            in danger. Mobile-first: a vertical walk reads at a glance and needs no min-width. */}
+        <ol className="mt-1 flex flex-col gap-2.5" aria-label={t("stepsLabel")}>
+          {(Object.keys(steps) as OrderStepName[]).map((step) => {
+            const state = steps[step];
+            return (
+              <li key={step} className="flex items-center gap-3">
+                <span aria-hidden="true" className={cx("size-3.5 shrink-0 rounded-full border-2", stepDot(state))} />
+                <span className={cx("font-body text-sm", stepText(state))}>{t(STEP_LABEL_KEYS[step])}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        <p className="font-body text-sm text-fg">{t(`instructions.${order.status}`)}</p>
+        {deadline !== null && (
+          <p className="font-body text-sm text-fg-muted">{t("deadline", { time: deadline })}</p>
+        )}
+      </Surface>
+
+      {/* Why it was rejected, in the organizer's own words. */}
+      {order.status === "rejected" && order.rejectReason !== null && order.rejectReason !== "" && (
+        <Surface level={2} className="flex flex-col gap-2">
+          <p className="font-body text-sm text-fg-muted">{t("rejectReasonLabel")}</p>
+          <p className="font-body text-sm text-fg whitespace-pre-line">{order.rejectReason}</p>
+        </Surface>
+      )}
+
+      {/* What the buyer pays with, only while paying is what is left to do. */}
+      {holding && (
+        <Surface level={2} className="flex flex-col gap-5">
+          <CopyRow label={tCheckout("referenceLabel")} value={order.reference} big />
+          {amountText !== null && <CopyRow label={tCheckout("amountLabel")} value={amountText} />}
+          {order.bank !== null ? (
+            (CHECKOUT_BANK_FIELDS as readonly BankDetailField[])
+              .filter((field) => order.bank?.[field].trim() !== "")
+              .map((field) => (
+                <CopyRow
+                  key={field}
+                  label={tCheckout(BANK_LABEL_KEYS[field])}
+                  value={order.bank?.[field] ?? ""}
+                  preLine={field === "notes"}
+                />
+              ))
+          ) : (
+            <p role="status" className="font-body text-sm text-fg-muted">
+              {tCheckout("noBank")}
+            </p>
+          )}
+        </Surface>
+      )}
+
+      {/* The proof (2.3's upload, re-used): the first upload while pending, the correction while
+          the review runs, the re-upload after a rejection — ORD-05's second half. The page around
+          it refreshes on success, so the status the buyer just moved is the one they see. */}
+      {holding && <ProofUpload orderId={order.id} eventId={order.eventId} refreshOnUpload />}
+    </main>
+  );
+}

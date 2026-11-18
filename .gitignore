@@ -46,3 +46,7 @@ next-env.d.ts
 /playwright-report/
 /blob-report/
 /playwright/.cache/
+# local backups and scratch files, never for the repo
+/Project.zip
+/.regex-scratch.mjs
+/supabase/tests/database/files.zip

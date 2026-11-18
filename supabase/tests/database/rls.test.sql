@@ -1,0 +1,188 @@
+-- RLS tests for schema v0. Run with:  npm run db:test   (npx supabase test db)
+-- Everything happens in one transaction that is rolled back at the end.
+begin;
+create extension if not exists pgtap with schema extensions;
+select plan(32);
+
+-- ---------------------------------------------------------------------------
+-- Fixtures (inserted as the postgres role, which bypasses RLS)
+-- ---------------------------------------------------------------------------
+-- users
+insert into auth.users (id, aud, role, email) values
+  ('00000000-0000-0000-0000-00000000aa01', 'authenticated', 'authenticated', 'owner-a@test.dev'),
+  ('00000000-0000-0000-0000-00000000aa02', 'authenticated', 'authenticated', 'manager-a@test.dev'),
+  ('00000000-0000-0000-0000-00000000aa03', 'authenticated', 'authenticated', 'reviewer-a@test.dev'),
+  ('00000000-0000-0000-0000-00000000aa04', 'authenticated', 'authenticated', 'door-a@test.dev'),
+  ('00000000-0000-0000-0000-00000000aa05', 'authenticated', 'authenticated', 'rrpp-a@test.dev'),
+  ('00000000-0000-0000-0000-00000000bb01', 'authenticated', 'authenticated', 'owner-b@test.dev'),
+  ('00000000-0000-0000-0000-00000000cc01', 'authenticated', 'authenticated', 'stranger@test.dev'),
+  ('00000000-0000-0000-0000-00000000dd01', 'authenticated', 'authenticated', 'admin@test.dev');
+
+insert into public.platform_admins (user_id) values ('00000000-0000-0000-0000-00000000dd01');
+
+-- organizations A and B
+insert into public.organizations (id, name, slug) values
+  ('00000000-0000-0000-0000-0000000000a0', 'Org A', 'org-a'),
+  ('00000000-0000-0000-0000-0000000000b0', 'Org B', 'org-b');
+
+insert into public.memberships (id, org_id, user_id, role, rrpp_code) values
+  ('00000000-0000-0000-0000-00000000ee01', '00000000-0000-0000-0000-0000000000a0', '00000000-0000-0000-0000-00000000aa01', 'owner', null),
+  ('00000000-0000-0000-0000-00000000ee02', '00000000-0000-0000-0000-0000000000a0', '00000000-0000-0000-0000-00000000aa02', 'manager', null),
+  ('00000000-0000-0000-0000-00000000ee03', '00000000-0000-0000-0000-0000000000a0', '00000000-0000-0000-0000-00000000aa03', 'payment_reviewer', null),
+  ('00000000-0000-0000-0000-00000000ee04', '00000000-0000-0000-0000-0000000000a0', '00000000-0000-0000-0000-00000000aa04', 'door_staff', null),
+  ('00000000-0000-0000-0000-00000000ee05', '00000000-0000-0000-0000-0000000000a0', '00000000-0000-0000-0000-00000000aa05', 'rrpp', 'ANA123'),
+  ('00000000-0000-0000-0000-00000000ee06', '00000000-0000-0000-0000-0000000000b0', '00000000-0000-0000-0000-00000000bb01', 'owner', null);
+
+-- events: A1 published, A2 draft (org A), B1 published (org B)
+insert into public.events (id, org_id, slug, title, starts_at, ends_at, status) values
+  ('00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000000a0', 'event-a1', 'A1 published', now() + interval '10 days', now() + interval '11 days', 'published'),
+  ('00000000-0000-0000-0000-0000000001a2', '00000000-0000-0000-0000-0000000000a0', 'event-a2', 'A2 draft', now() + interval '20 days', now() + interval '21 days', 'draft'),
+  ('00000000-0000-0000-0000-0000000001b1', '00000000-0000-0000-0000-0000000000b0', 'event-b1', 'B1 published', now() + interval '10 days', now() + interval '11 days', 'published');
+
+-- the door staff member is assigned to A1 only
+insert into public.event_assignments (event_id, membership_id) values
+  ('00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-00000000ee04');
+
+insert into public.ticket_types (id, event_id, name, price_minor, quantity, visibility) values
+  ('00000000-0000-0000-0000-0000000002a1', '00000000-0000-0000-0000-0000000001a1', 'General', 50000, 100, 'public'),
+  ('00000000-0000-0000-0000-0000000002a2', '00000000-0000-0000-0000-0000000001a1', 'Secret list', 30000, 10, 'link_only');
+
+-- two orders in A1: the first attributed to the RRPP, the second not
+insert into public.orders (id, event_id, reference, buyer_name, buyer_email, buyer_phone, status, total_minor, currency, rrpp_membership_id) values
+  ('00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000001a1', 'ORDA0001', 'Buyer One', 'one@test.dev', '+595981000001', 'approved', 100000, 'PYG', '00000000-0000-0000-0000-00000000ee05'),
+  ('00000000-0000-0000-0000-0000000003a2', '00000000-0000-0000-0000-0000000001a1', 'ORDA0002', 'Buyer Two', 'two@test.dev', '+595981000002', 'proof_submitted', 50000, 'PYG', null),
+  ('00000000-0000-0000-0000-0000000003b1', '00000000-0000-0000-0000-0000000001b1', 'ORDB0001', 'Buyer B', 'b@test.dev', '+595981000003', 'approved', 50000, 'PYG', null);
+
+insert into public.order_items (id, order_id, event_id, ticket_type_id, quantity, unit_price_minor, delivery_mode) values
+  ('00000000-0000-0000-0000-0000000004a1', '00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000002a1', 2, 50000, 'separate'),
+  ('00000000-0000-0000-0000-0000000004a2', '00000000-0000-0000-0000-0000000003a2', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000002a1', 1, 50000, 'separate');
+
+insert into public.payment_proofs (order_id, event_id, storage_path, file_hash, mime_type, size_bytes) values
+  ('00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000001a1/00000000-0000-0000-0000-0000000003a1/p1.jpg', repeat('a', 64), 'image/jpeg', 1000),
+  ('00000000-0000-0000-0000-0000000003a2', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000001a1/00000000-0000-0000-0000-0000000003a2/p2.jpg', repeat('b', 64), 'image/jpeg', 1000);
+
+insert into public.tickets (id, order_id, order_item_id, event_id, ticket_type_id, holder_name, entries, kid) values
+  ('00000000-0000-0000-0000-0000000005a1', '00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000004a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000002a1', 'Buyer One', 4, 1);
+
+insert into public.devices (id, event_id, user_id, label) values
+  ('00000000-0000-0000-0000-0000000006a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-00000000aa04', 'Door phone');
+
+-- two scans: one by the door staff member, one by the manager
+insert into public.scan_events (id, event_id, ticket_id, device_id, staff_user_id, scanned_at, result, entries) values
+  ('00000000-0000-0000-0000-0000000007a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000005a1', '00000000-0000-0000-0000-0000000006a1', '00000000-0000-0000-0000-00000000aa04', now(), 'admitted', 3),
+  ('00000000-0000-0000-0000-0000000007a2', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000005a1', null, '00000000-0000-0000-0000-00000000aa02', now(), 'admitted', 3);
+
+insert into public.over_admission_alerts (id, event_id, ticket_id, entries, entries_admitted) values
+  ('00000000-0000-0000-0000-0000000008a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000005a1', 4, 6);
+
+insert into public.audit_log (actor_id, org_id, action, entity) values
+  ('00000000-0000-0000-0000-00000000aa01', '00000000-0000-0000-0000-0000000000a0', 'test', 'event');
+
+-- ---------------------------------------------------------------------------
+-- anon: no access to any table
+-- ---------------------------------------------------------------------------
+set local role anon;
+select throws_ok('select * from public.events', '42501', 'permission denied for table events', 'anon cannot read events');
+select throws_ok('select * from public.orders', '42501', 'permission denied for table orders', 'anon cannot read orders');
+
+-- ---------------------------------------------------------------------------
+-- Owner of org A
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa01","role":"authenticated"}', true);
+
+select is((select count(*) from public.events), 2::bigint, 'owner A sees both events of org A (draft included)');
+select is((select count(*) from public.events where org_id = '00000000-0000-0000-0000-0000000000b0'), 0::bigint, 'owner A sees nothing of org B');
+select is((select count(*) from public.orders), 2::bigint, 'owner A sees only org A orders');
+select is((select count(*) from public.payment_proofs), 2::bigint, 'owner A sees org A proofs');
+select throws_ok(
+  $$update public.organizations set suspended_at = now() where id = '00000000-0000-0000-0000-0000000000a0'$$,
+  '42501', 'permission denied for table organizations', 'owner cannot suspend their own organization (column grant)');
+select throws_ok(
+  $$update public.orders set status = 'approved' where id = '00000000-0000-0000-0000-0000000003a2'$$,
+  '42501', 'permission denied for table orders', 'orders are read-only from the browser, even for the owner');
+
+-- ---------------------------------------------------------------------------
+-- Manager of org A
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa02","role":"authenticated"}', true);
+
+select is((select count(*) from public.scan_events), 2::bigint, 'manager reads all scans of the event');
+select throws_ok(
+  $$update public.memberships set role = 'owner' where id = '00000000-0000-0000-0000-00000000ee04'$$,
+  '42501', 'new row violates row-level security policy for table "memberships"', 'manager cannot promote anyone to owner');
+
+update public.memberships set role = 'manager' where id = '00000000-0000-0000-0000-00000000ee01';
+update public.events set capacity = 45 where id = '00000000-0000-0000-0000-0000000001a1';
+update public.over_admission_alerts
+   set status = 'acknowledged', acknowledged_by = '00000000-0000-0000-0000-00000000aa02', note = 'checked with staff'
+ where id = '00000000-0000-0000-0000-0000000008a1';
+
+reset role;
+select is((select role::text from public.memberships where id = '00000000-0000-0000-0000-00000000ee01'), 'owner', 'manager cannot demote the owner (row not visible to the update)');
+select is((select capacity from public.events where id = '00000000-0000-0000-0000-0000000001a1'), 45, 'manager can edit events (capacity keeps its direct grant; the edit-form fields and the settings go through update_event and update_event_settings)');
+select is((select status::text from public.over_admission_alerts where id = '00000000-0000-0000-0000-0000000008a1'), 'acknowledged', 'manager can acknowledge an alert');
+
+-- ---------------------------------------------------------------------------
+-- Payment reviewer of org A
+-- ---------------------------------------------------------------------------
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa03","role":"authenticated"}', true);
+
+select is((select count(*) from public.payment_proofs), 2::bigint, 'reviewer sees payment proofs');
+select is((select count(*) from public.tickets), 0::bigint, 'reviewer does not see tickets');
+select is((select count(*) from public.scan_events), 0::bigint, 'reviewer does not see scans');
+select is((select count(*) from public.over_admission_alerts), 0::bigint, 'reviewer does not see over-admission alerts');
+update public.events set capacity = 30 where id = '00000000-0000-0000-0000-0000000001a1';
+
+reset role;
+select is((select capacity from public.events where id = '00000000-0000-0000-0000-0000000001a1'), 45, 'reviewer cannot edit events (capacity: the update matches no rows)');
+set local role authenticated;
+
+-- ---------------------------------------------------------------------------
+-- Door staff of org A (assigned to A1 only)
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa04","role":"authenticated"}', true);
+
+select is((select count(*) from public.orders), 0::bigint, 'door staff cannot see orders');
+select is((select count(*) from public.payment_proofs), 0::bigint, 'door staff cannot see proofs');
+select is((select count(*) from public.tickets), 0::bigint, 'door staff cannot see the ticket list');
+select is((select count(*) from public.events), 1::bigint, 'door staff see only the event they are assigned to');
+select is((select count(*) from public.scan_events), 1::bigint, 'door staff see only their own scans');
+
+-- ---------------------------------------------------------------------------
+-- RRPP of org A
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa05","role":"authenticated"}', true);
+
+select is((select count(*) from public.orders), 0::bigint, 'RRPP cannot read the orders table');
+select is((select count(*) from public.payment_proofs), 0::bigint, 'RRPP cannot read proofs');
+select is((select count(*) from public.rrpp_orders), 1::bigint, 'RRPP sees only their own attributed order through the view');
+select is((select count(*) from public.ticket_types), 1::bigint, 'RRPP sees public ticket types but not link-only ones');
+
+-- ---------------------------------------------------------------------------
+-- Organization B owner and a stranger
+-- ---------------------------------------------------------------------------
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000bb01","role":"authenticated"}', true);
+select is((select count(*) from public.events where org_id = '00000000-0000-0000-0000-0000000000a0'), 0::bigint, 'owner B cannot see org A events');
+
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000cc01","role":"authenticated"}', true);
+select lives_ok(
+  $$select public.create_organization('Stranger Org', 'stranger-org')$$,
+  'any signed-in user can create an organization');
+select is((select count(*) from public.memberships where role = 'owner'), 1::bigint, 'the creator became its owner and sees only that membership');
+
+reset role;
+
+-- ---------------------------------------------------------------------------
+-- Integrity rules (as postgres)
+-- ---------------------------------------------------------------------------
+select throws_ok(
+  $$delete from public.memberships where id = '00000000-0000-0000-0000-00000000ee06'$$,
+  'P0001', 'organization must keep at least one owner', 'the last owner cannot be removed');
+select throws_ok(
+  $$update public.audit_log set action = 'tampered'$$,
+  'P0001', 'audit_log is append-only', 'audit log cannot be edited');
+
+select * from finish();
+rollback;

@@ -1,12 +1,190 @@
 @import "tailwindcss";
 
-/* Placeholder tokens. Real design tokens land in Phase 1 (UX-02). Dark only (UX-01). */
+/*
+  Design tokens (UX-02), step 1.13 Part 1. Dark only (UX-01). Tailwind 4, CSS first.
+  This file is the ONLY place a color, radius or duration is written: the spike design page
+  and src/lib/design-tokens.test.ts read their numbers from here.
+
+  Nothing in this file restyles an existing page or /scan: the old placeholder tokens and the
+  body rule are unchanged, every new name is new (no Tailwind default is redefined, so
+  rounded-md, shadow-md, font-sans and the palette classes behave as before), and the fonts are
+  only attached to the elements that ask for font-display or font-body. About 30 files still use
+  plain Tailwind palette classes; they migrate to these tokens when they are touched.
+*/
+
 :root {
   color-scheme: dark;
+
+  /* Unchanged since the scaffold: the old pages and /scan still read these two. */
   --background: #0a0a0a;
   --foreground: #ededed;
+
+  /*
+    The accent pair. Everything new reads the accent through these two names (the utilities
+    below go through them), so any element can override them in one line and its whole subtree
+    follows (UX-06 uses that later). The scanner result colors do NOT read them.
+  */
+  --accent: #7c3aed;
+  --accent-2: #db2777;
+
+  /* Motion (UX-03, NFR-14). Interactions never above 300 ms; ambient loops slow. */
+  --motion-press: 150ms;
+  --motion-ui: 250ms;
+  --motion-ambient: 9s;
 }
 
+/*
+  Reduced motion: the durations collapse. The two interaction ones keep a hair of time so
+  transitionend still fires; the ambient one goes to zero, and ambient code must ALSO use
+  motion-safe: or animation: none, because a looping animation is never safe to leave to a
+  zero duration alone. Deliberately no global "* { animation: none }" rule here: that would
+  change /scan and the existing pages.
+*/
+@media (prefers-reduced-motion: reduce) {
+  :root {
+    --motion-press: 0.01ms;
+    --motion-ui: 0.01ms;
+    --motion-ambient: 0s;
+  }
+}
+
+/* Fixed values. "static" so every variable is always written, even before a class uses it. */
+@theme static {
+  /* Surfaces: near-black tinted toward violet, three elevation steps (1 lowest, 3 highest). */
+  --color-surface-1: #0e0817;
+  --color-surface-2: #150d22;
+  --color-surface-3: #1f1432;
+
+  /* Text and lines. line is decorative (dividers); line-strong is for control borders (3:1). */
+  --color-fg: #f6f2fc;
+  --color-fg-muted: #a99dc2;
+  --color-line: #2c2040;
+  --color-line-strong: #75679a;
+
+  /* Secondary accent: neon cyan, used sparingly. Fixed, not part of the overridable pair. */
+  --color-neon-cyan: #00ece4;
+
+  /*
+    Errors and destructive actions. One light red that reads as text on all three surfaces and
+    also as a fill with dark text (surface-1) on it. Not the scanner red.
+  */
+  --color-danger: #f87171;
+
+  /*
+    Scanner result colors (UX-02, UX-04): fixed, never branded, never derived from --accent.
+    Each has its own "on" color for the text and icon that sit on it. They match the colors
+    /scan uses today (green 700, red 700, amber 500); /scan itself is not changed here.
+  */
+  --color-scan-ok: #15803d;
+  --color-scan-ok-on: #ffffff;
+  --color-scan-fail: #b91c1c;
+  --color-scan-fail-on: #ffffff;
+  --color-scan-warn: #f59e0b;
+  --color-scan-warn-on: #1a1100;
+
+  /*
+    Radii. New names on purpose (ui-sm, ui-md, ui-lg): redefining Tailwind's own sm, md or lg
+    would change every existing page.
+  */
+  --radius-ui-sm: 0.625rem; /* fields and chips */
+  --radius-ui-md: 1rem; /* buttons and cards */
+  --radius-ui-lg: 1.75rem; /* hero panels */
+
+  /* The one easing: quick out, soft landing. Utility: ease-ui. */
+  --ease-ui: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/*
+  "inline": the utility gets var(--accent) itself instead of a copy resolved at :root, which is
+  what lets an element override --accent. Same for the fonts: next/font defines its variables on
+  <html> (src/app/[locale]/layout.tsx), and /scan defines none, hence the fallbacks.
+*/
+@theme inline {
+  --color-accent: var(--accent);
+  --color-accent-2: var(--accent-2);
+
+  --font-display: var(--font-bricolage, system-ui), system-ui, sans-serif;
+  --font-body: var(--font-inter, system-ui), system-ui, sans-serif;
+}
+
+/*
+  Primary action look. Utilities and not variables, so they are worked out on the element
+  and follow an overridden --accent. The glow is a box-shadow: give focus rings an outline
+  (outline-*), not ring-*, so the two do not fight over box-shadow.
+*/
+@utility gradient-accent {
+  background-image: linear-gradient(135deg, var(--accent), var(--accent-2));
+}
+
+@utility glow-accent {
+  box-shadow:
+    0 0 0 1px color-mix(in oklab, var(--accent) 35%, transparent),
+    0 8px 28px -6px color-mix(in oklab, var(--accent) 60%, transparent),
+    0 0 36px -10px color-mix(in oklab, var(--accent-2) 55%, transparent);
+}
+
+/*
+  THE ATMOSPHERE: the deep violet page background of the KIKK look, with a soft cyan glow at
+  the top right. This is the one place to swap when the owner provides the better background:
+  nothing else depends on it (no component, no token, no utility). Put it on the page root or
+  on a fixed inset-0 layer. In the components layer so any utility on the same element wins.
+*/
+@layer components {
+  .atmosphere {
+    --atmosphere-center: #3b1669;
+    --atmosphere-edge: #270c43;
+    --atmosphere-glow: #00ece4;
+    background-color: var(--atmosphere-edge);
+    background-image:
+      radial-gradient(
+        55% 40% at 88% 4%,
+        color-mix(in oklab, var(--atmosphere-glow) 16%, transparent),
+        transparent 70%
+      ),
+      radial-gradient(120% 85% at 50% 42%, var(--atmosphere-center), var(--atmosphere-edge) 100%);
+    background-repeat: no-repeat;
+  }
+}
+
+/*
+  AMBIENT GLOW (UX-03, step 1.13 Part 3.2): the slow drift of the AmbientGlow layers. One
+  keyframe block and one class; the class reads its own multiplier from --ambient-factor, so the
+  three layers share it and still never line up.
+
+  The loop sits under `prefers-reduced-motion: no-preference` on purpose: --motion-ambient becomes
+  0s under reduced motion, and a 0s infinite animation must never be started. With reduced motion
+  the layers stay at their resting position: the look stays, the movement goes.
+
+  Only transform moves (a translate and a small scale). Opacity is deliberately NOT animated: the
+  glow lightens what is behind it, so a moving opacity would make the contrast of the text on top
+  drift with it and the numbers Part 1 checked would stop being true. A radial gradient is already
+  soft, so there is no filter: blur, no backdrop-filter and no box-shadow here either.
+
+  In @layer components like .atmosphere, so a utility on the same element wins.
+*/
+@layer components {
+  .ambient-drift {
+    will-change: transform;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .ambient-drift {
+      animation: ambient-drift calc(var(--motion-ambient) * var(--ambient-factor, 1)) ease-in-out
+        infinite alternate;
+    }
+  }
+}
+
+@keyframes ambient-drift {
+  from {
+    transform: translate3d(-2.5%, 1.5%, 0) scale(1);
+  }
+  to {
+    transform: translate3d(2.5%, -1.5%, 0) scale(1.05);
+  }
+}
+
+/* Unchanged since the scaffold. */
 body {
   background: var(--background);
   color: var(--foreground);

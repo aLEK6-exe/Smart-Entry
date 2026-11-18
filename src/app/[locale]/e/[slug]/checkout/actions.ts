@@ -1,0 +1,153 @@
+"use server";
+
+import {
+  attributeOrderError,
+  checkoutErrorField,
+  cleanBuyerForm,
+  mapOrderError,
+  orderItemsParam,
+  preCheckLines,
+  readBankRow,
+  readCheckoutBankDetails,
+  readCheckoutLines,
+  readOrderResult,
+  type BuyerField,
+  type OrderError,
+} from "@/lib/checkout";
+import { eventSaleState } from "@/lib/public-event";
+import { orderLinkPath } from "@/lib/order-link";
+import { orderLinkToken } from "@/lib/order-link-server";
+import { pageUrl } from "@/lib/page-url";
+import { createSecretClient } from "@/lib/supabase/secret";
+import { loadPublicEvent } from "../load-event";
+import type { CheckoutState } from "./types";
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function failed(error: OrderError, field: BuyerField | null, lineTypeId: string | null): CheckoutState {
+  return { status: "error", error, field, lineTypeId };
+}
+
+// placeOrder() is checkout's write side (step 2.2, ORD-01/02): the FIRST caller of create_order
+// (2.1), through the secret-key client, which is the only door the function left open. The buyer
+// is anonymous — there is no auth.uid() to check, the checks inside the function are the whole of
+// its authority, and ours exist only so the form fails fast with a message under the right field.
+//
+// THE ORDER OF THE WORK mirrors create_order's own order of checks (the same philosophy as
+// createEvent: fail fast, never send what cannot be saved, and let the database be the referee):
+//   1. The slug, sent by the form, decides which event this is. The event ID is never taken from
+//      the form: the fresh read below resolves it, so a crafted hidden field cannot point an
+//      order at another event. A checkout opened on one link-only type sends its id too, and the
+//      read then answers that type alone (everything else reads ticket_type_not_available).
+//   2. The event, fresh, through the same anonymous door the page used (get_public_event). The
+//      page's data may be minutes old by the time the buyer submits; the sale may have closed and
+//      the stock may have moved. A wrong slug answers event_not_on_sale, like the database's own
+//      "one message for all of it" rule; a call that failed answers generic, because a hiccup is
+//      not a closed sale.
+//   3. The buyer fields, first among the values (a bad request never takes a lock).
+//   4. The lines, read out of the form's qty-{typeId} selects and merged per type.
+//   5. The friendly pre-checks, in create_order's own order, against that fresh read.
+//   6. create_order itself, under its locks: the price is copied there, the stock is reserved
+//      (pending_payment counts as committed), and the reference is generated. When it refuses
+//      anyway (something changed between the pre-check and the locks), attributeOrderError puts
+//      the message under the line that broke the rule.
+//   7. The bank details (ORD-03), read through the same secret client: the event's override when
+//      it is set, the organization's otherwise (EVT-06, 1.10). This read can fail or answer
+//      "not set" without failing the order: it exists, and the confirmation then says the
+//      organizer will send the instructions.
+//   8. The order link (2.4, AUTH-05): the placed order's own id, signed with the ticket key pair
+//      under the order-link context (see order-link.ts), into the absolute address of the
+//      order-status page. The buyer has no account (D7); this link IS the account.
+//
+// No CAPTCHA and no open-order limits here: those are ORD-13, step 2.9, on purpose.
+export async function placeOrder(_previous: CheckoutState, formData: FormData): Promise<CheckoutState> {
+  // 1. Which event, and (for a link-only checkout) which type.
+  const slugValue = formData.get("slug");
+  const slug = typeof slugValue === "string" ? slugValue.trim() : "";
+  if (slug === "") return failed("generic", null, null);
+
+  const typeValue = formData.get("ticketType");
+  const ticketTypeId =
+    typeof typeValue === "string" && UUID.test(typeValue.trim()) ? typeValue.trim().toLowerCase() : null;
+
+  // 2. The event, fresh.
+  const result = await loadPublicEvent(slug, ticketTypeId);
+  if (result.status === "error") return failed("generic", null, null);
+  if (result.status === "not_found") return failed("event_not_on_sale", null, null);
+  const { event, ticketTypes } = result.page;
+  const now = result.now;
+  if (eventSaleState(event.status, event.endsAt, now) !== "on_sale") {
+    return failed("event_not_on_sale", null, null);
+  }
+
+  // 3. The buyer fields.
+  const buyer = cleanBuyerForm({
+    name: formData.get("buyerName"),
+    email: formData.get("buyerEmail"),
+    phone: formData.get("buyerPhone"),
+    idNumber: formData.get("buyerIdNumber"),
+  });
+  if (!buyer.ok) return failed(buyer.error, buyer.field, null);
+
+  // 4. The lines.
+  const lines = readCheckoutLines(formData.entries());
+  if (!lines.ok) return failed(lines.error, null, null);
+
+  // 5. The friendly pre-checks, in create_order's order.
+  const pre = preCheckLines(lines.lines, {
+    types: ticketTypes.types,
+    now,
+    maxEntriesPerOrder: event.maxEntriesPerOrder,
+  });
+  if (!pre.ok) return failed(pre.error, checkoutErrorField(pre.error), pre.lineTypeId);
+
+  // 6. create_order, through the only door that is open.
+  const supabase = createSecretClient();
+  const { data, error } = await supabase.rpc("create_order", {
+    p_event: event.id,
+    p_buyer_name: buyer.values.name,
+    p_buyer_email: buyer.values.email,
+    p_buyer_phone: buyer.values.phone,
+    p_buyer_id_number: buyer.values.idNumber,
+    p_items: orderItemsParam(lines.lines),
+  });
+  if (error !== null) {
+    const mapped = mapOrderError(error);
+    const lineTypeId = attributeOrderError(mapped, lines.lines, { types: ticketTypes.types, now });
+    return failed(mapped, checkoutErrorField(mapped), lineTypeId);
+  }
+  const order = readOrderResult(data);
+  if (order === null) {
+    // The order exists but the answer cannot be trusted enough to show it. Honest, and rare:
+    // create_order returns what it just wrote.
+    return failed("generic", null, null);
+  }
+
+  // 7. The bank details for the confirmation. A failed read never fails the placed order.
+  const { data: bankRow } = await supabase
+    .from("events")
+    .select("bank_details_override, organizations(bank_details)")
+    .eq("id", event.id)
+    .maybeSingle();
+  const { override, orgBank } = readBankRow(bankRow);
+  const bank = readCheckoutBankDetails(override, orgBank);
+
+  // 8. The order link (2.4, AUTH-05): the buyer's door back in, signed with the ticket key pair
+  //    under its own context. It is built in the language the buyer is reading — the form's own
+  //    locale, never a cookie, for the same reason page-url.ts gives — and a server without a
+  //    signing key loses the link, never the order.
+  const localeValue = formData.get("locale");
+  const locale = typeof localeValue === "string" && localeValue.trim() !== "" ? localeValue.trim() : "es";
+  const token = orderLinkToken(order.id);
+  const statusUrl = token !== null ? await pageUrl(orderLinkPath(token), locale) : null;
+
+  // DELIBERATELY NO revalidatePath here. The public pages are dynamic (they read cookies for the
+  // anonymous client, so the stock they show is always fresh on the next request), and a revalidate
+  // would make the router refresh THIS route too: the fresh checkout render drops the type whose
+  // last entries this order just took (it is sold out now), the form component unmounts with the
+  // placed state inside it, and the buyer never sees the reference they must pay with — while the
+  // order exists and holds its stock (found by hand: the confirmation vanished exactly when the
+  // purchase left fewer entries than the type's own minimum). The confirmation belongs to the
+  // buyer's own submit and must survive whatever the sale looks like afterwards.
+  return { status: "placed", order: { ...order, bank, statusUrl } };
+}

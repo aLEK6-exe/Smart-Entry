@@ -8,8 +8,15 @@ export default getRequestConfig(async ({ requestLocale }) => {
     ? requested
     : routing.defaultLocale;
 
+  // Base messages (Home, Metadata, ...) plus the app namespaces added in Phase 1
+  // (Auth, Dashboard, ...), kept in messages/<locale>.app.json.
+  const [base, app] = await Promise.all([
+    import(`../../messages/${locale}.json`),
+    import(`../../messages/${locale}.app.json`),
+  ]);
+
   return {
     locale,
-    messages: (await import(`../../messages/${locale}.json`)).default,
+    messages: { ...base.default, ...app.default },
   };
 });

@@ -1,0 +1,94 @@
+import { getTranslations } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
+import { cx } from "@/components/ui/cx";
+import { Surface } from "@/components/ui/surface";
+import { publicPriceText, type PublicTicketTypeView } from "@/lib/public-event";
+import { formatSaleInstant } from "@/lib/ticket-type-options";
+
+// One ticket type as a buyer sees it (step 1.14, Part 3): the name, the perk label, the description,
+// the price, the per-order bounds and the state of its sale (TKT-05). Part 4 reuses it for the
+// link-only route, so it takes the type and the event's currency and timezone and nothing else.
+//
+// The state is never a colour alone: the badge always carries words, and a type that cannot be bought
+// also shows its price in the muted colour, so "agotado" reads even without the badge. The tone stays
+// neutral for all three states on purpose: the danger tone belongs to errors, and a sold-out type is
+// information, not a failure.
+//
+// The bounds are the ones a buyer can really choose NOW (min_per_order to `maxSelectable`, which is
+// already the least of the type's maximum, the remaining stock and the event's cap), so the number on
+// the card is one step 2.1 will not refuse. "De 1 a 1 por compra" is never shown: it says nothing.
+
+export type TicketTypeCardProps = {
+  type: PublicTicketTypeView;
+  /** The event's currency, which is the currency of every price of the event. */
+  currency: string;
+  /** The event's timezone, for the "on sale from" date. */
+  timeZone: string;
+  /** The page's language. */
+  locale: string;
+};
+
+export async function TicketTypeCard({ type, currency, timeZone, locale }: TicketTypeCardProps) {
+  const t = await getTranslations("PublicEvent");
+
+  const onSale = type.state === "on_sale";
+  const price = publicPriceText(type.priceMinor, currency, t("free"), locale);
+
+  const min = type.minPerOrder;
+  const max = type.maxSelectable;
+  // No bounds for a sold-out type: the number would describe a purchase that cannot happen. Every
+  // other state keeps them, because "up to 4 per order" is useful before the window opens.
+  const bounds =
+    type.soldOut || (min === 1 && max === 1)
+      ? null
+      : min === 1
+        ? t("perOrderMax", { max })
+        : max === min
+          ? t("perOrderExact", { count: min })
+          : t("perOrderRange", { min, max });
+
+  const stateLabel =
+    type.state === "sold_out"
+      ? t("stateSoldOut")
+      : type.state === "ended"
+        ? t("stateEnded")
+        : type.state === "not_started"
+          ? (() => {
+              const date = formatSaleInstant(type.saleStartsAt, timeZone, locale);
+              return date === null ? t("stateNotStartedNoDate") : t("stateNotStarted", { date });
+            })()
+          : null;
+
+  return (
+    <Surface as="li" level={2} className="flex flex-col gap-3">
+      <div className="flex items-start justify-between gap-4">
+        <div className="flex min-w-0 flex-col gap-1.5">
+          <p className="font-display text-lg font-semibold break-words">{type.name}</p>
+          {type.perkLabel !== null && (
+            <Badge tone="cyan" className="self-start">
+              {type.perkLabel}
+            </Badge>
+          )}
+          {type.description !== null && <p className="text-sm break-words text-fg-muted">{type.description}</p>}
+        </div>
+        <p
+          className={cx(
+            "shrink-0 font-display text-lg font-bold tabular-nums",
+            !onSale && "text-fg-muted",
+          )}
+        >
+          {price}
+        </p>
+      </div>
+
+      {(bounds !== null || stateLabel !== null) && (
+        // justify-end plus mr-auto on the bounds keeps the state badge in the same place on every
+        // card: a sold-out type has no bounds, and without this its badge would jump to the left.
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {bounds !== null && <span className="mr-auto text-xs text-fg-muted">{bounds}</span>}
+          {stateLabel !== null && <Badge tone="neutral">{stateLabel}</Badge>}
+        </div>
+      )}
+    </Surface>
+  );
+}

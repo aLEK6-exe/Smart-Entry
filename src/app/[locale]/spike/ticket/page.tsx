@@ -36,6 +36,11 @@ export default async function SpikeTicketPage({ params, searchParams }: PageProp
     Number.isInteger(entriesNumber) && entriesNumber >= 1 && entriesNumber <= MAX_ENTRIES
       ? entriesNumber
       : 1;
+  const sizeNumber = Number(first(query.size) ?? "240");
+  // QR width in CSS pixels. Default 240 (about 6 cm on a laptop); 120 to 560 allowed.
+  const size = Number.isInteger(sizeNumber) && sizeNumber >= 120 && sizeNumber <= 560 ? sizeNumber : 240;
+  const link = (overrides: Record<string, string>) =>
+    `?${new URLSearchParams({ entries: String(entries), event: eventId, size: String(size), ...overrides }).toString()}`;
   const ticketId = crypto.randomUUID();
 
   const secret = process.env.SIGNING_PRIVATE_KEY;
@@ -68,6 +73,7 @@ export default async function SpikeTicketPage({ params, searchParams }: PageProp
       type: "svg",
       errorCorrectionLevel: "M",
       margin: 4,
+      width: size,
       color: { dark: "#000000", light: "#ffffff" },
     });
   } catch (error) {
@@ -86,7 +92,7 @@ export default async function SpikeTicketPage({ params, searchParams }: PageProp
       <h1 className="text-2xl font-bold">Spike A2: signed ticket</h1>
 
       <div
-        className="mx-auto w-full max-w-xs rounded-xl bg-white p-1 [&>svg]:h-auto [&>svg]:w-full"
+        className="mx-auto w-fit max-w-full overflow-hidden rounded-xl bg-white p-1"
         // The string is produced by our own QR call from our own token: no user HTML.
         dangerouslySetInnerHTML={{ __html: svg }}
       />
@@ -118,11 +124,13 @@ export default async function SpikeTicketPage({ params, searchParams }: PageProp
       />
 
       <p className="text-sm">
-        New ticket: reload. <a className="underline" href="?entries=1">1 entry</a> ·{" "}
-        <a className="underline" href="?entries=4">group of 4</a> ·{" "}
-        <a className="underline" href="?event=7c9e6679-7425-40de-944b-e07fc1f90ae7">
+        New ticket: reload. <a className="underline" href={link({ entries: "1" })}>1 entry</a> ·{" "}
+        <a className="underline" href={link({ entries: "4" })}>group of 4</a> ·{" "}
+        <a className="underline" href={link({ event: "7c9e6679-7425-40de-944b-e07fc1f90ae7" })}>
           other event
         </a>{" "}
+        · QR <a className="underline" href={link({ size: String(Math.max(120, Math.round(size * 0.75))) })}>smaller</a>{" "}
+        / <a className="underline" href={link({ size: String(Math.min(560, Math.round(size * 1.33))) })}>bigger</a>{" "}
         · <Link className="underline" href="/spike/verify">verify page</Link>
       </p>
     </main>

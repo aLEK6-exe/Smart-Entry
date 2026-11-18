@@ -1,0 +1,227 @@
+import { notFound } from "next/navigation";
+import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
+import { Link, redirect } from "@/i18n/navigation";
+import { isEventEditable } from "@/lib/event-edit";
+import { eventTimeZone, isEventStatus, type EventStatus } from "@/lib/event-list";
+import { can, type OrgRole } from "@/lib/permissions";
+import { createClient } from "@/lib/supabase/server";
+import { loadOrgEvents, type OrgEvent } from "./org-events";
+
+const STATUS_BADGE: Record<EventStatus, string> = {
+  draft: "bg-white/10 text-white/80",
+  published: "bg-emerald-500/20 text-emerald-200",
+  sales_closed: "bg-amber-500/20 text-amber-200",
+  ended: "bg-white/10 text-white/60",
+  cancelled: "bg-rose-500/20 text-rose-200",
+};
+
+type EventRowProps = {
+  event: OrgEvent;
+  statusLabel: string;
+  when: string;
+  timeZone: string;
+  /** Where the Edit link goes, or null when this person cannot edit this event. */
+  editHref: string | null;
+  editLabel: string;
+  /** Where the Ticket types link goes: null exactly when editHref is null (same rule). */
+  ticketsHref: string | null;
+  ticketsLabel: string;
+};
+
+// The row is not a link yet (there is no event page); only its Edit and Ticket types links go anywhere.
+function EventRow({
+  event,
+  statusLabel,
+  when,
+  timeZone,
+  editHref,
+  editLabel,
+  ticketsHref,
+  ticketsLabel,
+}: EventRowProps) {
+  const badge = isEventStatus(event.status) ? STATUS_BADGE[event.status] : STATUS_BADGE.draft;
+  return (
+    <li className="flex flex-col gap-2 rounded-xl border border-white/15 p-4">
+      <div className="flex items-start justify-between gap-3">
+        <p className="min-w-0 break-words font-medium">{event.title}</p>
+        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${badge}`}>
+          {statusLabel}
+        </span>
+      </div>
+      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
+        <div>
+          <p className="text-sm opacity-80">{when}</p>
+          <p className="font-mono text-xs opacity-60">{timeZone}</p>
+        </div>
+        {(editHref || ticketsHref) && (
+          <div className="flex shrink-0 items-center gap-3">
+            {editHref && (
+              <Link href={editHref} className="text-sm underline">
+                {editLabel}
+              </Link>
+            )}
+            {ticketsHref && (
+              <Link href={ticketsHref} className="text-sm underline">
+                {ticketsLabel}
+              </Link>
+            )}
+          </div>
+        )}
+      </div>
+    </li>
+  );
+}
+
+export default async function OrganizationHomePage({
+  params,
+}: {
+  params: Promise<{ locale: string; orgSlug: string }>;
+}) {
+  const { locale, orgSlug } = await params;
+  setRequestLocale(locale);
+  const t = await getTranslations("Events");
+  const tTickets = await getTranslations("Tickets");
+  const tDashboard = await getTranslations("Dashboard");
+  const tRoles = await getTranslations("Dashboard.roles");
+  const format = await getFormatter();
+
+  const supabase = await createClient();
+  const {
+    data: { user },
+  } = await supabase.auth.getUser();
+  if (!user) {
+    redirect({ href: "/login", locale });
+    // redirect() throws and never returns; this line only lets TypeScript see that user is set.
+    return null;
+  }
+
+  // Row-level security hides organizations the user does not belong to, so a wrong or foreign
+  // address is a plain 404 and does not reveal whether the organization exists.
+  const { data: org } = await supabase
+    .from("organizations")
+    .select("id, name, slug")
+    .eq("slug", orgSlug)
+    .maybeSingle();
+  if (!org) notFound();
+
+  // Any ACTIVE member may open the home, whatever the role. Everyone else gets the same 404 as a
+  // wrong address (a removed member, or a platform admin who is not on the team).
+  const { data: membership } = await supabase
+    .from("memberships")
+    .select("role")
+    .eq("org_id", org.id)
+    .eq("user_id", user.id)
+    .eq("active", true)
+    .maybeSingle();
+  const role = (membership?.role ?? null) as OrgRole | null;
+  if (role === null) notFound();
+
+  // Same capabilities the Team and Settings pages check; they answer 404 to everyone else.
+  const canTeam = can({ role }, "manage_team");
+  const canSettings = can({ role }, "manage_organization");
+  // Same check as events/new/page.tsx (it answers 404 to everyone else).
+  const canCreateEvent = can({ role }, "manage_events");
+
+  const events = await loadOrgEvents(supabase, org.id);
+
+  const emptyBody =
+    role === "door_staff" ? t("emptyBodyDoor") : role === "rrpp" ? t("emptyBodyRrpp") : t("emptyBody");
+
+  const renderRow = (event: OrgEvent) => {
+    const timeZone = eventTimeZone(event.timezone);
+    const when = format.dateTime(new Date(event.startsAt), {
+      weekday: "short",
+      year: "numeric",
+      month: "short",
+      day: "numeric",
+      hour: "numeric",
+      minute: "2-digit",
+      timeZone,
+      timeZoneName: "short",
+    });
+    return (
+      <EventRow
+        key={event.id}
+        event={event}
+        statusLabel={isEventStatus(event.status) ? t(`status.${event.status}`) : event.status}
+        when={when}
+        timeZone={timeZone}
+        editHref={
+          canCreateEvent && isEventEditable(event.status)
+            ? `/dashboard/${org.slug}/events/${event.id}/edit`
+            : null
+        }
+        editLabel={t("editEvent")}
+        ticketsHref={
+          canCreateEvent && isEventEditable(event.status)
+            ? `/dashboard/${org.slug}/events/${event.id}/tickets`
+            : null
+        }
+        ticketsLabel={tTickets("link")}
+      />
+    );
+  };
+
+  return (
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
+      <header className="flex flex-col gap-2">
+        <Link href="/dashboard" className="text-sm opacity-70 underline">
+          {t("backToDashboard")}
+        </Link>
+        <h1 className="break-words text-2xl font-bold">{org.name}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <span className="rounded-full bg-white/10 px-3 py-1 text-xs">{tRoles(role)}</span>
+          {canTeam && (
+            <Link href={`/dashboard/${org.slug}/team`} className="text-sm underline">
+              {tDashboard("manageTeam")}
+            </Link>
+          )}
+          {canSettings && (
+            <Link href={`/dashboard/${org.slug}/settings`} className="text-sm underline">
+              {tDashboard("manageSettings")}
+            </Link>
+          )}
+        </div>
+      </header>
+
+      {events === null ? (
+        <p role="alert" className="text-sm text-amber-300">
+          {t("loadFailed")}
+        </p>
+      ) : events.upcoming.length === 0 && events.past.length === 0 ? (
+        <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4">
+          <h2 className="font-semibold">{t("emptyTitle")}</h2>
+          <p className="text-sm opacity-70">{emptyBody}</p>
+          {canCreateEvent && (
+            <Link href={`/dashboard/${org.slug}/events/new`} className="self-start text-sm underline">
+              {t("newEvent")}
+            </Link>
+          )}
+        </section>
+      ) : (
+        <>
+          <section className="flex flex-col gap-3">
+            <h2 className="text-xl font-bold">{t("upcomingTitle")}</h2>
+            {canCreateEvent && (
+              <Link href={`/dashboard/${org.slug}/events/new`} className="self-start text-sm underline">
+                {t("newEvent")}
+              </Link>
+            )}
+            {events.upcoming.length === 0 ? (
+              <p className="text-sm opacity-70">{t("noUpcoming")}</p>
+            ) : (
+              <ul className="flex flex-col gap-2">{events.upcoming.map(renderRow)}</ul>
+            )}
+          </section>
+
+          {events.past.length > 0 && (
+            <section className="flex flex-col gap-3">
+              <h2 className="text-xl font-bold">{t("pastTitle")}</h2>
+              <ul className="flex flex-col gap-2">{events.past.map(renderRow)}</ul>
+            </section>
+          )}
+        </>
+      )}
+    </main>
+  );
+}
