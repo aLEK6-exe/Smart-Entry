@@ -3,6 +3,8 @@
 // take a payment proof. Pure data-to-presentation, so the page renders and this decides — the
 // same division of work as saleWindowState on the public side. The statuses themselves are the
 // database's (public.order_status); nothing here writes anything.
+// 2.6 Part 3 added the order's issued tickets to this file's business (readIssuedTickets below):
+// the buyer's page owns them, and the reader is as pure as everything around it.
 
 /** The words of the database enum order_status, in life order. */
 export const ORDER_STATUSES = [
@@ -86,4 +88,45 @@ export function orderBadgeTone(
  */
 export function orderHolding(status: OrderStatus): boolean {
   return status === "pending_payment" || status === "proof_submitted" || status === "rejected";
+}
+
+// ---------------------------------------------------------------------------
+// The tickets an approval issued (2.6 Part 3, ORD-22)
+// ---------------------------------------------------------------------------
+
+/** One issued ticket as the buyer's page shows it: who it is for and how many it admits. */
+export type IssuedTicket = {
+  holderName: string;
+  /**
+   * How many people this ticket admits: 1 for a separate ticket, the line's whole quantity for a
+   * group pass ("admits N", ORD-21 — the page words it, this only counts).
+   */
+  entries: number;
+};
+
+/**
+ * Reads the tickets of ONE order (the rows the page's query brought, in the order it asked for):
+ * every row a holder name (a stored name — one line, 1..200 characters, never blank) and a whole
+ * entries, or the answer is null, whole — the house scepticism, all-or-nothing the way
+ * readQueueOrders is. A buyer shown five of their six tickets would fear the sixth more than they
+ * would ever fear a page that says "try again", so no partial list is ever returned.
+ *
+ * THE QR ITSELF IS NOT READ HERE, on purpose: the token is minted at render from the row plus the
+ * current key ring (2.7's e-mail and web page, 3.2's event pack — the FRD-01 design), so what
+ * this reader returns is the data, and minting is the page's own business. The reader lives here,
+ * beside its order's other presentation facts; if 2.7's ticket page wants its own module, it gets
+ * lifted the way event-when.ts was.
+ */
+export function readIssuedTickets(rows: unknown): readonly IssuedTicket[] | null {
+  if (!Array.isArray(rows)) return null;
+  const tickets: IssuedTicket[] = [];
+  for (const row of rows) {
+    if (typeof row !== "object" || row === null) return null;
+    const { holder_name, entries } = row as Record<string, unknown>;
+    if (typeof holder_name !== "string" || holder_name === "" || holder_name.length > 200) return null;
+    if (holder_name.includes("\n") || holder_name.includes("\r")) return null;
+    if (typeof entries !== "number" || !Number.isSafeInteger(entries) || entries < 1) return null;
+    tickets.push({ holderName: holder_name, entries });
+  }
+  return tickets;
 }

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { isOrderStatus, orderBadgeTone, orderHolding, orderStepStates, type OrderStatus } from "./order-status";
+import {
+  isOrderStatus,
+  orderBadgeTone,
+  orderHolding,
+  orderStepStates,
+  readIssuedTickets,
+  type OrderStatus,
+} from "./order-status";
 
 const byStatus = (read: (status: OrderStatus) => unknown): Record<OrderStatus, unknown> =>
   ({
@@ -76,5 +83,47 @@ describe("isOrderStatus", () => {
     expect(isOrderStatus("")).toBe(false);
     expect(isOrderStatus(null)).toBe(false);
     expect(isOrderStatus(42)).toBe(false);
+  });
+});
+
+describe("readIssuedTickets", () => {
+  it("reads the tickets of an order: each holder, and how many each admits", () => {
+    expect(
+      readIssuedTickets([
+        { holder_name: "Bo", entries: 1 },
+        { holder_name: "Cai", entries: 1 },
+        { holder_name: "Familia Paz", entries: 4 },
+      ]),
+    ).toEqual([
+      { holderName: "Bo", entries: 1 },
+      { holderName: "Cai", entries: 1 },
+      { holderName: "Familia Paz", entries: 4 },
+    ]);
+  });
+
+  it("keeps the order the query asked for, and an empty list is a readable answer", () => {
+    expect(readIssuedTickets([])).toEqual([]);
+  });
+
+  it("refuses anything that is not a list of rows, whole", () => {
+    expect(readIssuedTickets(null)).toBeNull();
+    expect(readIssuedTickets("rows")).toBeNull();
+    expect(readIssuedTickets([{ holder_name: "Bo", entries: 1 }, "not a row"])).toBeNull();
+  });
+
+  it("refuses a holder name that is not a stored name: blank, two lines, too long, not text", () => {
+    expect(readIssuedTickets([{ holder_name: "", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ holder_name: "Bo\nPaz", entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ holder_name: "a".repeat(201), entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ holder_name: 7, entries: 1 }])).toBeNull();
+    expect(readIssuedTickets([{ entries: 1 }])).toBeNull();
+    // Exactly 200 characters is a stored name (the buyer name's own limit).
+    expect(readIssuedTickets([{ holder_name: "a".repeat(200), entries: 1 }])).not.toBeNull();
+  });
+
+  it("refuses an entries that is not a whole number of people", () => {
+    for (const entries of [0, -1, 1.5, "2", null, undefined]) {
+      expect(readIssuedTickets([{ holder_name: "Bo", entries }])).toBeNull();
+    }
   });
 });
