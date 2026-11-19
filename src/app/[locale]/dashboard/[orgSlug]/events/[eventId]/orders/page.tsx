@@ -18,6 +18,7 @@ import { createClient } from "@/lib/supabase/server";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { formatPriceMinor } from "@/lib/ticket-types";
 import { loadReviewOrders, loadTicketTypeNames } from "./load-review-orders";
+import { ExtendHoldButton, ReopenExpiredButton } from "./hold-controls";
 import { ProofPreview } from "./proof-preview";
 import { ResendTicketsButton } from "./resend-button";
 import { ReviewControls } from "./review-controls";
@@ -340,6 +341,18 @@ export default async function OrdersPage({
                           />
                         )}
                       </div>
+                    )}
+                    {/* 2.8 Part 3, ORD-06: the hold doors. "Extender plazo" on every row that
+                        still holds — pending, awaiting or rejected, whatever filter shows it —
+                        because the buyer's clock is the organizer's to move; "Reabrir pedido" on
+                        an expired row, because the stock the expiry released may still be there.
+                        Both are one press (hold-controls.tsx says why) and both answer under
+                        themselves when the door refuses. */}
+                    {orderHolding(order.status) && (
+                      <ExtendHoldButton orgId={org.id} eventId={event.id} orderId={order.id} />
+                    )}
+                    {order.status === "expired" && (
+                      <ReopenExpiredButton orgId={org.id} eventId={event.id} orderId={order.id} />
                     )}
                     {/* Why it was rejected, in the organizer's own words, verbatim (ORD-10): the
                         buyer's page already shows this same text to the buyer. */}

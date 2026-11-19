@@ -1,4 +1,4 @@
-import type { ReviewError } from "@/lib/review";
+import type { ReviewError, HoldError } from "@/lib/review";
 import type { EmailOutcome } from "@/lib/mail/send";
 
 // Approve and reject share one state shape: success refreshes the page (the row leaves the
@@ -10,3 +10,11 @@ import type { EmailOutcome } from "@/lib/mail/send";
 export type ReviewActionState =
   | { status: "idle"; email?: EmailOutcome }
   | { status: "error"; error: ReviewError };
+
+// 2.8 Part 3: the hold doors' state. Extend and reopen send no e-mail (ORD-06 asks for none — the
+// buyer learns from the order page), so there is no email word here; the `ok` word is what the
+// press itself did ("extended" / "reopened"), shown once on the state the press produced — the
+// row it leaves behind on refresh carries the moved deadline and the restored badge instead.
+export type HoldActionState =
+  | { status: "idle"; ok?: "extended" | "reopened" }
+  | { status: "error"; error: HoldError };

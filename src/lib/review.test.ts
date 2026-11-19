@@ -4,7 +4,9 @@ import {
   REVIEWABLE_STATUSES,
   cleanRejectReason,
   isReviewableStatus,
+  mapHoldError,
   mapReviewError,
+  readHoldResult,
   readReviewResult,
 } from "./review";
 import { ORDER_STATUSES } from "./order-status";
@@ -146,5 +148,83 @@ describe("readReviewResult", () => {
     expect(readReviewResult(null)).toBeNull();
     expect(readReviewResult("approved")).toBeNull();
     expect(readReviewResult({})).toBeNull();
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The hold doors (step 2.8): extend and reopen
+// ---------------------------------------------------------------------------
+
+describe("mapHoldError", () => {
+  it("maps every word the doors raise to the organizer's own key", () => {
+    expect(mapHoldError({ message: "order_not_holding" })).toBe("not_holding");
+    expect(mapHoldError({ message: "hold_expired" })).toBe("hold_elapsed");
+    expect(mapHoldError({ message: "order_not_expired" })).toBe("not_expired");
+    expect(mapHoldError({ message: "event_not_on_sale" })).toBe("event_not_on_sale");
+    expect(mapHoldError({ message: "sold_out" })).toBe("sold_out");
+    expect(mapHoldError({ message: "order_not_found" })).toBe("order_not_found");
+    expect(mapHoldError({ message: "not allowed" })).toBe("not_allowed");
+    expect(mapHoldError({ message: "not authenticated" })).toBe("not_allowed");
+  });
+
+  it("keeps the keep-out rule: an unknown id reads not allowed, never not found", () => {
+    // The doors raise not allowed for an unknown order (the probe-proof rule), so a stranger
+    // learns nothing from the message either.
+    expect(mapHoldError({ code: "42501", message: "not allowed" })).toBe("not_allowed");
+  });
+
+  it("reads an expired session the way every action does", () => {
+    expect(mapHoldError({ code: "28000", message: "not authenticated" })).toBe("not_allowed");
+    expect(mapHoldError({ code: "42501", message: null })).toBe("not_allowed");
+  });
+
+  it("answers generic for the unplanned, and nothing else", () => {
+    expect(mapHoldError({ message: null })).toBe("generic");
+    expect(mapHoldError({ code: "XX999", message: "a door nobody wrote" })).toBe("generic");
+  });
+
+  it("never maps the reviews' words: reason_invalid and kid_invalid are not hold problems", () => {
+    // The hold doors raise no 22023 of their own (no reason to clean, no kid to check), so a
+    // review-shaped failure reaching this map is nobody's plan — generic, not reason_invalid.
+    expect(mapHoldError({ message: "reason_invalid" })).toBe("generic");
+    expect(mapHoldError({ message: "kid_invalid" })).toBe("generic");
+  });
+});
+
+describe("readHoldResult", () => {
+  const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+  it("reads the doors' answer: an id and a status, and nothing else rides along", () => {
+    expect(readHoldResult({ id: ID, status: "proof_submitted" })).toEqual({
+      id: ID,
+      status: "proof_submitted",
+      ticketsIssued: null,
+    });
+    expect(readHoldResult({ id: ID, status: "pending_payment" })).toEqual({
+      id: ID,
+      status: "pending_payment",
+      ticketsIssued: null,
+    });
+  });
+
+  it("refuses a wrong uuid, a status outside the enum, and shapes that are not rows", () => {
+    expect(readHoldResult({ id: "not-a-uuid", status: "expired" })).toBeNull();
+    expect(readHoldResult({ id: ID, status: "HOLDING" })).toBeNull();
+    expect(readHoldResult({ id: ID, status: "waiting" })).toBeNull();
+    expect(readHoldResult(null)).toBeNull();
+    expect(readHoldResult("expired")).toBeNull();
+    expect(readHoldResult({})).toBeNull();
+  });
+
+  it("judges a stray tickets_issued with the reviews' own scepticism", () => {
+    // One reader, one rule: readHoldResult IS readReviewResult, so a drifted count is judged
+    // exactly the way an approval's answer is — a whole number reads, anything else is refused.
+    expect(readHoldResult({ id: ID, status: "proof_submitted", tickets_issued: 3 })).toEqual({
+      id: ID,
+      status: "proof_submitted",
+      ticketsIssued: 3,
+    });
+    expect(readHoldResult({ id: ID, status: "proof_submitted", tickets_issued: "3" })).toBeNull();
+    expect(readHoldResult({ id: ID, status: "proof_submitted", tickets_issued: null })).toBeNull();
   });
 });

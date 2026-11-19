@@ -4,13 +4,15 @@ import { revalidatePath } from "next/cache";
 import { can, type OrgRole } from "@/lib/permissions";
 import {
   cleanRejectReason,
+  mapHoldError,
   mapReviewError,
+  readHoldResult,
   readReviewResult,
 } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 import { ticketSigner } from "@/lib/ticket-signer-server";
 import { sendRejectionEmail, sendTicketsEmail } from "@/lib/mail/tickets-email";
-import type { ReviewActionState } from "./types";
+import type { ReviewActionState, HoldActionState } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -35,8 +37,29 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function reviewAction(
   formData: FormData,
-  call: (supabase: Awaited<ReturnType<typeof createClient>>, orderId: string, reason: string | null) => Promise<ReviewActionState>,
+  call: (supabase: Awaited<ReturnType<typeof createClient>>, orderId: string) => Promise<ReviewActionState>,
 ): Promise<ReviewActionState> {
+  return doorAction(
+    formData,
+    (stage): ReviewActionState => ({
+      status: "error",
+      error: stage === "badIds" ? "generic" : "not_allowed",
+    }),
+    call,
+  );
+}
+
+// The part every queue door shares (2.8 Part 3 lifted it out of reviewAction unchanged): the two
+// ids (a value that is not a UUID makes Postgres throw, so it is stopped here), then who is asking
+// — the review_payments capability, which is exactly the owner / manager / payment_reviewer set the
+// database's four doors check — then the call. A request that could never work fails fast with the
+// caller's own word for it (the reviews' and the hold doors' words are the same; the shape is what
+// differs, and the shape is the caller's business, not this helper's).
+async function doorAction<T>(
+  formData: FormData,
+  fail: (stage: "badIds" | "notAllowed") => T,
+  call: (supabase: Awaited<ReturnType<typeof createClient>>, orderId: string) => Promise<T>,
+): Promise<T> {
   const orgIdValue = formData.get("orgId");
   const eventIdValue = formData.get("eventId");
   const orderIdValue = formData.get("orderId");
@@ -44,14 +67,14 @@ async function reviewAction(
   const eventId = typeof eventIdValue === "string" ? eventIdValue.trim() : "";
   const orderId = typeof orderIdValue === "string" ? orderIdValue.trim() : "";
   if (!UUID.test(orgId) || !UUID.test(eventId) || !UUID.test(orderId)) {
-    return { status: "error", error: "generic" };
+    return fail("badIds");
   }
 
   const supabase = await createClient();
   const {
     data: { user },
   } = await supabase.auth.getUser();
-  if (!user) return { status: "error", error: "not_allowed" };
+  if (!user) return fail("notAllowed");
 
   const { data: membership } = await supabase
     .from("memberships")
@@ -61,9 +84,9 @@ async function reviewAction(
     .eq("active", true)
     .maybeSingle();
   const role = (membership?.role ?? null) as OrgRole | null;
-  if (!can({ role }, "review_payments")) return { status: "error", error: "not_allowed" };
+  if (!can({ role }, "review_payments")) return fail("notAllowed");
 
-  return call(supabase, orderId, null);
+  return call(supabase, orderId);
 }
 
 function revalidateOrganizerPages(): void {
@@ -144,4 +167,53 @@ export async function resendTicketsEmail(
     revalidateOrganizerPages();
     return { status: "idle", email };
   });
+}
+
+// 2.8 Part 3, ORD-06: the hold doors. The same review_payments authority the approvals need (the
+// queue's team is the money team, and a deadline is money's clock), the same generic-early failure
+// shape, and NO e-mail at the end — ORD-06 asks for none; the buyer's page shows the moved deadline
+// and the queue's row re-reads it, so there is nothing to "send" here. Stale presses are the minute
+// window's business: an extend that lands after the hold elapsed answers hold_elapsed, a reopen on
+// an unflipped order answers order_not_expired, and both read "try again in a minute" — the door
+// never bends (the migration header's seventh decision).
+export async function extendOrderHold(
+  _previous: HoldActionState,
+  formData: FormData,
+): Promise<HoldActionState> {
+  return doorAction(
+    formData,
+    (stage): HoldActionState => ({
+      status: "error",
+      error: stage === "badIds" ? "generic" : "not_allowed",
+    }),
+    async (supabase, orderId) => {
+      const { data, error } = await supabase.rpc("extend_order_hold", { p_order: orderId });
+      if (error) return { status: "error", error: mapHoldError(error) };
+      // A result that does not read back is not a result: the returned status must be the row's
+      // own word, and anything else is refused rather than acted on.
+      if (readHoldResult(data) === null) return { status: "error", error: "generic" };
+      revalidateOrganizerPages();
+      return { status: "idle", ok: "extended" };
+    },
+  );
+}
+
+export async function reopenExpiredOrder(
+  _previous: HoldActionState,
+  formData: FormData,
+): Promise<HoldActionState> {
+  return doorAction(
+    formData,
+    (stage): HoldActionState => ({
+      status: "error",
+      error: stage === "badIds" ? "generic" : "not_allowed",
+    }),
+    async (supabase, orderId) => {
+      const { data, error } = await supabase.rpc("reopen_expired_order", { p_order: orderId });
+      if (error) return { status: "error", error: mapHoldError(error) };
+      if (readHoldResult(data) === null) return { status: "error", error: "generic" };
+      revalidateOrganizerPages();
+      return { status: "idle", ok: "reopened" };
+    },
+  );
 }

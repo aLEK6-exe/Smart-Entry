@@ -2,15 +2,24 @@
 // are reviewable, what a rejection's reason may look like, and what the review functions raise
 // mapped to friendly keys. Pure rules, no I/O, testable without a server — the same division as
 // members.ts and org-settings.ts: the page decides, this file is the decision's arithmetic.
+// Step 2.8 Part 3 added the HOLD DOORS to this file's business (mapHoldError/readHoldResult below):
+// extend_order_hold and reopen_expired_order are the queue's doors too, their map lives beside the
+// reviews' map, and one file keeps "what the queue's presses raise" in one place.
 //
 // WHAT THE DATABASE OFFERS (the header is its spec — the sql-drift test pins that they agree):
 //   public.approve_order(p_order, p_kid)   -> {id, status, tickets_issued} (2.6 Part 2: the approval
 //                                            issues the order's tickets in the same transaction,
 //                                            under the signing kid the action passes — FRD-01)
 //   public.reject_order(p_order, p_reason) -> {id, status}
-// Both granted to authenticated, authority = owner, manager or payment_reviewer of the order's
-// event (the matrix's approve/reject row; platform admins keep going through the server). Both take
-// the order row for update and re-check under the lock. Messages raised, first problem reported:
+//   public.extend_order_hold(p_order)      -> {id, status} (2.8 Part 2: status UNCHANGED, the
+//                                            deadline now + the event's current hold_minutes)
+//   public.reopen_expired_order(p_order)   -> {id, status} (2.8 Part 2: status RESTORED — the
+//                                            evidence-ruled word, proof_submitted or
+//                                            pending_payment, never stored anywhere)
+// All four granted to authenticated, authority = owner, manager or payment_reviewer of the
+// order's event (the matrix's row; platform admins keep going through the server). All take the
+// order row for update and re-check under the lock. Messages raised by the reviews, first problem
+// reported:
 //
 //   not authenticated        [28000]  no session (an expired one arrives as anon and fails here too)
 //   not_allowed              [42501]  the caller has no reviewing role on the order's event; an
@@ -165,4 +174,63 @@ export function readReviewResult(data: unknown): ReviewResult | null {
     return { id, status, ticketsIssued: count };
   }
   return { id, status, ticketsIssued: null };
+}
+
+// ---------------------------------------------------------------------------
+// The hold doors (step 2.8, Part 3): extend and reopen
+// ---------------------------------------------------------------------------
+
+/**
+ * What the hold doors raise, mapped to the organizer's words (the SQLSTATEs and the exact messages
+ * are the migration header's spec — hold_doors.test.sql proves the database, hold-doors-sql.test.ts
+ * pins that this map and that header agree). The two doors share the authority and the
+ * not-found words with the reviews; only the state words differ.
+ */
+export type HoldError =
+  | "order_not_found"
+  | "not_allowed"
+  | "not_holding" // extend: the order has no live hold (approved, expired or voided)
+  | "hold_elapsed" // extend: the deadline passed between the read and the press — the minute window
+  | "not_expired" // reopen: not expired (a live order, or elapsed-but-unflipped — the minute window)
+  | "event_not_on_sale" // reopen: the event ended, closed or its org was suspended
+  | "sold_out" // reopen: the entries the expiry released were taken by other buyers
+  | "generic";
+
+/**
+ * Maps what extend_order_hold and reopen_expired_order raise to a friendly key. The keep-out rule is
+ * the reviews' (an unknown id reads "not allowed"), and the reviews' shared words land the same way
+ * here: an expired session (42501 as anon) reads not_allowed, and order_not_found after the lock is
+ * the same stale press it always was.
+ *
+ * The 22023 catch-all of mapReviewError has no twin here on purpose: the hold doors raise no 22023
+ * of their own (there is no reason to clean and no kid to check), so a 22023 reaching this map is a
+ * shape nobody planned — generic, the word for "we do not know what happened".
+ */
+export function mapHoldError(error: DbError): HoldError {
+  const message = error.message ?? "";
+  if (message.includes("order_not_found") || error.code === "P0002") return "order_not_found";
+  if (message.includes("order_not_holding")) return "not_holding";
+  if (message.includes("hold_expired")) return "hold_elapsed";
+  if (message.includes("order_not_expired")) return "not_expired";
+  if (message.includes("event_not_on_sale")) return "event_not_on_sale";
+  if (message.includes("sold_out")) return "sold_out";
+  if (
+    error.code === "42501" ||
+    error.code === "28000" ||
+    message.includes("not allowed") ||
+    message.includes("not authenticated")
+  ) {
+    return "not_allowed";
+  }
+  return "generic";
+}
+
+/**
+ * What the hold doors return, read sceptically: {id, status} — the UNCHANGED status on extend (the
+ * row's own word, so the page can prove nothing else moved), the RESTORED one on reopen. The shape
+ * is the reviews' answer minus the count the reviews never send here, so the reader is the reviews'
+ * reader: a hold result that does not read back is null, exactly a review result that does not.
+ */
+export function readHoldResult(data: unknown): ReviewResult | null {
+  return readReviewResult(data);
 }
