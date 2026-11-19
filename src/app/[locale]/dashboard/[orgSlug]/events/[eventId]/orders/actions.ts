@@ -1,18 +1,21 @@
 "use server";
 
-import { revalidatePath } from "next/cache";
-import { can, type OrgRole } from "@/lib/permissions";
+import { can, type Capability, type OrgRole } from "@/lib/permissions";
 import {
   cleanRejectReason,
+  cleanVoidReason,
   mapHoldError,
   mapReviewError,
+  mapVoidError,
   readHoldResult,
   readReviewResult,
+  readVoidResult,
 } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 import { ticketSigner } from "@/lib/ticket-signer-server";
 import { sendRejectionEmail, sendTicketsEmail } from "@/lib/mail/tickets-email";
-import type { ReviewActionState, HoldActionState } from "./types";
+import { revalidateOrganizerPages } from "./revalidate";
+import type { ReviewActionState, HoldActionState, VoidActionState } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -41,6 +44,7 @@ async function reviewAction(
 ): Promise<ReviewActionState> {
   return doorAction(
     formData,
+    "review_payments",
     (stage): ReviewActionState => ({
       status: "error",
       error: stage === "badIds" ? "generic" : "not_allowed",
@@ -49,14 +53,16 @@ async function reviewAction(
   );
 }
 
-// The part every queue door shares (2.8 Part 3 lifted it out of reviewAction unchanged): the two
-// ids (a value that is not a UUID makes Postgres throw, so it is stopped here), then who is asking
-// — the review_payments capability, which is exactly the owner / manager / payment_reviewer set the
-// database's four doors check — then the call. A request that could never work fails fast with the
-// caller's own word for it (the reviews' and the hold doors' words are the same; the shape is what
-// differs, and the shape is the caller's business, not this helper's).
+// The part every queue door shares (2.8 Part 3 lifted it out of reviewAction unchanged; 2.9
+// Part 4 added the capability, because the queue's doors stopped sharing one): the two ids
+// (a value that is not a UUID makes Postgres throw, so it is stopped here), then who is asking
+// — each door's own capability, which is exactly the set the database checks inside — then the
+// call. A request that could never work fails fast with the caller's own word for it (the
+// words are the same; the shape is what differs, and the shape is the caller's business, not
+// this helper's).
 async function doorAction<T>(
   formData: FormData,
+  capability: Capability,
   fail: (stage: "badIds" | "notAllowed") => T,
   call: (supabase: Awaited<ReturnType<typeof createClient>>, orderId: string) => Promise<T>,
 ): Promise<T> {
@@ -84,15 +90,9 @@ async function doorAction<T>(
     .eq("active", true)
     .maybeSingle();
   const role = (membership?.role ?? null) as OrgRole | null;
-  if (!can({ role }, "review_payments")) return fail("notAllowed");
+  if (!can({ role }, capability)) return fail("notAllowed");
 
   return call(supabase, orderId);
-}
-
-function revalidateOrganizerPages(): void {
-  revalidatePath("/[locale]/dashboard/[orgSlug]", "page");
-  revalidatePath("/[locale]/dashboard/[orgSlug]/events/[eventId]/edit", "page");
-  revalidatePath("/[locale]/dashboard/[orgSlug]/events/[eventId]/orders", "page");
 }
 
 export async function approveOrder(
@@ -182,6 +182,7 @@ export async function extendOrderHold(
 ): Promise<HoldActionState> {
   return doorAction(
     formData,
+    "review_payments",
     (stage): HoldActionState => ({
       status: "error",
       error: stage === "badIds" ? "generic" : "not_allowed",
@@ -204,6 +205,7 @@ export async function reopenExpiredOrder(
 ): Promise<HoldActionState> {
   return doorAction(
     formData,
+    "review_payments",
     (stage): HoldActionState => ({
       status: "error",
       error: stage === "badIds" ? "generic" : "not_allowed",
@@ -214,6 +216,43 @@ export async function reopenExpiredOrder(
       if (readHoldResult(data) === null) return { status: "error", error: "generic" };
       revalidateOrganizerPages();
       return { status: "idle", ok: "reopened" };
+    },
+  );
+}
+
+// 2.9 Part 4, ORD-12: the void door. Owner/manager only — the void_tickets capability, the same
+// set void_order checks inside (the payment_reviewer who may APPROVE may not un-approve; the
+// database's own row, mirrored here so a reviewer's stale page never even sends the request).
+// The reason is cleaned HERE, first, the reject's own shape with its one branch not copied: the
+// reason is OPTIONAL, so a blank textarea sends null (the door's metadata writes 'unset'), and
+// only a real reason over 500 characters is refused. NO e-mail (ORD-12 asks for none; the
+// tickets simply stop working, the buyer's own page and 6.3's terms say the rest), and the
+// ticket page's voided badge and notice are the buyer's honest answer.
+export async function voidOrder(
+  _previous: VoidActionState,
+  formData: FormData,
+): Promise<VoidActionState> {
+  const reason = cleanVoidReason(formData.get("reason"));
+  if (!reason.ok) return { status: "error", error: "reason_too_long" };
+
+  return doorAction(
+    formData,
+    "void_tickets",
+    (stage): VoidActionState => ({
+      status: "error",
+      error: stage === "badIds" ? "generic" : "void_not_allowed",
+    }),
+    async (supabase, orderId) => {
+      const { data, error } = await supabase.rpc("void_order", {
+        p_order: orderId,
+        p_reason: reason.reason,
+      });
+      if (error) return { status: "error", error: mapVoidError(error) };
+      // A result that does not read back is not a result: the row, the status it wrote and the
+      // count of tickets it revoked, read whole or refused whole.
+      if (readVoidResult(data) === null) return { status: "error", error: "generic" };
+      revalidateOrganizerPages();
+      return { status: "idle", ok: "voided" };
     },
   );
 }

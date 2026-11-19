@@ -4,7 +4,9 @@
 // members.ts and org-settings.ts: the page decides, this file is the decision's arithmetic.
 // Step 2.8 Part 3 added the HOLD DOORS to this file's business (mapHoldError/readHoldResult below):
 // extend_order_hold and reopen_expired_order are the queue's doors too, their map lives beside the
-// reviews' map, and one file keeps "what the queue's presses raise" in one place.
+// reviews' map, and one file keeps "what the queue's presses raise" in one place. Step 2.9 Part 4
+// added the VOID DOOR the same way (mapVoidError/cleanVoidReason/readVoidResult): void_order is
+// the queue's door on an approved row, and its map lives beside the others for the same reason.
 //
 // WHAT THE DATABASE OFFERS (the header is its spec — the sql-drift test pins that they agree):
 //   public.approve_order(p_order, p_kid)   -> {id, status, tickets_issued} (2.6 Part 2: the approval
@@ -174,6 +176,87 @@ export function readReviewResult(data: unknown): ReviewResult | null {
     return { id, status, ticketsIssued: count };
   }
   return { id, status, ticketsIssued: null };
+}
+
+// ---------------------------------------------------------------------------
+// The void door (step 2.9, Part 2, ORD-12): void_order
+// ---------------------------------------------------------------------------
+
+/**
+ * What the void door raises, mapped to the organizer's words (the SQLSTATEs and the exact
+ * messages are the migration header's spec — void_order.test.sql proves the database,
+ * void-order-sql.test.ts pins that this map and that header agree). The words differ from the
+ * reviews' in one place each: the door's reason_invalid means "over 500" only (the reason is
+ * OPTIONAL — a blank cleans to unset, never a refusal), so it reads reason_too_long here and
+ * the reject's "write a reason" text never lies under the void's button; and the authority word
+ * is void_not_allowed because the void's set is owner/manager (the reviews' shared not_allowed
+ * text speaks of reviewing payments, which is not what was refused).
+ */
+export type VoidError =
+  | "order_not_found"
+  | "void_not_allowed"
+  | "order_not_voidable" // not 'approved' — an already-voided order answers the same, honestly
+  | "reason_too_long" // a written reason over 500 after cleaning; blank is NEVER this
+  | "generic";
+
+/** Maps what void_order raises to a friendly key. The keep-out rule is the reviews'. */
+export function mapVoidError(error: DbError): VoidError {
+  const message = error.message ?? "";
+  if (message.includes("order_not_found") || error.code === "P0002") return "order_not_found";
+  if (message.includes("order_not_voidable")) return "order_not_voidable";
+  if (message.includes("reason_invalid")) return "reason_too_long";
+  if (
+    error.code === "42501" ||
+    error.code === "28000" ||
+    message.includes("not allowed") ||
+    message.includes("not authenticated")
+  ) {
+    return "void_not_allowed";
+  }
+  return "generic";
+}
+
+/**
+ * The void's reason, cleaned in the reject's own shape but with the reject's ONE branch
+ * deliberately not copied: the reason is OPTIONAL (ORD-12 asks for none), so empty-after-clean
+ * answers `{ ok: true, reason: null }` — "unset", the word the door's audit metadata writes —
+ * and only a reason over 500 characters (counted in code points, the way Postgres counts,
+ * refused whole and never cut short) is refused.
+ */
+export function cleanVoidReason(raw: unknown): { ok: true; reason: string | null } | { ok: false } {
+  const reason = cleanMultiLine(raw);
+  if (reason === "") return { ok: true, reason: null };
+  if (charLength(reason) > REJECT_REASON_MAX) return { ok: false };
+  return { ok: true, reason };
+}
+
+/** What the void door returns: the row's id, the status it wrote, and how many tickets died. */
+export type VoidResult = {
+  id: string;
+  /** Always 'voided' from this door — the reader refuses any other word. */
+  status: "voided";
+  /** How many tickets the void revoked (2.9 Part 2): a whole count, read once, never re-queried. */
+  ticketsVoided: number;
+};
+
+/**
+ * The sceptic reader (the readReviewResult habit): a result that does not read back — a wrong
+ * uuid, a status that is not exactly 'voided' (the only word this door ever writes; anything
+ * else is a drifted shape), a tickets_voided that is not a whole number — is null, and the
+ * action answers generic rather than act on a shape nobody can name.
+ */
+export function readVoidResult(data: unknown): VoidResult | null {
+  if (typeof data !== "object" || data === null) return null;
+  const row = data as Record<string, unknown>;
+  const { id, status, tickets_voided } = row;
+  if (typeof id !== "string" || !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
+    return null;
+  }
+  if (status !== "voided") return null;
+  if (typeof tickets_voided !== "number" || !Number.isInteger(tickets_voided) || tickets_voided < 0) {
+    return null;
+  }
+  return { id, status, ticketsVoided: tickets_voided };
 }
 
 // ---------------------------------------------------------------------------

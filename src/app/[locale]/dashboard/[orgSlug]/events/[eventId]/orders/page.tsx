@@ -22,6 +22,7 @@ import { ExtendHoldButton, ReopenExpiredButton } from "./hold-controls";
 import { ProofPreview } from "./proof-preview";
 import { ResendTicketsButton } from "./resend-button";
 import { ReviewControls } from "./review-controls";
+import { VoidControl } from "./void-control";
 
 // A value that is not a UUID makes Postgres throw when it is compared with a uuid column, so it
 // is turned away here, before any query, with the same 404 as an event that does not exist.
@@ -86,6 +87,14 @@ export default async function OrdersPage({
     .maybeSingle();
   const role = (membership?.role ?? null) as OrgRole | null;
   if (!can({ role }, "view_orders")) notFound();
+
+  // 2.9 Part 4: the two organizer doors render only for the roles the database's doors admit —
+  // the void press on approved rows (void_tickets: owner/manager, never the reviewer who may
+  // approve) and the comp/cash form's link (create_comp_orders: owner/manager). A reviewer's
+  // queue looks exactly as it did, because a button that would always answer not_allowed is a
+  // lie, and the page refuses to draw it.
+  const canVoid = can({ role }, "void_tickets");
+  const canComp = can({ role }, "create_comp_orders");
 
   if (!UUID_PATTERN.test(eventId)) notFound();
 
@@ -201,6 +210,17 @@ export default async function OrdersPage({
         {/* ORD-14's count, the queue's own header: how much work is waiting, whatever filter the
             rows below are showing. Zero says nothing — the rows already say it. */}
         {awaiting > 0 && <p className="text-sm">{t("awaiting", { count: awaiting })}</p>}
+        {/* 2.9 Part 4, ORD-11: the comp/cash form's door, for the two roles the database's door
+            admits. The queue stays the reviewer's page it always was; this one link widens only
+            for owners and managers. */}
+        {canComp && (
+          <Link
+            href={`/dashboard/${org.slug}/events/${event.id}/orders/new`}
+            className="text-sm underline"
+          >
+            {t("newOrderLink")}
+          </Link>
+        )}
       </header>
 
       {loadFailed ? (
@@ -365,9 +385,17 @@ export default async function OrdersPage({
                         </div>
                       )}
                     {/* 2.7 Part 5, DLV-03's organizer half: the resend on an approved row (the
-                        sender itself re-checks the status, so a stale press sends nothing). */}
+                        sender itself re-checks the status, so a stale press sends nothing).
+                        2.9 Part 4, ORD-12: beside it, the void press — owner/manager only (the
+                        reviewer who may approve may not un-approve), one press in a disclosure
+                        with an optional reason (void-control.tsx says why). */}
                     {order.status === "approved" && (
-                      <ResendTicketsButton orgId={org.id} eventId={event.id} orderId={order.id} />
+                      <div className="flex flex-col gap-2">
+                        <ResendTicketsButton orgId={org.id} eventId={event.id} orderId={order.id} />
+                        {canVoid && (
+                          <VoidControl orgId={org.id} eventId={event.id} orderId={order.id} />
+                        )}
+                      </div>
                     )}
                     {/* 2.7 Part 5, DLV-04: the per-order delivery log. Each row names what left,
                         when, and how it ended — the error word is the log's own sanitized word,

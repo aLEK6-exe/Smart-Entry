@@ -3,11 +3,14 @@ import {
   REJECT_REASON_MAX,
   REVIEWABLE_STATUSES,
   cleanRejectReason,
+  cleanVoidReason,
   isReviewableStatus,
   mapHoldError,
   mapReviewError,
+  mapVoidError,
   readHoldResult,
   readReviewResult,
+  readVoidResult,
 } from "./review";
 import { ORDER_STATUSES } from "./order-status";
 
@@ -226,5 +229,90 @@ describe("readHoldResult", () => {
     });
     expect(readHoldResult({ id: ID, status: "proof_submitted", tickets_issued: "3" })).toBeNull();
     expect(readHoldResult({ id: ID, status: "proof_submitted", tickets_issued: null })).toBeNull();
+  });
+});
+
+describe("cleanVoidReason (step 2.9, Part 4)", () => {
+  it("keeps a written reason as cleaned, and answers null for the blank one", () => {
+    expect(cleanVoidReason("  el pago nunca llegó  ")).toEqual({ ok: true, reason: "el pago nunca llegó" });
+    // The one branch not copied from the reject: the reason is OPTIONAL, so empty is unset,
+    // never a refusal — the door's metadata writes the same word ('unset').
+    expect(cleanVoidReason("")).toEqual({ ok: true, reason: null });
+    expect(cleanVoidReason("   \n  ")).toEqual({ ok: true, reason: null });
+    expect(cleanVoidReason(undefined)).toEqual({ ok: true, reason: null });
+    expect(cleanVoidReason(null)).toEqual({ ok: true, reason: null });
+    expect(cleanVoidReason(7)).toEqual({ ok: true, reason: null });
+  });
+
+  it("accepts exactly the limit and refuses a longer reason whole, never cut short", () => {
+    const atLimit = "a".repeat(REJECT_REASON_MAX);
+    expect(cleanVoidReason(atLimit)).toEqual({ ok: true, reason: atLimit });
+    // Counted in characters the way Postgres counts (code points), like the reject's own rule.
+    const overLimit = "🎉".repeat(REJECT_REASON_MAX + 1);
+    expect(cleanVoidReason(overLimit)).toEqual({ ok: false });
+  });
+
+  it("cleans the shape the reject cleans: lines, blank-line runs, control characters", () => {
+    const reason = cleanVoidReason("line one\r\n\r\n\r\n  \nline two  ");
+    expect(reason).toEqual({ ok: true, reason: "line one\n\nline two" });
+  });
+});
+
+describe("mapVoidError", () => {
+  it("maps every word the door raises (the sql-drift test pins that they agree)", () => {
+    expect(mapVoidError({ message: "order_not_voidable" })).toBe("order_not_voidable");
+    // The door's reason_invalid means "over 500" only (the reason is optional): the reject's
+    // "write a reason" text must never lie under the void's button, so the key is its own.
+    expect(mapVoidError({ message: "reason_invalid", code: "22023" })).toBe("reason_too_long");
+    expect(mapVoidError({ message: "not allowed", code: "42501" })).toBe("void_not_allowed");
+    expect(mapVoidError({ message: "not authenticated", code: "28000" })).toBe("void_not_allowed");
+    expect(mapVoidError({ code: "P0002", message: "no row" })).toBe("order_not_found");
+  });
+
+  it("reads an expired session the way every action does, and refuses the unplanned", () => {
+    expect(mapVoidError({ code: "42501", message: "permission denied for function void_order" })).toBe(
+      "void_not_allowed",
+    );
+    expect(mapVoidError({ code: "28000", message: null })).toBe("void_not_allowed");
+    expect(mapVoidError({ code: "22023", message: "something else entirely" })).toBe("generic");
+    expect(mapVoidError({ message: null })).toBe("generic");
+  });
+
+  it("never maps the reviews' or the holds' words: those are not void problems", () => {
+    expect(mapVoidError({ message: "order_not_reviewable" })).toBe("generic");
+    expect(mapVoidError({ message: "hold_expired" })).toBe("generic");
+    expect(mapVoidError({ message: "kid_invalid" })).toBe("generic");
+  });
+});
+
+describe("readVoidResult", () => {
+  const ID = "0f8fad5b-d9cb-469f-a165-70867728950e";
+
+  it("reads the door's answer: the row, the status it wrote, and the count", () => {
+    expect(readVoidResult({ id: ID, status: "voided", tickets_voided: 4 })).toEqual({
+      id: ID,
+      status: "voided",
+      ticketsVoided: 4,
+    });
+    expect(readVoidResult({ id: ID, status: "voided", tickets_voided: 0 })).toEqual({
+      id: ID,
+      status: "voided",
+      ticketsVoided: 0,
+    });
+  });
+
+  it("refuses a wrong uuid, a status outside the enum, and shapes that are not rows", () => {
+    expect(readVoidResult({ id: "not-a-uuid", status: "voided", tickets_voided: 1 })).toBeNull();
+    expect(readVoidResult({ id: ID, status: "holding", tickets_voided: 1 })).toBeNull();
+    expect(readVoidResult(null)).toBeNull();
+    expect(readVoidResult("voided")).toBeNull();
+    expect(readVoidResult({})).toBeNull();
+  });
+
+  it("refuses a count it cannot vouch for", () => {
+    expect(readVoidResult({ id: ID, status: "voided", tickets_voided: "4" })).toBeNull();
+    expect(readVoidResult({ id: ID, status: "voided", tickets_voided: -1 })).toBeNull();
+    expect(readVoidResult({ id: ID, status: "voided", tickets_voided: 1.5 })).toBeNull();
+    expect(readVoidResult({ id: ID, status: "voided" })).toBeNull();
   });
 });

@@ -1,4 +1,4 @@
-import type { ReviewError, HoldError } from "@/lib/review";
+import type { ReviewError, HoldError, VoidError } from "@/lib/review";
 import type { EmailOutcome } from "@/lib/mail/send";
 
 // Approve and reject share one state shape: success refreshes the page (the row leaves the
@@ -18,3 +18,10 @@ export type ReviewActionState =
 export type HoldActionState =
   | { status: "idle"; ok?: "extended" | "reopened" }
   | { status: "error"; error: HoldError };
+
+// 2.9 Part 4: the void door's state, the hold doors' shape exactly. No e-mail (ORD-12 asks for
+// none — the tickets simply stop working), and the `ok` word is the press itself; the row it
+// leaves behind on refresh carries the 'voided' badge, and the queue's approved filters drop it.
+export type VoidActionState =
+  | { status: "idle"; ok?: "voided" }
+  | { status: "error"; error: VoidError };
