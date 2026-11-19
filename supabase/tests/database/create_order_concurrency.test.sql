@@ -109,7 +109,12 @@ begin
         v_event,
         'Buyer ' || v_i,
         format('buyer%s%s@coc.dev', (array['a', 'b'])[v_wave], v_i),
-        '0981 111 111',
+        -- One phone PER SESSION, on purpose since 2.9 Part 3: the open-order limits (3 per
+        -- phone's digits, per event) would otherwise cap each wave at 3 ok and turn the other
+        -- refusals into open_orders_phone_limit answers. This suite owns the oversell
+        -- machinery, not the limit behavior — open_order_limits.test.sql owns that — so every
+        -- session is a distinct buyer by email AND by digits, and only the stock decides.
+        format('0981 111 %s', lpad(v_i::text, 3, '0')),
         jsonb_build_array(jsonb_build_object('ticket_type_id', v_type, 'quantity', v_qty))::text
       ));
     end loop;
