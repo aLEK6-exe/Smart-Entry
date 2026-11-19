@@ -570,6 +570,9 @@
       "items_invalid": "No pudimos leer tu selección. Elegí de nuevo las cantidades y probá otra vez.",
       "duplicate_ticket_type": "No pudimos leer tu selección. Probá otra vez.",
       "too_many_entries": "En una compra se pueden llevar hasta {max} entradas en total.",
+      "open_orders_email_limit": "Ya tenés {max} pedidos abiertos con este email en este evento. Esperá a que uno se apruebe o venza para pedir otro.",
+      "open_orders_phone_limit": "Ya tenés {max} pedidos abiertos con este teléfono en este evento. Esperá a que uno se apruebe o venza para pedir otro.",
+      "open_orders_ip_limit": "Ya hay {max} pedidos abiertos desde esta conexión en este evento. Esperá a que uno se apruebe o venza para pedir otro.",
       "quantity_below_min": "La cantidad quedó por debajo del mínimo de esta entrada.",
       "quantity_above_max": "La cantidad supera el máximo de esta entrada.",
       "event_not_on_sale": "La venta ya no está abierta. Refrescá para ver el estado del evento.",
@@ -581,6 +584,7 @@
       "names_invalid": "La cantidad de nombres no coincide con esta entrada. Revisá y probá de nuevo.",
       "names_required": "Esta entrada necesita un nombre para cada persona.",
       "delivery_mode_not_allowed": "Esa opción no está disponible en este evento. Elegí la otra.",
+      "captcha_failed": "No pudimos confirmar que sos una persona. Completá la verificación y probá de nuevo.",
       "generic": "No pudimos crear tu pedido. Probá de nuevo en un momento."
     },
     "proofHeading": "Enviá tu comprobante de pago",

@@ -13,6 +13,11 @@ import {
   type BuyerField,
   type OrderError,
 } from "@/lib/checkout";
+import {
+  OPEN_ORDERS_EMAIL_LIMIT,
+  OPEN_ORDERS_IP_LIMIT,
+  OPEN_ORDERS_PHONE_LIMIT,
+} from "@/lib/constants";
 import type { RecipientNamesMode } from "@/lib/event-settings";
 import { publicPriceText, type PublicTicketTypeView } from "@/lib/public-event";
 import {
@@ -36,9 +41,32 @@ import type { CheckoutState, PlacedOrderState } from "./types";
 
 const IDLE: CheckoutState = { status: "idle" };
 
+// Cloudflare Turnstile's script, once loaded, leaves this on the window (ORD-13, 2.9 Part 5).
+// Declared here because the widget is the form's business: the server hands over the SITE key as
+// a prop and never the secret, and the script is the only thing that touches this interface.
+type TurnstileApi = {
+  render: (container: HTMLElement, params: {
+    sitekey: string;
+    callback: (token: string) => void;
+    /** The token expired on Cloudflare's clock: it is no longer a token, and is cleared. */
+    "expired-callback"?: () => void;
+  }) => string;
+};
+
+declare global {
+  interface Window {
+    turnstile?: TurnstileApi;
+  }
+}
+
 // Errors that say the page on screen is out of date: the sale closed, the stock moved, the type
 // went away. They come with a Refresh button, never an automatic refresh, so the message can be
 // read (the same set the dashboard forms keep for their own stale cases).
+//
+// NOT here, on purpose: the open-order limits' three words and captcha_failed. None of them says
+// the page is stale — the door's answer is FINAL, and a refresh asks the buyer the same question
+// (the same email, phone or address still holds its open orders; the same challenge still has to
+// be passed), so a Refresh button would only walk them back into the same refusal.
 const STALE_ERRORS: ReadonlySet<OrderError> = new Set<OrderError>([
   "event_not_on_sale",
   "sold_out",
@@ -63,6 +91,14 @@ function errorValues(error: OrderError, maxEntriesPerOrder: number): Record<stri
       return { max: BUYER_ID_NUMBER_MAX };
     case "too_many_entries":
       return { max: maxEntriesPerOrder };
+    // The open-order limits (2.9 Part 5, ORD-13): one {max} per word, straight from
+    // constants.ts — the same numbers the migration pins (open-order-limits-sql.test.ts).
+    case "open_orders_email_limit":
+      return { max: OPEN_ORDERS_EMAIL_LIMIT };
+    case "open_orders_phone_limit":
+      return { max: OPEN_ORDERS_PHONE_LIMIT };
+    case "open_orders_ip_limit":
+      return { max: OPEN_ORDERS_IP_LIMIT };
     default:
       return {};
   }
@@ -129,12 +165,19 @@ type SummaryLine = {
  * quantities) and `name-{typeId}-{index}`; the submitted mode rides the hidden input, and the
  * radios' own name is only their grouping. Everything is re-cleaned by the action and re-checked
  * by create_order under its locks.
+ *
+ * TURNSTILE (2.9 Part 5, ORD-13): when the server hands a site key, the challenge renders
+ * between the buyer's last field and the button, its token rides a hidden input (the same
+ * reset-proof rule) and the action verifies it server-side before create_order — FAIL-CLOSED,
+ * so a blocked script's empty token meets an honest captcha_failed instead of a silent pass.
+ * No site key, no widget: the demo path renders nothing and verifies nothing.
  */
 export function CheckoutForm({
   event,
   types,
   ticketType,
   locale,
+  turnstileSiteKey,
 }: {
   event: CheckoutEventInfo;
   /** Only the types a buyer may pick now; everything else stays on the event page. */
@@ -142,6 +185,12 @@ export function CheckoutForm({
   /** The link-only type this checkout was opened on, when it was. */
   ticketType: string | null;
   locale: string;
+  /**
+   * The Turnstile site key (2.9 Part 5, ORD-13), read by the page (a server component) from
+   * NEXT_PUBLIC_TURNSTILE_SITE_KEY. null means "no widget" — the demo path, where the action
+   * verifies nothing either (no secret key, no check).
+   */
+  turnstileSiteKey: string | null;
 }) {
   const t = useTranslations("Checkout");
   // The same free word as the event page: one translation of "Gratis" in the product, not two.
@@ -233,6 +282,52 @@ export function CheckoutForm({
     });
   };
   const lineMode = (typeId: string): DeliveryMode => modes[typeId] ?? defaultMode;
+
+  // Turnstile (2.9 Part 5, ORD-13): the script is loaded once and the widget rendered into the
+  // container below it — only when the server handed a site key. The token it mints rides the
+  // hidden input (the same reset-proof rule as the quantities: React's automatic reset after a
+  // failed action cannot touch a hidden input, and the widget's own DOM survives the reset too,
+  // so a buyer who fixes one field does not solve the challenge twice). A blocked script — an
+  // offline phone, a refused domain — simply never mints a token: the hidden input stays empty
+  // and the action's FAIL-CLOSED check answers captcha_failed, which is the honest behavior; the
+  // page never pretends the challenge passed. An expired token is cleared the moment Cloudflare
+  // says so, never sent as if it were fresh.
+  const [turnstileToken, setTurnstileToken] = useState("");
+  const turnstileContainer = useRef<HTMLDivElement | null>(null);
+  const turnstileWidgetId = useRef<string | null>(null);
+  useEffect(() => {
+    if (turnstileSiteKey === null) return;
+    let cancelled = false;
+    const renderWidget = (): void => {
+      if (cancelled || turnstileContainer.current === null || turnstileWidgetId.current !== null) {
+        return;
+      }
+      const api = window.turnstile;
+      if (api === undefined) return;
+      turnstileWidgetId.current = api.render(turnstileContainer.current, {
+        sitekey: turnstileSiteKey,
+        callback: setTurnstileToken,
+        "expired-callback": () => setTurnstileToken(""),
+      });
+    };
+    const SCRIPT_SRC = "https://challenges.cloudflare.com/turnstile/v0/api.js";
+    let script = document.querySelector<HTMLScriptElement>(`script[src="${SCRIPT_SRC}"]`);
+    if (script === null) {
+      script = document.createElement("script");
+      script.src = SCRIPT_SRC;
+      script.async = true;
+      script.defer = true;
+      document.head.appendChild(script);
+    }
+    if (window.turnstile !== undefined) renderWidget();
+    else script.addEventListener("load", renderWidget);
+    return () => {
+      cancelled = true;
+      script?.removeEventListener("load", renderWidget);
+      // No turnstile.remove() here on purpose: the container's DOM dies with the form (the
+      // confirmation replaces it), and the API may not even be loaded at unmount time.
+    };
+  }, [turnstileSiteKey]);
 
   // The prefill (ORD-20): every line's first name field follows the buyer's own name, live — the
   // buyer usually types their name after picking the tickets — until they type in that field
@@ -551,11 +646,23 @@ export function CheckoutForm({
         </div>
       )}
 
+      {/* Turnstile (ORD-13, 2.9 Part 5): rendered only when the server handed a site key, and
+          the token rides the hidden input — see the effect above. The challenge sits between
+          the buyer's last field and the button, where a human expects to prove they are one. */}
+      {turnstileSiteKey !== null && (
+        <div className="flex flex-col gap-2">
+          <div ref={turnstileContainer} />
+          <input type="hidden" name="turnstileToken" value={turnstileToken} />
+        </div>
+      )}
+
       <Button
         type="submit"
         loading={pending}
         // Nothing chosen, or a selection the event's cap refuses: the button waits instead of
-        // sending the request to be told the same thing.
+        // sending the request to be told the same thing. An empty Turnstile token is NOT here on
+        // purpose: a blocked script's empty token must meet the action's honest captcha_failed,
+        // not a button that says nothing about why it will not press.
         disabled={selected.length === 0 || overCap}
         className="w-full"
       >

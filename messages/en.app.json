@@ -570,6 +570,9 @@
       "items_invalid": "We couldn't read your selection. Pick the quantities again and try once more.",
       "duplicate_ticket_type": "We couldn't read your selection. Try once more.",
       "too_many_entries": "One order can carry up to {max} entries in total.",
+      "open_orders_email_limit": "This email already has {max} open orders for this event. Wait until one is approved or expires to place another.",
+      "open_orders_phone_limit": "This phone already has {max} open orders for this event. Wait until one is approved or expires to place another.",
+      "open_orders_ip_limit": "There are already {max} open orders from this connection for this event. Wait until one is approved or expires to place another.",
       "quantity_below_min": "That quantity is below this ticket's minimum.",
       "quantity_above_max": "That quantity is above this ticket's maximum.",
       "event_not_on_sale": "Sales are no longer open. Refresh to see the event's current state.",
@@ -581,6 +584,7 @@
       "names_invalid": "The number of names doesn't match this ticket line. Check it and try again.",
       "names_required": "This ticket line needs a name for each person.",
       "delivery_mode_not_allowed": "That option isn't available for this event. Pick the other one.",
+      "captcha_failed": "We couldn't confirm you're a person. Complete the verification and try again.",
       "generic": "We couldn't place your order. Try again in a moment."
     },
     "proofHeading": "Send your payment proof",

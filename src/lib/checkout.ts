@@ -50,18 +50,26 @@
 // ticket-structure.ts (2.6 Part 3), and the action runs it per line before these pre-checks —
 // this file only carries the cleaned members into p_items (`orderItemsParam`). Still not here:
 // payment proofs (2.3), the order-status magic link (2.4), the hold-expiry job (2.8 — a pending
-// order holds its stock until then), CAPTCHA and open-order limits (ORD-13, 2.9), and RRPP
-// attribution (Phase 4).
+// order holds its stock until then), and RRPP attribution (Phase 4). ORD-13's app half (2.9
+// Part 5) lives where each piece belongs instead: the buyer's address is read HERE
+// (`buyerIpFromForwardedFor` below, called by the action), the three limit words are in the map
+// below, and the Turnstile verification is in turnstile-server.ts — never here, because this
+// file is imported by the "use client" checkout form and the secret key must stay server-side.
 //
 // Error messages the app maps to friendly text (SQLSTATE in brackets; the messages test pins one
 // ES/EN text per code):
 //   buyer_name_invalid, buyer_email_invalid, buyer_phone_invalid, buyer_id_number_invalid [22023]
+//   open_orders_email_limit, open_orders_phone_limit, open_orders_ip_limit [22023]
+//     (2.9 Part 3's open-order limits, raised by create_order after the buyer fields and before
+//     the first lock; each count its OWN word, so the page can say WHICH wait is the buyer's)
 //   items_invalid, duplicate_ticket_type, too_many_entries, quantity_below_min,
 //   quantity_above_max [22023]
 //   event_not_on_sale, ticket_type_not_available, window_not_open, sold_out [55000]
 //   reference_collision [23505]
-// plus two that never come from the database: no_lines (the form sent only zeros) and generic
-// (anything the map does not recognize).
+// plus three that never come from the database: no_lines (the form sent only zeros),
+// captcha_failed (Turnstile's refusal, 2.9 Part 5 — the action's own word, raised when
+// TURNSTILE_SECRET_KEY is set and the token is missing or failed, so `mapOrderError` does not
+// know it), and generic (anything the map does not recognize).
 
 import {
   BANK_DETAIL_FIELDS,
@@ -209,8 +217,23 @@ export type OrderError =
   | "window_not_open"
   | "sold_out"
   | "reference_collision"
+  /**
+   * The three open-order limits (2.9 Part 3, ORD-13), raised by create_order after the buyer
+   * fields and before the first lock: this email, this phone's digits or this address already
+   * hold the limit's worth of open orders for the event. Each count its own word — the page says
+   * WHICH wait is the buyer's, quoting the number from constants.ts through errorValues.
+   */
+  | "open_orders_email_limit"
+  | "open_orders_phone_limit"
+  | "open_orders_ip_limit"
   /** Never raised by the database: the form sent only zero quantities. */
   | "no_lines"
+  /**
+   * Turnstile's refusal (2.9 Part 5, ORD-13), raised by the action itself when
+   * TURNSTILE_SECRET_KEY is set and the token is missing or failed — the check fails closed.
+   * Never a database word, so `mapOrderError` does not know it.
+   */
+  | "captcha_failed"
   | "generic"
   /**
    * The three structure words of 2.6 (ORD-19/20), raised by the database and by the friendly
@@ -226,6 +249,10 @@ const DB_MESSAGES: readonly OrderError[] = [
   "buyer_email_invalid",
   "buyer_phone_invalid",
   "buyer_id_number_invalid",
+  // The open-order limits, in the door's own order: after the buyer fields, before the locks.
+  "open_orders_email_limit",
+  "open_orders_phone_limit",
+  "open_orders_ip_limit",
   "items_invalid",
   "duplicate_ticket_type",
   "too_many_entries",
@@ -240,10 +267,11 @@ const DB_MESSAGES: readonly OrderError[] = [
 
 /**
  * What create_order answered, as one of the codes above. PostgREST hands the raised exception's
- * text over as the error message, so the exact words match; a unique violation that somehow
- * escapes the function's own retries (code 23505) reads as reference_collision, the one unique
- * index it can come from. Anything else is generic: an error the map does not know is shown as
- * "try again", never as a rule the buyer could act on.
+ * text over as the error message, so the exact words match (2.9's open-order limits included —
+ * each count its own word, so the page can say WHICH wait is the buyer's); a unique violation
+ * that somehow escapes the function's own retries (code 23505) reads as reference_collision, the
+ * one unique index it can come from. Anything else is generic: an error the map does not know is
+ * shown as "try again", never as a rule the buyer could act on.
  */
 export function mapOrderError(error: DbError): OrderError {
   const message = error.message ?? "";
@@ -272,6 +300,24 @@ export function checkoutErrorField(error: OrderError): BuyerField | null {
     default:
       return null;
   }
+}
+
+// ---------------------------------------------------------------------------
+// The buyer's address (2.9 Part 5, ORD-13)
+// ---------------------------------------------------------------------------
+
+/**
+ * The buyer's address out of the request's x-forwarded-for header: the LEFTMOST entry — the
+ * client the first proxy saw — trimmed. A proxy chain APPENDS, so every entry after the first is
+ * a proxy's own addition and forgeable; the leftmost is the one the door counts (and the one
+ * Turnstile's siteverify receives as remoteip, the same address both times). Absent, empty or
+ * blank-only means null, never "": create_order treats null as "not given" and counts no IP,
+ * which is exactly how the local stack (no proxy, no header) keeps working.
+ */
+export function buyerIpFromForwardedFor(header: string | null | undefined): string | null {
+  if (typeof header !== "string") return null;
+  const leftmost = header.split(",")[0]?.trim() ?? "";
+  return leftmost === "" ? null : leftmost;
 }
 
 // ---------------------------------------------------------------------------

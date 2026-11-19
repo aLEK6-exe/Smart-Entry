@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import {
   attributeOrderError,
+  buyerIpFromForwardedFor,
   BUYER_EMAIL_MAX,
   BUYER_EMAIL_MIN,
   BUYER_ID_NUMBER_MAX,
@@ -244,6 +245,10 @@ describe("mapOrderError", () => {
       ["buyer_email_invalid", "buyer_email_invalid"],
       ["buyer_phone_invalid", "buyer_phone_invalid"],
       ["buyer_id_number_invalid", "buyer_id_number_invalid"],
+      // 2.9 Part 3's open-order limits: each count its own word, so the page says WHICH wait.
+      ["open_orders_email_limit", "open_orders_email_limit"],
+      ["open_orders_phone_limit", "open_orders_phone_limit"],
+      ["open_orders_ip_limit", "open_orders_ip_limit"],
       ["items_invalid", "items_invalid"],
       ["duplicate_ticket_type", "duplicate_ticket_type"],
       ["too_many_entries", "too_many_entries"],
@@ -258,6 +263,13 @@ describe("mapOrderError", () => {
     for (const [message, expected] of messages) {
       expect(mapOrderError({ message, code: "22023" })).toBe(expected);
     }
+  });
+
+  it("does not know captcha_failed: that word is the action's own, never a database answer", () => {
+    // Turnstile's refusal (2.9 Part 5) is raised by placeOrder itself; if the database ever
+    // answered with these words by accident, the map must not dress it as a rule the buyer
+    // could act on — generic is the honest answer to a word no door owns.
+    expect(mapOrderError({ message: "captcha_failed", code: null })).toBe("generic");
   });
 
   it("reads a unique violation as reference_collision, the only unique index it can come from", () => {
@@ -279,9 +291,43 @@ describe("checkoutErrorField", () => {
     expect(checkoutErrorField("buyer_email_invalid")).toBe("email");
     expect(checkoutErrorField("buyer_phone_invalid")).toBe("phone");
     expect(checkoutErrorField("buyer_id_number_invalid")).toBe("idNumber");
-    for (const error of ["items_invalid", "sold_out", "no_lines", "generic"] as const) {
+    for (const error of [
+      "items_invalid",
+      "sold_out",
+      "no_lines",
+      "generic",
+      // The limits and the captcha belong to the whole form: no single field explains them.
+      "open_orders_email_limit",
+      "open_orders_phone_limit",
+      "open_orders_ip_limit",
+      "captcha_failed",
+    ] as const) {
       expect(checkoutErrorField(error)).toBeNull();
     }
+  });
+});
+
+// ---------------------------------------------------------------------------
+// The buyer's address (2.9 Part 5, ORD-13)
+// ---------------------------------------------------------------------------
+
+describe("buyerIpFromForwardedFor", () => {
+  it("takes the LEFTMOST entry of the proxy chain, trimmed", () => {
+    // The chain appends: the client the first proxy saw comes first, everything after it is a
+    // proxy's own addition — kept, but never counted as this buyer's address.
+    expect(buyerIpFromForwardedFor("203.0.113.7")).toBe("203.0.113.7");
+    expect(buyerIpFromForwardedFor(" 203.0.113.7 , 10.0.0.1, 10.0.0.2")).toBe("203.0.113.7");
+  });
+
+  it("answers null — never an empty string — when the header is absent, empty or blank", () => {
+    // null is the door's "not given": create_order counts no IP, which is how the local stack
+    // (no proxy, no header) keeps working.
+    expect(buyerIpFromForwardedFor(null)).toBeNull();
+    expect(buyerIpFromForwardedFor(undefined)).toBeNull();
+    expect(buyerIpFromForwardedFor("")).toBeNull();
+    expect(buyerIpFromForwardedFor("   ")).toBeNull();
+    // A leftmost entry that is only whitespace means the header carries no client address.
+    expect(buyerIpFromForwardedFor(" , 10.0.0.1")).toBeNull();
   });
 });
 
@@ -505,7 +551,16 @@ describe("attributeOrderError", () => {
   });
 
   it("answers null for every error that is not about one line", () => {
-    for (const error of ["too_many_entries", "event_not_on_sale", "generic", "no_lines"] as const) {
+    for (const error of [
+      "too_many_entries",
+      "event_not_on_sale",
+      "generic",
+      "no_lines",
+      // The limits and the captcha are about the buyer as a whole, never one line.
+      "open_orders_email_limit",
+      "open_orders_ip_limit",
+      "captcha_failed",
+    ] as const) {
       expect(attributeOrderError(error, lines, { types, now: NOW })).toBeNull();
     }
   });

@@ -6,6 +6,7 @@ import { Surface } from "@/components/ui/surface";
 import { Link } from "@/i18n/navigation";
 import { eventSummaryLine } from "@/lib/event-when";
 import { eventSaleState } from "@/lib/public-event";
+import { readTurnstileKey } from "@/lib/turnstile";
 import { loadPublicEvent } from "../load-event";
 import { CheckoutForm } from "./checkout-form";
 
@@ -88,6 +89,12 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
 
   const summary = await eventSummaryLine(event, locale);
 
+  // Turnstile's site key (2.9 Part 5, ORD-13): this page is a server component, so the key is
+  // read here and handed to the form as a prop — the browser learns nothing but the public key,
+  // and an unset key renders no widget at all (the demo path; the action verifies nothing
+  // either, because no secret key means no check). The SECRET key never crosses this line.
+  const turnstileSiteKey = readTurnstileKey(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
+
   return (
     <main className="atmosphere relative min-h-dvh font-body text-fg">
       <AmbientGlow />
@@ -143,6 +150,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
               types={onSaleTypes}
               ticketType={ticketTypeId}
               locale={locale}
+              turnstileSiteKey={turnstileSiteKey}
             />
           </>
         )}

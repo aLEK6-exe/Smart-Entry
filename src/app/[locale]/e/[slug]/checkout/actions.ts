@@ -1,7 +1,9 @@
 "use server";
 
+import { headers } from "next/headers";
 import {
   attributeOrderError,
+  buyerIpFromForwardedFor,
   checkoutErrorField,
   cleanBuyerForm,
   mapOrderError,
@@ -19,6 +21,7 @@ import { orderLinkPath } from "@/lib/order-link";
 import { orderLinkToken } from "@/lib/order-link-server";
 import { pageUrl } from "@/lib/page-url";
 import { createSecretClient } from "@/lib/supabase/secret";
+import { captchaEnforced, verifyCaptcha } from "@/lib/turnstile-server";
 import {
   cleanTicketStructure,
   mapStructureError,
@@ -56,6 +59,12 @@ function failed(error: OrderError, field: BuyerField | null, lineTypeId: string 
 //      old, and EVT-10 is read at submit time here too), in the order the form rendered the
 //      lines — Part 3's own rule for the structure copy.
 //   5. The friendly pre-checks, in create_order's own order, against that fresh read.
+//   5b. Turnstile (2.9 Part 5, ORD-13), only when TURNSTILE_SECRET_KEY is set — the env is the
+//       switch: the widget's token, read from the form's hidden field, is verified server-side
+//       against Cloudflare's siteverify BEFORE create_order, and a missing token (a blocked
+//       script never mints one), a failed one, a siteverify that answers anything but success,
+//       a network error and a timeout all refuse with captcha_failed: FAIL-CLOSED, never waved
+//       through. No key: no verification at all (the demo path — no widget, no check).
 //   6. create_order itself, under its locks: the price is copied there, the stock is reserved
 //      (pending_payment counts as committed), and the reference is generated. When it refuses
 //      anyway (something changed between the pre-check and the locks), attributeOrderError puts
@@ -68,8 +77,19 @@ function failed(error: OrderError, field: BuyerField | null, lineTypeId: string 
 //      under the order-link context (see order-link.ts), into the absolute address of the
 //      order-status page. The buyer has no account (D7); this link IS the account.
 //
-// No CAPTCHA and no open-order limits here: those are ORD-13, step 2.9, on purpose.
+// ORD-13 (2.9 Part 5) rides along here now: the buyer's address — the request's
+// x-forwarded-for, leftmost entry, read ONCE at the top — goes to create_order as p_buyer_ip
+// (null when absent, the door's "not given", which is how the local stack keeps working), and
+// Turnstile is verified before the call whenever TURNSTILE_SECRET_KEY is set. The open-order
+// limits themselves live inside the door (Part 3); the three friendly words are checkout.ts's
+// map's.
 export async function placeOrder(_previous: CheckoutState, formData: FormData): Promise<CheckoutState> {
+  // 0. The buyer's address (ORD-13, 2.9 Part 5), read once, before anything else: the leftmost
+  //    x-forwarded-for entry is the client the first proxy saw, and it is the address both the
+  //    open-order limits count and Turnstile's siteverify scores. Absent or empty means null —
+  //    never an empty string — and the door then counts no IP.
+  const buyerIp = buyerIpFromForwardedFor((await headers()).get("x-forwarded-for"));
+
   // 1. Which event, and (for a link-only checkout) which type.
   const slugValue = formData.get("slug");
   const slug = typeof slugValue === "string" ? slugValue.trim() : "";
@@ -139,6 +159,16 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
   });
   if (!pre.ok) return failed(pre.error, checkoutErrorField(pre.error), pre.lineTypeId);
 
+  // 5b. Turnstile (ORD-13, 2.9 Part 5), before the door: the env is the switch (the secret key,
+  //     read inside captchaEnforced), and with it set the check FAILS CLOSED — a missing token,
+  //     a failed one and a siteverify that cannot be reached all answer captcha_failed. The
+  //     remoteip the verifier sends is the same leftmost address the order will count.
+  if (captchaEnforced()) {
+    const tokenValue = formData.get("turnstileToken");
+    const token = typeof tokenValue === "string" ? tokenValue.trim() : "";
+    if (!(await verifyCaptcha(token, buyerIp))) return failed("captcha_failed", null, null);
+  }
+
   // 6. create_order, through the only door that is open.
   const supabase = createSecretClient();
   const { data, error } = await supabase.rpc("create_order", {
@@ -148,6 +178,8 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
     p_buyer_phone: buyer.values.phone,
     p_buyer_id_number: buyer.values.idNumber,
     p_items: orderItemsParam(lines.lines, structures),
+    // The seventh parameter (2.9 Part 3): null means "not given", and the door counts no IP.
+    p_buyer_ip: buyerIp,
   });
   if (error !== null) {
     // The structure words are ticket-structure.ts's; every other answer keeps its old map.
