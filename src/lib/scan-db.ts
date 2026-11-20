@@ -77,6 +77,14 @@ export async function admittedEntries(ticketId: string): Promise<number> {
   return rows.reduce((sum, row) => sum + row.entries, 0);
 }
 
+/** This device's whole log for one ticket — the decision's own-scans half (3.3): the sum is
+ * the used count and the admitted rows are the red screens' "when, where, by whom". */
+export async function scansForTicket(ticketId: string): Promise<ScanRecord[]> {
+  const db = await openDb();
+  const tx = db.transaction(STORE, "readonly");
+  return (await result(tx.objectStore(STORE).index("ticketId").getAll(ticketId))) as ScanRecord[];
+}
+
 export async function countScans(): Promise<number> {
   const db = await openDb();
   return result(db.transaction(STORE, "readonly").objectStore(STORE).count());

@@ -7,13 +7,29 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { parsePublicKeyRing } from "@/lib/keys";
 import { createDecoder, nativeDecoderAvailable, type Decoder, type DecoderChoice } from "@/lib/qr-decode";
-import { addScan, admittedEntries, clearScans, countScans, recentScans } from "@/lib/scan-db";
-import { decideScan, toScanRecord, type ScanOutcome, type ScanRecord } from "@/lib/scan-decision";
+import { addScan, clearScans, countScans, recentScans, scansForTicket } from "@/lib/scan-db";
+import { admitFromSheet, decideScan, toScanRecord, type ScanOutcome, type ScanRecord } from "@/lib/scan-decision";
 import { SPIKE_EVENT_A, SPIKE_EVENT_B } from "@/lib/spike-events";
 import { verifyTicketToken } from "@/lib/ticket-token";
+import type { EventPack } from "@/lib/event-pack";
 
 // Inlined at build time: the scanner only ever holds PUBLIC keys.
 const KEY_RING = parsePublicKeyRing(process.env.NEXT_PUBLIC_SIGNING_PUBLIC_KEYS ?? "");
+
+// Interim stand-in (3.3 Part 1): an empty pack, so the NEW decision engine runs its whole
+// ladder while the spike's own inputs (the build ring, the selector's event) still feed it —
+// every valid ticket reads "not in pack" against an empty pack, which is the spike's own
+// documented limit. Part 2 replaces this with the downloaded pack, the amber tap and the
+// entry sheet; the stand-in and the interim mapping in handleRaw die with it.
+const STAND_IN_PACK: EventPack = {
+  version: 1,
+  createdAt: "",
+  event: { id: "", org: "", orgName: "", title: "", startsAt: "", endsAt: "", timezone: "" },
+  keys: [],
+  types: [],
+  tickets: [],
+  scans: [],
+};
 
 const subscribeNothing = () => () => undefined;
 
@@ -157,6 +173,14 @@ function headline(shown: Shown): { title: string; detail: string; tone: "good" |
       return { title: "INVALID CODE", detail: "Not a Smart Entry ticket", tone: "bad" };
     case "wrong_event":
       return { title: "WRONG EVENT", detail: "Genuine ticket for another event", tone: "bad" };
+    case "voided":
+      return { title: "VOIDED", detail: "This ticket was voided", tone: "bad" };
+    // Both are interim-unreachable (handleRaw resolves them before showing) and get their
+    // real screens — the amber tap, the entry sheet — in 3.3 Part 2.
+    case "not_in_pack":
+      return { title: "NOT IN PACK", detail: "Valid signature, not in the downloaded pack", tone: "bad" };
+    case "entry_sheet":
+      return { title: "ENTRIES", detail: "Choose how many to admit", tone: "good" };
     case "storage_error":
       return { title: "NOT SAVED", detail: "Could not write to this phone. Do not admit.", tone: "bad" };
   }
@@ -164,7 +188,9 @@ function headline(shown: Shown): { title: string; detail: string; tone: "good" |
 
 const OUTCOME_LABEL: Record<ScanRecord["outcome"], string> = {
   admitted: "Admitted",
+  cancelled: "Cancelled sheet",
   all_used: "All used",
+  voided: "Voided",
   forged: "Forged",
   invalid: "Invalid",
   wrong_event: "Wrong event",
@@ -273,13 +299,27 @@ export function ScanView() {
   }
 
   async function handleRaw(raw: string, decodedAt: number) {
+    // Interim (3.3 Part 1): the spike's verifier feeds the new engine; a valid ticket is
+    // "not in pack" against the stand-in, and the mapping below admits ONE entry per scan —
+    // exactly what the spike did. Part 2 swaps in the real pack, the amber tap and the sheet.
     const verified = verifyTicketToken(raw.trim(), { keys: KEY_RING.keys, eventId: eventRef.current });
     const verifiedAt = performance.now();
+    const own = verified.ok ? await scansForTicket(verified.claims.ticketId) : [];
+    let outcome: ScanOutcome = decideScan(verified, STAND_IN_PACK, own);
+    if (outcome.kind === "entry_sheet" || outcome.kind === "not_in_pack") {
+      outcome = admitFromSheet(outcome, 1);
+    }
     try {
-      const used = verified.ok ? await admittedEntries(verified.claims.ticketId) : 0;
-      const outcome = decideScan(verified, used);
       // SCN-07: the scan is stored BEFORE any result is shown.
-      await addScan(toScanRecord(outcome, crypto.randomUUID(), Date.now()));
+      await addScan(
+        toScanRecord(outcome, {
+          id: crypto.randomUUID(),
+          scannedAt: Date.now(),
+          gate: null,
+          staff: null,
+          deviceId: null,
+        }),
+      );
       const storedAt = performance.now();
       showResult(outcome);
       setTiming({ verifyMs: verifiedAt - decodedAt, storeMs: storedAt - verifiedAt, totalMs: storedAt - decodedAt });

@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addScan, admittedEntries, clearScans, countScans, readPack, recentScans, savePack } from "@/lib/scan-db";
+import { addScan, admittedEntries, clearScans, countScans, readPack, recentScans, savePack, scansForTicket } from "@/lib/scan-db";
 import type { ScanRecord } from "@/lib/scan-decision";
 
 function row(id: string, scannedAt: number, ticketId: string | null, entries: number): ScanRecord {
@@ -12,6 +12,10 @@ function row(id: string, scannedAt: number, ticketId: string | null, entries: nu
     eventId: ticketId === null ? null : "event",
     entries,
     allowance: ticketId === null ? null : 4,
+    notInPack: false,
+    gate: "Puerta A",
+    staff: "staff@hand.test",
+    deviceId: "device-1",
   };
 }
 
@@ -28,6 +32,16 @@ describe("scan log", () => {
     expect(await admittedEntries("t1")).toBe(2);
     expect(await admittedEntries("t2")).toBe(1);
     expect(await admittedEntries("nobody")).toBe(0);
+  });
+
+  it("returns the device's whole log for one ticket, and nothing for the rest", async () => {
+    await addScan(row("1", 100, "t1", 2));
+    await addScan(row("2", 200, "t1", 0));
+    await addScan(row("3", 300, "t2", 1));
+    const rows = await scansForTicket("t1");
+    expect(rows.map((r) => r.id)).toEqual(["1", "2"]);
+    expect(rows[0]).toMatchObject({ entries: 2, gate: "Puerta A", staff: "staff@hand.test", deviceId: "device-1" });
+    expect(await scansForTicket("nobody")).toEqual([]);
   });
 
   it("stores scans without a ticket (forged codes) and counts everything", async () => {
