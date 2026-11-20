@@ -61,4 +61,39 @@ join events e on e.slug = v.slug
              and e.org_id = (select id from organizations where slug = 'hand-org')
 where not exists (select 1 from ticket_types t where t.event_id = e.id and t.name = v.name);
 
+-- 3.2's door-staff identity: staff@hand.test / hand-pass-123, assigned to hand-both at
+-- "Puerta A", so the event pack's staff half (assigned in, unassigned out) is hand-testable.
+insert into auth.users (instance_id, id, aud, role, email, encrypted_password,
+                        email_confirmed_at, created_at, updated_at,
+                        confirmation_token, recovery_token,
+                        email_change, email_change_token_new, email_change_token_current,
+                        raw_app_meta_data, raw_user_meta_data)
+select '00000000-0000-0000-0000-000000000000', gen_random_uuid(), 'authenticated', 'authenticated',
+       'staff@hand.test', crypt('hand-pass-123', gen_salt('bf')),
+       now(), now(), now(),
+       '', '', '', '', '',
+       '{}'::jsonb, '{}'::jsonb
+where not exists (select 1 from auth.users where email = 'staff@hand.test');
+
+insert into memberships (org_id, user_id, role)
+select o.id, u.id, 'door_staff'
+from (select id from organizations where slug = 'hand-org') o,
+     (select id from auth.users where email = 'staff@hand.test') u
+where not exists (select 1 from memberships where org_id = o.id and user_id = u.id);
+
+insert into event_assignments (event_id, membership_id, gate)
+select e.id, m.id, 'Puerta A'
+from (select id from events where slug = 'hand-both') e,
+     (select m2.id from memberships m2
+       join auth.users u on u.id = m2.user_id and u.email = 'staff@hand.test'
+      where m2.org_id = (select id from organizations where slug = 'hand-org')) m
+where not exists (select 1 from event_assignments ea where ea.event_id = e.id and ea.membership_id = m.id);
+
+-- 3.2: the LOCAL dev key pair's public half (kid 1 — matches .env.local's
+-- NEXT_PUBLIC_SIGNING_PUBLIC_KEYS). A public key is shareable by design; the pack carries it
+-- so the scanner verifies tickets with no build-time ring. Re-apply after every db:reset.
+insert into signing_keys (kid, public_key, status)
+select 1, 'OPFotlBBjlh_uZYhmtu4-O7GotVZXkMG3HXnAKZwO90', 'active'
+where not exists (select 1 from signing_keys where kid = 1);
+
 commit;
