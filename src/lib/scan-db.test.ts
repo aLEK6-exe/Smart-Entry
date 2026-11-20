@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addScan, admittedEntries, clearScans, countScans, recentScans } from "@/lib/scan-db";
+import { addScan, admittedEntries, clearScans, countScans, readPack, recentScans, savePack } from "@/lib/scan-db";
 import type { ScanRecord } from "@/lib/scan-decision";
 
 function row(id: string, scannedAt: number, ticketId: string | null, entries: number): ScanRecord {
@@ -47,5 +47,36 @@ describe("scan log", () => {
     await addScan(row("dup", 100, "t1", 1));
     await expect(addScan(row("dup", 200, "t1", 1))).rejects.toThrow();
     expect(await countScans()).toBe(1);
+  });
+});
+
+describe("packs store", () => {
+  it("saves a pack and reads it back byte-identical, with the download time", async () => {
+    const text = '{"version":1,"tickets":[]}';
+    await savePack("ev-1", text);
+    const stored = await readPack("ev-1");
+    expect(stored).not.toBeNull();
+    expect(stored?.text).toBe(text);
+    expect(typeof stored?.savedAt).toBe("number");
+  });
+
+  it("answers null for an event with no pack", async () => {
+    expect(await readPack("nobody")).toBeNull();
+  });
+
+  it("replaces the pack of the same event and keeps the others", async () => {
+    await savePack("ev-2", "first");
+    await savePack("ev-3", "other event");
+    await savePack("ev-2", "second");
+    expect((await readPack("ev-2"))?.text).toBe("second");
+    expect((await readPack("ev-3"))?.text).toBe("other event");
+  });
+
+  it("is not the scans log: clearing scans keeps packs, saving packs adds no scans", async () => {
+    await addScan(row("s1", 100, "t1", 1));
+    await savePack("ev-4", "{}");
+    await clearScans();
+    expect(await countScans()).toBe(0);
+    expect((await readPack("ev-4"))?.text).toBe("{}");
   });
 });

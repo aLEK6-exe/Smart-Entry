@@ -2,14 +2,97 @@
 
 // Scanner shell: Scan tab (B2: camera) and Setup tab (B1: install and offline readiness).
 // Keep CACHE_NAME in sync with public/scan-sw.js.
+//
+// Setup tab (3.2 Part 2, SCN-03/SCN-19): the account row, the event select and gate name
+// (remembered on the device — a preference, not data), and Prepare, which downloads the event
+// pack ON TOP of caching the shell files. The pack rests in IndexedDB as raw text and is read
+// back through the skeptical readEventPack on every refresh, so the "Event pack saved" row
+// also answers an OFFLINE reload — no fetch needed to prove the phone is ready.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import Link from "next/link";
+import { readEventPack } from "@/lib/event-pack";
+import { readPack, savePack } from "@/lib/scan-db";
 import { SCAN_GUIDE, installSteps, type GuideLang } from "@/lib/scan-guide";
+import type { ScanEvent, ScanEventsResponse } from "@/app/api/scan/events/route";
 import { GuideSections, GuideText } from "@/components/scan-guide-view";
 import { ScanView } from "./scan-view";
 
 const CACHE_NAME = "scan-shell-v1";
 const MB = 1024 * 1024;
+
+// The selected event and the gate live in localStorage: a device preference, not data
+// (3.2's DECISION 6). The gate is remembered PER EVENT — a staff member's "Puerta A" on one
+// event says nothing about the next.
+const EVENT_KEY = "scan.event";
+const gateKey = (eventId: string) => `scan.gate.${eventId}`;
+
+function storageGet(key: string): string | null {
+  try {
+    return window.localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function storageSet(key: string, value: string): void {
+  try {
+    window.localStorage.setItem(key, value);
+  } catch {
+    // A preference that cannot be saved costs nothing: the next visit just asks again.
+  }
+}
+
+type AccountState =
+  | { kind: "loading" }
+  | { kind: "signed_out" }
+  /** The fetch failed: whatever this phone has saved still shows (the pack row reads IndexedDB). */
+  | { kind: "offline" }
+  | { kind: "error" }
+  | { kind: "ok"; email: string; events: ScanEvent[] };
+
+type PackState =
+  | { kind: "none" }
+  /** A stored pack that readEventPack cannot vouch for: reads as "no pack", never half a pack. */
+  | { kind: "corrupt" }
+  | { kind: "ok"; savedAt: number; tickets: number; version: number; eventTitle: string };
+
+/** The events route's answer, checked row by row: any row that is not the shape fails the
+ * whole list (the all-or-nothing rule), and the tab says it could not load. */
+function readScanEventsBody(body: unknown): ScanEventsResponse | null {
+  if (typeof body !== "object" || body === null) return null;
+  const record = body as Record<string, unknown>;
+  const account = record.account;
+  if (typeof account !== "object" || account === null) return null;
+  const email = (account as Record<string, unknown>).email;
+  if (typeof email !== "string") return null;
+  if (!Array.isArray(record.events)) return null;
+  const events: ScanEvent[] = [];
+  for (const row of record.events) {
+    if (typeof row !== "object" || row === null) return null;
+    const item = row as Record<string, unknown>;
+    if (
+      typeof item.id !== "string" ||
+      typeof item.title !== "string" ||
+      typeof item.startsAt !== "string" ||
+      Number.isNaN(Date.parse(item.startsAt)) ||
+      typeof item.timezone !== "string" ||
+      (typeof item.orgName !== "string" && item.orgName !== null) ||
+      (typeof item.gate !== "string" && item.gate !== null)
+    ) {
+      return null;
+    }
+    events.push({
+      id: item.id,
+      title: item.title,
+      startsAt: item.startsAt,
+      timezone: item.timezone,
+      orgName: item.orgName,
+      gate: item.gate,
+    });
+  }
+  return { account: { email }, events };
+}
 
 type Status = {
   swSupported: boolean;
@@ -124,6 +207,36 @@ function SetupPanel() {
   const [guide, setGuide] = useState<GuideLang>("es");
   // SCN-18: the in-a-tab hint is dismissible for this visit; it returns on the next load.
   const [tabHintDismissed, setTabHintDismissed] = useState(false);
+  // 3.2: the account, the events it may scan, the chosen event and gate, and the saved pack.
+  const [account, setAccount] = useState<AccountState>({ kind: "loading" });
+  const [eventId, setEventId] = useState<string | null>(null);
+  const [gate, setGate] = useState("");
+  const [pack, setPack] = useState<PackState | null>(null);
+
+  // The pack row reads IndexedDB (never the network), so an offline reload proves readiness.
+  function refreshPack(id: string): Promise<void> {
+    return readPack(id).then(
+      (stored) => {
+        if (stored === null) {
+          setPack({ kind: "none" });
+          return;
+        }
+        const parsed = readEventPack(stored.text);
+        if (parsed === null) {
+          setPack({ kind: "corrupt" });
+          return;
+        }
+        setPack({
+          kind: "ok",
+          savedAt: stored.savedAt,
+          tickets: parsed.tickets.length,
+          version: parsed.version,
+          eventTitle: parsed.event.title,
+        });
+      },
+      () => setPack({ kind: "none" }),
+    );
+  }
 
   useEffect(() => {
     let active = true;
@@ -153,6 +266,69 @@ function SetupPanel() {
     };
   }, []);
 
+  // The account, the scannable events, and the remembered event/gate/pack. State is only set
+  // inside the promise callbacks, which is what the react-hooks lint rule requires.
+  useEffect(() => {
+    let active = true;
+    const remembered = storageGet(EVENT_KEY);
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      if (remembered !== null) {
+        setEventId(remembered);
+        setGate(storageGet(gateKey(remembered)) ?? "");
+        void refreshPack(remembered);
+      } else {
+        setPack({ kind: "none" });
+      }
+    });
+
+    fetch("/api/scan/events")
+      .then(async (response) => {
+        if (!active) return;
+        if (response.status === 401) {
+          setAccount({ kind: "signed_out" });
+          return;
+        }
+        if (!response.ok) {
+          setAccount({ kind: "error" });
+          return;
+        }
+        const parsed = readScanEventsBody(await response.json());
+        if (parsed === null) {
+          setAccount({ kind: "error" });
+          return;
+        }
+        setAccount({ kind: "ok", email: parsed.account.email, events: parsed.events });
+        // The assignment's gate prefills ONLY a gate the staff member never typed.
+        if (remembered !== null && storageGet(gateKey(remembered)) === null) {
+          const match = parsed.events.find((event) => event.id === remembered);
+          if (match !== undefined && match.gate !== null) setGate(match.gate);
+        }
+      })
+      .catch(() => {
+        if (active) setAccount({ kind: "offline" });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  function selectEvent(id: string) {
+    if (id === "") return;
+    setEventId(id);
+    storageSet(EVENT_KEY, id);
+    const remembered = storageGet(gateKey(id));
+    const events = account.kind === "ok" ? account.events : [];
+    setGate(remembered ?? events.find((event) => event.id === id)?.gate ?? "");
+    void refreshPack(id);
+  }
+
+  function changeGate(value: string) {
+    setGate(value);
+    if (eventId !== null) storageSet(gateKey(eventId), value);
+  }
+
   async function prepare() {
     setBusy(true);
     setMessage(null);
@@ -164,10 +340,25 @@ function SetupPanel() {
       const cache = await caches.open(CACHE_NAME);
       const results = await Promise.allSettled(urls.map((url) => cache.add(url)));
       const failed = results.filter((item) => item.status === "rejected").length;
+
+      // The event pack, ON TOP of the shell cache: a partial file cache must not eat the pack.
+      let packNote = "";
+      if (eventId !== null) {
+        const response = await fetch(`/api/scan/pack?event=${encodeURIComponent(eventId)}`);
+        if (response.status === 401) throw new Error("Signed out. Sign in and prepare again.");
+        if (response.status === 403) throw new Error("This account cannot prepare that event.");
+        if (!response.ok) throw new Error(`Pack download failed (${response.status}).`);
+        const text = await response.text();
+        const parsed = readEventPack(text);
+        if (parsed === null) throw new Error("The pack arrived unreadable. Not saved.");
+        await savePack(eventId, text);
+        await refreshPack(eventId);
+        packNote = ` Event pack saved: ${parsed.tickets.length} tickets.`;
+      }
       setMessage(
         failed === 0
-          ? `Cached ${urls.length} files.`
-          : `Cached ${urls.length - failed} of ${urls.length} files. ${failed} failed: check your connection and try again.`,
+          ? `Cached ${urls.length} files.${packNote}`
+          : `Cached ${urls.length - failed} of ${urls.length} files. ${failed} failed: check your connection and try again.${packNote}`,
       );
     } catch (error) {
       setMessage(`Prepare failed: ${error instanceof Error ? error.message : "unknown"}`);
@@ -178,10 +369,75 @@ function SetupPanel() {
   }
 
   const filesOk = status !== null && status.shellCached && status.cachedFiles >= 3 && status.missingFiles === 0;
-  const ready = status !== null && status.swControlling && filesOk;
+  const packOk = pack?.kind === "ok";
+  const ready = status !== null && status.swControlling && filesOk && packOk;
+  const events = account.kind === "ok" ? account.events : [];
+  const canPrepare = !busy && eventId !== null && gate.trim() !== "";
 
   return (
     <div className="flex flex-col gap-4">
+      {/* The account row: who this phone will scan as, or the way to sign in. */}
+      {account.kind === "ok" ? (
+        <p className="text-sm opacity-70">Signed in as {account.email}</p>
+      ) : account.kind === "signed_out" ? (
+        <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-4 text-sm">
+          Not signed in.{" "}
+          <Link href="/login" className="font-semibold underline">
+            Sign in
+          </Link>{" "}
+          to choose an event and download its pack.
+        </p>
+      ) : account.kind === "offline" ? (
+        <p className="text-sm opacity-70">No connection — showing what this phone has saved.</p>
+      ) : account.kind === "error" ? (
+        <p className="text-sm text-amber-300">Could not load your events. Check the connection and reload.</p>
+      ) : null}
+
+      {/* The event select, sorted by date. Offline, the saved pack answers instead. */}
+      {account.kind === "ok" ? (
+        events.length > 0 ? (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="opacity-70">Event</span>
+            <select
+              value={eventId ?? ""}
+              onChange={(change) => selectEvent(change.target.value)}
+              className="rounded-lg bg-white/10 px-3 py-3 text-sm"
+            >
+              <option value="" disabled>
+                Choose an event…
+              </option>
+              {events.map((event) => (
+                <option key={event.id} value={event.id}>
+                  {event.title} · {new Date(event.startsAt).toLocaleString()}
+                </option>
+              ))}
+            </select>
+          </label>
+        ) : (
+          <p className="rounded-xl border border-white/15 p-4 text-sm opacity-80">
+            No events to scan. Ask your organizer for an assignment.
+          </p>
+        )
+      ) : packOk ? (
+        <p className="text-sm">
+          <span className="opacity-70">Event: </span>
+          {pack.eventTitle}
+        </p>
+      ) : null}
+
+      {/* The gate name (SCN-03): prefilled from the assignment, editable, remembered per event. */}
+      {eventId !== null && account.kind !== "signed_out" && (
+        <label className="flex flex-col gap-1 text-sm">
+          <span className="opacity-70">Gate name</span>
+          <input
+            value={gate}
+            onChange={(change) => changeGate(change.target.value)}
+            placeholder="Puerta A"
+            className="rounded-lg bg-white/10 px-3 py-3 text-sm"
+          />
+        </label>
+      )}
+
       <ul className="divide-y divide-white/10 rounded-xl border border-white/15 px-4">
         <Row
           tone={secure ? "ok" : "bad"}
@@ -223,6 +479,22 @@ function SetupPanel() {
                 : `${status.cachedFiles} files cached`
           }
         />
+        {/* SCN-03/19: the pack half of readiness — ticket count · format version · when. */}
+        <Row
+          tone={pack === null ? "wait" : packOk ? "ok" : eventId === null ? "wait" : "bad"}
+          label="Event pack saved"
+          detail={
+            pack === null
+              ? undefined
+              : pack.kind === "ok"
+                ? `${pack.tickets} tickets · format v${pack.version} · ${new Date(pack.savedAt).toLocaleString()}`
+                : pack.kind === "corrupt"
+                  ? "The saved pack is unreadable — tap Prepare again."
+                  : eventId === null
+                    ? "Choose an event, then tap Prepare."
+                    : "Tap Prepare to download it."
+          }
+        />
       </ul>
 
       {/* SCN-18: in a tab (not installed), the install steps sit BEFORE "Prepare for offline".
@@ -254,11 +526,14 @@ function SetupPanel() {
       <button
         type="button"
         onClick={() => void prepare()}
-        disabled={busy}
+        disabled={!canPrepare}
         className="rounded-xl bg-violet-600 px-4 py-4 text-lg font-semibold disabled:opacity-50"
       >
         {busy ? "Preparing…" : "Prepare for offline"}
       </button>
+      {eventId === null && account.kind === "ok" && events.length > 0 && (
+        <p className="-mt-2 text-xs opacity-60">Choose an event and name your gate first.</p>
+      )}
 
       {message !== null && <p className="text-sm text-amber-300">{message}</p>}
 
