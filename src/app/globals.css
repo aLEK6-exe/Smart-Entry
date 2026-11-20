@@ -184,6 +184,30 @@
   }
 }
 
+/*
+  SHEET COUNT POP (UX-04, 3.3 Part 2): the entry sheet's count pops as the −/+ stepper moves.
+  A one-shot, transform-only 120 ms scale — the same rules the ambient drift follows: no
+  opacity (the number sits on the amber sheet's fixed contrast), no filters, and the loop…
+  here the whole animation is skipped under reduced motion (the number still changes; the
+  movement goes). The span is keyed by the count, so every step remounts and re-pops.
+*/
+@layer components {
+  @media (prefers-reduced-motion: no-preference) {
+    .sheet-count-pop {
+      animation: sheet-count-pop 120ms ease-out;
+    }
+  }
+}
+
+@keyframes sheet-count-pop {
+  from {
+    transform: scale(1.2);
+  }
+  to {
+    transform: scale(1);
+  }
+}
+
 /* Unchanged since the scaffold. */
 body {
   background: var(--background);

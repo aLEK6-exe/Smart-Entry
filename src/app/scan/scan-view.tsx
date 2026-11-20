@@ -1,51 +1,45 @@
 "use client";
 
-// Spike B2: camera -> decode -> verify (public key only) -> local log -> result.
-// Spike limits: no event pack (every ticket is "not in pack"), one entry per scan,
-// no entry sheet, no sync. Those arrive in Phase 3.
+// The Scan tab (3.3 Part 2; SCN-04/05/06 and §6.3 steps 1-7 are this view's law). The camera,
+// the decoder ladder, the torch, the wake lock and the speed panel are the spike's own proven
+// product and are NOT reworked; what changed is the DECISION FLOW around them:
+//
+//   · The pack is the whole world (DECISION 5): verifyWithPack checks the signature against
+//     the PACK's key ring and event id, decideScan runs the full §6.3 ladder over the parsed
+//     pack plus this device's own unsynced log. The spike's build-time key ring and its
+//     A/B/any event selector are gone — no pack, no scanning, and the tab says so.
+//   · The sheet outcomes (2+ left, or amber not-in-pack) open the ENTRY SHEET (DECISIONS 6-7):
+//     nothing is admitted until staff tap, and the tap resolves the outcome before anything
+//     is logged or shown. Cancel logs a cancelled read (SCN-25).
+//   · Every resolved scan is written to the local log BEFORE its result shows (SCN-07), with
+//     the gate, the account's e-mail and the device id from the lifted context (DECISION 8).
+//   · The result screens (DECISION 9) are resultView/ScanResultCard: full-screen green, red,
+//     amber; 880 Hz good, 220 Hz long bad, a double 660 amber; amber vibrates like bad.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
-import { parsePublicKeyRing } from "@/lib/keys";
 import { createDecoder, nativeDecoderAvailable, type Decoder, type DecoderChoice } from "@/lib/qr-decode";
 import { addScan, clearScans, countScans, recentScans, scansForTicket } from "@/lib/scan-db";
-import { admitFromSheet, decideScan, toScanRecord, type ScanOutcome, type ScanRecord } from "@/lib/scan-decision";
-import { SPIKE_EVENT_A, SPIKE_EVENT_B } from "@/lib/spike-events";
-import { verifyTicketToken } from "@/lib/ticket-token";
-import type { EventPack } from "@/lib/event-pack";
-
-// Inlined at build time: the scanner only ever holds PUBLIC keys.
-const KEY_RING = parsePublicKeyRing(process.env.NEXT_PUBLIC_SIGNING_PUBLIC_KEYS ?? "");
-
-// Interim stand-in (3.3 Part 1): an empty pack, so the NEW decision engine runs its whole
-// ladder while the spike's own inputs (the build ring, the selector's event) still feed it —
-// every valid ticket reads "not in pack" against an empty pack, which is the spike's own
-// documented limit. Part 2 replaces this with the downloaded pack, the amber tap and the
-// entry sheet; the stand-in and the interim mapping in handleRaw die with it.
-const STAND_IN_PACK: EventPack = {
-  version: 1,
-  createdAt: "",
-  event: { id: "", org: "", orgName: "", title: "", startsAt: "", endsAt: "", timezone: "" },
-  keys: [],
-  types: [],
-  tickets: [],
-  scans: [],
-};
+import {
+  admitFromSheet,
+  decideScan,
+  toScanRecord,
+  verifyWithPack,
+  type CancelledScan,
+  type ResolvedScan,
+  type ScanRecord,
+} from "@/lib/scan-decision";
+import { ScanResultCard, TONE_BG, resultView } from "./scan-result";
+import { EntrySheet, type SheetOutcome } from "./entry-sheet";
+import type { ScanCtx } from "./scanner-shell";
 
 const subscribeNothing = () => () => undefined;
 
 const SAME_CODE_COOLDOWN_MS = 2000;
 const RESULT_VISIBLE_MS = 2200;
 
-type Shown = ScanOutcome | { kind: "storage_error" };
-type EventChoice = "any" | "a" | "b";
+type Shown = ResolvedScan | { kind: "storage_error" };
 type Timing = { verifyMs: number; storeMs: number; totalMs: number };
 type Stats = { fps: number; avgDecodeMs: number };
-
-const EVENT_IDS: Record<EventChoice, string | undefined> = {
-  any: undefined,
-  a: SPIKE_EVENT_A,
-  b: SPIKE_EVENT_B,
-};
 
 const BASE_VIDEO = { width: { ideal: 1280 }, height: { ideal: 720 } };
 const BACK_CAMERA_LABEL = /back|rear|environment|trasera|posterior|traseira/i;
@@ -139,50 +133,27 @@ function cameraError(error: unknown): string {
   return `Camera error (${name || "no name"}): ${message}`;
 }
 
-function beep(context: AudioContext | null, good: boolean) {
+/** DECISION 9: 880 Hz good, 220 Hz long bad (the spike's own pair), a double 660 amber. */
+function beep(context: AudioContext | null, tone: "good" | "bad" | "amber") {
   if (context === null) return;
   try {
-    const oscillator = context.createOscillator();
-    const gain = context.createGain();
-    oscillator.frequency.value = good ? 880 : 220;
-    gain.gain.value = 0.2;
-    oscillator.connect(gain).connect(context.destination);
-    oscillator.start();
-    oscillator.stop(context.currentTime + (good ? 0.12 : 0.4));
+    const play = (frequency: number, at: number, duration: number) => {
+      const oscillator = context.createOscillator();
+      const gain = context.createGain();
+      oscillator.frequency.value = frequency;
+      gain.gain.value = 0.2;
+      oscillator.connect(gain).connect(context.destination);
+      oscillator.start(context.currentTime + at);
+      oscillator.stop(context.currentTime + at + duration);
+    };
+    if (tone === "good") play(880, 0, 0.12);
+    else if (tone === "bad") play(220, 0, 0.4);
+    else {
+      play(660, 0, 0.12);
+      play(660, 0.18, 0.12);
+    }
   } catch {
     // Sound is a nice-to-have; the screen colour is the primary signal.
-  }
-}
-
-function headline(shown: Shown): { title: string; detail: string; tone: "good" | "bad" } {
-  switch (shown.kind) {
-    case "admitted":
-      return {
-        title: "ADMITTED",
-        detail:
-          shown.allowance === 1
-            ? "Last entry"
-            : `Entry ${shown.used} of ${shown.allowance} · ${shown.allowance - shown.used} left`,
-        tone: "good",
-      };
-    case "all_used":
-      return { title: "ALL ENTRIES USED", detail: `${shown.used} of ${shown.allowance} already admitted`, tone: "bad" };
-    case "forged":
-      return { title: "FORGED", detail: "Not a genuine ticket", tone: "bad" };
-    case "invalid":
-      return { title: "INVALID CODE", detail: "Not a Smart Entry ticket", tone: "bad" };
-    case "wrong_event":
-      return { title: "WRONG EVENT", detail: "Genuine ticket for another event", tone: "bad" };
-    case "voided":
-      return { title: "VOIDED", detail: "This ticket was voided", tone: "bad" };
-    // Both are interim-unreachable (handleRaw resolves them before showing) and get their
-    // real screens — the amber tap, the entry sheet — in 3.3 Part 2.
-    case "not_in_pack":
-      return { title: "NOT IN PACK", detail: "Valid signature, not in the downloaded pack", tone: "bad" };
-    case "entry_sheet":
-      return { title: "ENTRIES", detail: "Choose how many to admit", tone: "good" };
-    case "storage_error":
-      return { title: "NOT SAVED", detail: "Could not write to this phone. Do not admit.", tone: "bad" };
   }
 }
 
@@ -196,7 +167,7 @@ const OUTCOME_LABEL: Record<ScanRecord["outcome"], string> = {
   wrong_event: "Wrong event",
 };
 
-export function ScanView() {
+export function ScanView({ ctx }: { ctx: ScanCtx }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const decoderRef = useRef<Decoder | null>(null);
@@ -207,11 +178,22 @@ export function ScanView() {
   const busyRef = useRef(false);
   const lastSeenRef = useRef<{ raw: string; at: number } | null>(null);
   const hideTimerRef = useRef<number | null>(null);
-  const eventRef = useRef<string | undefined>(undefined);
   const wantedRef = useRef(false);
   const frameStatsRef = useRef({ frames: 0, decodeMs: 0 });
   const chosenCameraRef = useRef<string | null>(null);
   const activeCameraRef = useRef<string | null>(null);
+
+  // The lifted context as the camera loop sees it: the loop closure outlives renders, so it
+  // reads the context through a ref the way the spike read its chosen event through one.
+  const ctxRef = useRef(ctx);
+  useEffect(() => {
+    ctxRef.current = ctx;
+  }, [ctx]);
+
+  // The open sheet, in state for the render and in a ref for the loop (codes are not
+  // processed behind a sheet; the sheet resolves first).
+  const [sheet, setSheet] = useState<SheetOutcome | null>(null);
+  const sheetRef = useRef<SheetOutcome | null>(null);
 
   // False on the server, the real answer on the phone (no hydration mismatch).
   const nativeAvailable = useSyncExternalStore(subscribeNothing, nativeDecoderAvailable, () => false);
@@ -223,7 +205,6 @@ export function ScanView() {
   const [stats, setStats] = useState<Stats | null>(null);
   const [decoderName, setDecoderName] = useState<string | null>(null);
   const [choice, setChoice] = useState<DecoderChoice>("auto");
-  const [eventChoice, setEventChoice] = useState<EventChoice>("any");
   const [cameras, setCameras] = useState<CameraOption[]>([]);
   const [selectedCamera, setSelectedCamera] = useState("auto");
   const [cameraInfo, setCameraInfo] = useState<string | null>(null);
@@ -276,6 +257,12 @@ export function ScanView() {
 
   useEffect(() => stopCamera, [stopCamera]);
 
+  // DECISION 5: no pack, no scanning — an event switched or a pack deleted in Setup turns
+  // the camera off here, so a half-prepared phone never verifies against a stale world.
+  useEffect(() => {
+    if (ctxRef.current.pack.kind !== "ok") stopCamera();
+  }, [ctx.pack, stopCamera]);
+
   // Throughput numbers, refreshed twice a second instead of on every frame.
   useEffect(() => {
     if (!scanning) return;
@@ -293,40 +280,85 @@ export function ScanView() {
     setShown(outcome);
     if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
     hideTimerRef.current = window.setTimeout(() => setShown(null), RESULT_VISIBLE_MS);
-    const good = outcome.kind === "admitted";
-    beep(audioRef.current, good);
-    navigator.vibrate?.(good ? 60 : [120, 60, 120]);
+    const tone = resultView(outcome).tone;
+    beep(audioRef.current, tone === "warn" ? "amber" : tone);
+    // Amber vibrates like bad (DECISION 9): it is the one colour that asks for attention.
+    navigator.vibrate?.(tone === "good" ? 60 : [120, 60, 120]);
   }
 
-  async function handleRaw(raw: string, decodedAt: number) {
-    // Interim (3.3 Part 1): the spike's verifier feeds the new engine; a valid ticket is
-    // "not in pack" against the stand-in, and the mapping below admits ONE entry per scan —
-    // exactly what the spike did. Part 2 swaps in the real pack, the amber tap and the sheet.
-    const verified = verifyTicketToken(raw.trim(), { keys: KEY_RING.keys, eventId: eventRef.current });
-    const verifiedAt = performance.now();
-    const own = verified.ok ? await scansForTicket(verified.claims.ticketId) : [];
-    let outcome: ScanOutcome = decideScan(verified, STAND_IN_PACK, own);
-    if (outcome.kind === "entry_sheet" || outcome.kind === "not_in_pack") {
-      outcome = admitFromSheet(outcome, 1);
-    }
+  function openSheet(outcome: SheetOutcome) {
+    sheetRef.current = outcome;
+    setSheet(outcome);
+    // The amber cue at the moment attention is needed (SCN-06), not only on the result.
+    beep(audioRef.current, "amber");
+    navigator.vibrate?.([120, 60, 120]);
+  }
+
+  /** Writes the record BEFORE the result shows (SCN-07) — the one road every resolved
+   * outcome takes, scan or sheet tap alike. */
+  async function resolveScan(outcome: ResolvedScan, times: { decodedAt: number; verifiedAt: number } | null) {
+    const current = ctxRef.current;
     try {
-      // SCN-07: the scan is stored BEFORE any result is shown.
       await addScan(
         toScanRecord(outcome, {
           id: crypto.randomUUID(),
           scannedAt: Date.now(),
-          gate: null,
-          staff: null,
-          deviceId: null,
+          gate: current.gate.trim() !== "" ? current.gate : null,
+          staff: current.email,
+          deviceId: current.deviceId !== "" ? current.deviceId : null,
         }),
       );
-      const storedAt = performance.now();
+      if (times !== null) {
+        const storedAt = performance.now();
+        setTiming({ verifyMs: times.verifiedAt - times.decodedAt, storeMs: storedAt - times.verifiedAt, totalMs: storedAt - times.decodedAt });
+      }
       showResult(outcome);
-      setTiming({ verifyMs: verifiedAt - decodedAt, storeMs: storedAt - verifiedAt, totalMs: storedAt - decodedAt });
     } catch {
       showResult({ kind: "storage_error" });
     }
     void refreshLog();
+  }
+
+  async function handleRaw(raw: string, decodedAt: number) {
+    // No pack, no decision (DECISION 5). The loop normally never gets here without one —
+    // the tab keeps the camera off — but the pack can change while the camera is running.
+    if (ctxRef.current.pack.kind !== "ok") return;
+    const pack = ctxRef.current.pack.parsed;
+    const verified = verifyWithPack(raw.trim(), pack);
+    const verifiedAt = performance.now();
+    const own = verified.ok ? await scansForTicket(verified.claims.ticketId) : [];
+    const outcome = decideScan(verified, pack, own);
+    if (outcome.kind === "entry_sheet" || outcome.kind === "not_in_pack") {
+      openSheet(outcome);
+      return;
+    }
+    await resolveScan(outcome, { decodedAt, verifiedAt });
+  }
+
+  /** The sheet's Admit tap (SCN-21/22/23): the chosen count resolves the outcome, then the
+   * record and the green screen follow — one road, no second writer. */
+  async function admitTap(count: number) {
+    const outcome = sheetRef.current;
+    if (outcome === null) return;
+    sheetRef.current = null;
+    setSheet(null);
+    await resolveScan(admitFromSheet(outcome, count), null);
+  }
+
+  /** The sheet's Cancel tap: nobody was admitted, and the cancelled read is still logged
+   * (SCN-25 — the scan history stays complete). */
+  async function cancelTap() {
+    const outcome = sheetRef.current;
+    if (outcome === null) return;
+    const cancelled: CancelledScan = {
+      kind: "cancelled",
+      ticketId: outcome.ticketId,
+      eventId: outcome.eventId,
+      allowance: outcome.allowance,
+    };
+    sheetRef.current = null;
+    setSheet(null);
+    await resolveScan(cancelled, null);
   }
 
   const loop = useCallback(async (runId: number) => {
@@ -357,6 +389,10 @@ export function ScanView() {
       lastSeenRef.current = { raw, at: decodedAt };
       if (last !== null && last.raw === raw && decodedAt - last.at < SAME_CODE_COOLDOWN_MS) continue;
 
+      // The sheet resolves first (DECISION 6): lastSeen keeps refreshing, so the QR that
+      // opened the sheet does not re-scan behind it, but nothing new is decided either.
+      if (sheetRef.current !== null) continue;
+
       busyRef.current = true;
       try {
         await handleRaw(raw, decodedAt);
@@ -369,6 +405,8 @@ export function ScanView() {
   }, [stopCamera]);
 
   async function start() {
+    // DECISION 5: the pack IS the event — without one there is nothing to verify against.
+    if (ctxRef.current.pack.kind !== "ok") return;
     setError(null);
     wantedRef.current = true;
     try {
@@ -425,7 +463,7 @@ export function ScanView() {
     const onVisibility = () => {
       if (document.hidden) {
         if (streamRef.current !== null) stopCamera();
-      } else if (wantedRef.current && streamRef.current === null) {
+      } else if (wantedRef.current && streamRef.current === null && ctxRef.current.pack.kind === "ok") {
         void start();
       }
     };
@@ -466,11 +504,6 @@ export function ScanView() {
     }
   }
 
-  function changeEvent(next: EventChoice) {
-    setEventChoice(next);
-    eventRef.current = EVENT_IDS[next];
-  }
-
   function changeDecoder(next: DecoderChoice) {
     setChoice(next);
     if (scanning) {
@@ -485,127 +518,126 @@ export function ScanView() {
     await refreshLog();
   }
 
-  const view = shown === null ? null : headline(shown);
+  const pack = ctx.pack.kind === "ok" ? ctx.pack.parsed : null;
+  const view = shown === null ? null : resultView(shown);
   const timingTone = timing === null ? "" : timing.totalMs < 1000 ? "text-green-400" : "text-red-400";
 
   return (
     <div className="flex flex-col gap-4">
-      {KEY_RING.keys.size === 0 && (
-        <p className="rounded-xl bg-red-900/60 p-3 text-sm">
-          This build has no public key (NEXT_PUBLIC_SIGNING_PUBLIC_KEYS). Run <code>npm run keys:gen</code>, then
-          rebuild.
+      {pack === null ? (
+        /* DECISION 5: no readable pack — the camera stays off and the tab says why. A
+           corrupt pack is the same as none; the Setup tab already says so. */
+        <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
+          Prepare first: no readable event pack on this phone. Open the <strong>Setup</strong> tab,
+          choose the event and tap <strong>Prepare for offline</strong> — the pack is the event,
+          its keys and its revocation list.
         </p>
-      )}
-
-      <div className="flex gap-2" role="group" aria-label="Selected event">
-        {(["any", "a", "b"] as const).map((id) => (
-          <button
-            key={id}
-            type="button"
-            onClick={() => changeEvent(id)}
-            className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${
-              eventChoice === id ? "bg-violet-600" : "bg-white/10"
-            }`}
-          >
-            {id === "any" ? "Any event" : id === "a" ? "Event A" : "Event B"}
-          </button>
-        ))}
-      </div>
-
-      <div className="relative aspect-square overflow-hidden rounded-2xl bg-black">
-        <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
-        {!scanning && (
-          <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm opacity-60">
-            Camera is off
+      ) : (
+        <>
+          {/* The pack's own event and the Setup tab's gate — the context a scan runs in. */}
+          <p className="text-sm opacity-70">
+            Event: {pack.event.title}
+            {ctx.gate.trim() !== "" && <> · Gate: {ctx.gate}</>}
           </p>
-        )}
-        <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-white/40" />
-      </div>
 
-      <div className="flex gap-2">
-        <button
-          type="button"
-          onClick={() => (scanning ? stop() : void start())}
-          className={`flex-1 rounded-xl px-4 py-4 text-lg font-semibold ${scanning ? "bg-white/15" : "bg-violet-600"}`}
-        >
-          {scanning ? "Stop camera" : "Start scanning"}
-        </button>
-        {scanning && cameras.length > 1 && (
-          <button
-            type="button"
-            onClick={() => void switchCamera()}
-            className="rounded-xl bg-white/15 px-4 py-4 font-semibold"
-          >
-            Switch camera
-          </button>
-        )}
-        {torchSupported && (
-          <button
-            type="button"
-            onClick={() => void toggleTorch()}
-            className={`rounded-xl px-4 py-4 font-semibold ${torchOn ? "bg-amber-500 text-black" : "bg-white/15"}`}
-          >
-            Torch
-          </button>
-        )}
-      </div>
+          <div className="relative aspect-square overflow-hidden rounded-2xl bg-black">
+            <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
+            {!scanning && (
+              <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm opacity-60">
+                Camera is off
+              </p>
+            )}
+            <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-white/40" />
+          </div>
 
-      {cameras.length > 0 && (
-        <label className="flex items-center justify-between gap-3 text-sm">
-          <span className="opacity-70">Camera</span>
-          <select
-            value={selectedCamera}
-            onChange={(event) => void changeCamera(event.target.value)}
-            className="min-w-0 flex-1 rounded-lg bg-white/10 px-3 py-2 text-sm"
-          >
-            <option value="auto">Automatic (back camera)</option>
-            {cameras.map((camera) => (
-              <option key={camera.id} value={camera.id}>
-                {camera.label}
-              </option>
-            ))}
-          </select>
-        </label>
+          <div className="flex gap-2">
+            <button
+              type="button"
+              onClick={() => (scanning ? stop() : void start())}
+              className={`flex-1 rounded-xl px-4 py-4 text-lg font-semibold ${scanning ? "bg-white/15" : "bg-violet-600"}`}
+            >
+              {scanning ? "Stop camera" : "Start scanning"}
+            </button>
+            {scanning && cameras.length > 1 && (
+              <button
+                type="button"
+                onClick={() => void switchCamera()}
+                className="rounded-xl bg-white/15 px-4 py-4 font-semibold"
+              >
+                Switch camera
+              </button>
+            )}
+            {torchSupported && (
+              <button
+                type="button"
+                onClick={() => void toggleTorch()}
+                className={`rounded-xl px-4 py-4 font-semibold ${torchOn ? "bg-amber-500 text-black" : "bg-white/15"}`}
+              >
+                Torch
+              </button>
+            )}
+          </div>
+
+          {cameras.length > 0 && (
+            <label className="flex items-center justify-between gap-3 text-sm">
+              <span className="opacity-70">Camera</span>
+              <select
+                value={selectedCamera}
+                onChange={(event) => void changeCamera(event.target.value)}
+                className="min-w-0 flex-1 rounded-lg bg-white/10 px-3 py-2 text-sm"
+              >
+                <option value="auto">Automatic (back camera)</option>
+                {cameras.map((camera) => (
+                  <option key={camera.id} value={camera.id}>
+                    {camera.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
+        </>
       )}
 
       {error !== null && <p className="text-sm text-amber-300">{error}</p>}
 
-      <section className="rounded-xl border border-white/15 p-4 text-sm">
-        <div className="flex items-center justify-between gap-2">
-          <h2 className="font-semibold">Speed</h2>
-          <select
-            value={choice}
-            onChange={(event) => changeDecoder(event.target.value as DecoderChoice)}
-            className="rounded-lg bg-white/10 px-2 py-1 text-xs"
-            aria-label="Decoder"
-          >
-            <option value="auto">Auto{nativeAvailable ? " (native available)" : ""}</option>
-            <option value="native" disabled={!nativeAvailable}>
-              Native BarcodeDetector
-            </option>
-            <option value="jsqr">jsQR (JavaScript)</option>
-          </select>
-        </div>
-        <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-          <dt className="opacity-60">Decoder</dt>
-          <dd>{decoderName ?? "—"}</dd>
-          <dt className="opacity-60">Camera</dt>
-          <dd className="break-all">{cameraInfo ?? "—"}</dd>
-          <dt className="opacity-60">Frames per second</dt>
-          <dd>{stats === null ? "—" : stats.fps.toFixed(0)}</dd>
-          <dt className="opacity-60">Decode per frame</dt>
-          <dd>{stats === null ? "—" : `${stats.avgDecodeMs.toFixed(1)} ms`}</dd>
-          <dt className="opacity-60">Last scan: code read → saved</dt>
-          <dd className={timingTone}>
-            {timing === null
-              ? "—"
-              : `${timing.totalMs.toFixed(0)} ms (verify ${timing.verifyMs.toFixed(1)}, save ${timing.storeMs.toFixed(0)})`}
-          </dd>
-        </dl>
-        <p className="mt-2 text-xs opacity-60">
-          Target: under 1000 ms on the slowest phone. To scan the same code again, take it out of view for 2 s.
-        </p>
-      </section>
+      {pack !== null && (
+        <section className="rounded-xl border border-white/15 p-4 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Speed</h2>
+            <select
+              value={choice}
+              onChange={(event) => changeDecoder(event.target.value as DecoderChoice)}
+              className="rounded-lg bg-white/10 px-2 py-1 text-xs"
+              aria-label="Decoder"
+            >
+              <option value="auto">Auto{nativeAvailable ? " (native available)" : ""}</option>
+              <option value="native" disabled={!nativeAvailable}>
+                Native BarcodeDetector
+              </option>
+              <option value="jsqr">jsQR (JavaScript)</option>
+            </select>
+          </div>
+          <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+            <dt className="opacity-60">Decoder</dt>
+            <dd>{decoderName ?? "—"}</dd>
+            <dt className="opacity-60">Camera</dt>
+            <dd className="break-all">{cameraInfo ?? "—"}</dd>
+            <dt className="opacity-60">Frames per second</dt>
+            <dd>{stats === null ? "—" : stats.fps.toFixed(0)}</dd>
+            <dt className="opacity-60">Decode per frame</dt>
+            <dd>{stats === null ? "—" : `${stats.avgDecodeMs.toFixed(1)} ms`}</dd>
+            <dt className="opacity-60">Last scan: code read → saved</dt>
+            <dd className={timingTone}>
+              {timing === null
+                ? "—"
+                : `${timing.totalMs.toFixed(0)} ms (verify ${timing.verifyMs.toFixed(1)}, save ${timing.storeMs.toFixed(0)})`}
+            </dd>
+          </dl>
+          <p className="mt-2 text-xs opacity-60">
+            Target: under 1000 ms on the slowest phone. To scan the same code again, take it out of view for 2 s.
+          </p>
+        </section>
+      )}
 
       <section className="rounded-xl border border-white/15 p-4 text-sm">
         <div className="flex items-center justify-between">
@@ -620,24 +652,25 @@ export function ScanView() {
             <li key={row.id} className="flex justify-between gap-3 py-1">
               <span>{OUTCOME_LABEL[row.outcome]}</span>
               <span className="opacity-60">
-                {row.ticketId === null ? "—" : row.ticketId.slice(0, 8)} · {new Date(row.scannedAt).toLocaleTimeString()}
+                {row.ticketId == null ? "—" : row.ticketId.slice(0, 8)} · {new Date(row.scannedAt).toLocaleTimeString()}
               </span>
             </li>
           ))}
         </ul>
       </section>
 
+      {/* The entry sheet (DECISIONS 6-7): mounted while a sheet outcome waits for its tap. */}
+      {sheet !== null && <EntrySheet outcome={sheet} onAdmit={(count) => void admitTap(count)} onCancel={() => void cancelTap()} />}
+
+      {/* The result screens (DECISION 9): full-screen colour, tap to dismiss. */}
       {view !== null && (
         <button
           type="button"
           onClick={() => setShown(null)}
-          className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-3 p-6 text-center ${
-            view.tone === "good" ? "bg-green-700" : "bg-red-700"
-          }`}
+          className={`fixed inset-0 z-50 flex items-center justify-center p-6 ${TONE_BG[view.tone]}`}
           aria-live="assertive"
         >
-          <span className="text-4xl font-extrabold">{view.title}</span>
-          <span className="text-xl">{view.detail}</span>
+          <ScanResultCard view={view} />
         </button>
       )}
     </div>

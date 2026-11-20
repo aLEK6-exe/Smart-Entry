@@ -8,11 +8,17 @@
 // pack ON TOP of caching the shell files. The pack rests in IndexedDB as raw text and is read
 // back through the skeptical readEventPack on every refresh, so the "Event pack saved" row
 // also answers an OFFLINE reload — no fetch needed to prove the phone is ready.
+//
+// 3.3 Part 2, DECISION 4: the SCAN CONTEXT — account e-mail, selected event, gate name, the
+// parsed pack and the device id — is ONE lifted state this shell owns. Setup mutates it
+// through the update callback, Scan reads it; there is no second reader of storage and no
+// drift between the tabs. The Setup tab's own behavior is unchanged (3.2's tick stands):
+// only the state's home moved.
 
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
-import { readEventPack } from "@/lib/event-pack";
-import { readPack, savePack } from "@/lib/scan-db";
+import { readEventPack, type EventPack } from "@/lib/event-pack";
+import { readPack, savePack, type StoredPack } from "@/lib/scan-db";
 import { SCAN_GUIDE, installSteps, type GuideLang } from "@/lib/scan-guide";
 import type { ScanEvent, ScanEventsResponse } from "@/app/api/scan/events/route";
 import { GuideSections, GuideText } from "@/components/scan-guide-view";
@@ -23,8 +29,10 @@ const MB = 1024 * 1024;
 
 // The selected event and the gate live in localStorage: a device preference, not data
 // (3.2's DECISION 6). The gate is remembered PER EVENT — a staff member's "Puerta A" on one
-// event says nothing about the next.
+// event says nothing about the next. The DEVICE ID (3.3, DECISION 8) is minted once and kept
+// forever: 3.4's sync and 3.5's multi-device view name this phone by it.
 const EVENT_KEY = "scan.event";
+const DEVICE_KEY = "scan.device";
 const gateKey = (eventId: string) => `scan.gate.${eventId}`;
 
 function storageGet(key: string): string | null {
@@ -55,7 +63,42 @@ type PackState =
   | { kind: "none" }
   /** A stored pack that readEventPack cannot vouch for: reads as "no pack", never half a pack. */
   | { kind: "corrupt" }
-  | { kind: "ok"; savedAt: number; tickets: number; version: number; eventTitle: string };
+  | { kind: "ok"; savedAt: number; tickets: number; version: number; eventTitle: string; parsed: EventPack };
+
+/** The stored pack as the whole scanner sees it: the Setup row's facts plus the PARSED pack the
+ * Scan tab's decision runs on — one state, one truth (3.3, DECISION 4). */
+function packStateOf(stored: StoredPack | null): PackState {
+  if (stored === null) return { kind: "none" };
+  const parsed = readEventPack(stored.text);
+  if (parsed === null) return { kind: "corrupt" };
+  return {
+    kind: "ok",
+    savedAt: stored.savedAt,
+    tickets: parsed.tickets.length,
+    version: parsed.version,
+    eventTitle: parsed.event.title,
+    parsed,
+  };
+}
+
+/** The scan context both tabs share (3.3, DECISION 4). The pack is the Scan tab's whole world:
+ * the event, the keys and the revocation list in one parsed object. */
+export type ScanCtx = {
+  /** The local device id, minted on first load; "" for one frame before the effect runs. */
+  deviceId: string;
+  /** The account's e-mail when known; null signed out or offline (scanning is not blocked on it). */
+  email: string | null;
+  eventId: string | null;
+  gate: string;
+  pack: PackState;
+};
+
+type SetupProps = {
+  ctx: ScanCtx;
+  update: (patch: Partial<ScanCtx>) => void;
+  /** Re-reads the selected event's pack from IndexedDB into the context. */
+  refreshPack: (eventId: string) => Promise<void>;
+};
 
 /** The events route's answer, checked row by row: any row that is not the shape fails the
  * whole list (the all-or-nothing rule), and the tab says it could not load. */
@@ -191,7 +234,7 @@ function Row({ tone, label, detail }: { tone: Tone; label: string; detail?: stri
   );
 }
 
-function SetupPanel() {
+function SetupPanel({ ctx, update, refreshPack }: SetupProps) {
   const standalone = useSyncExternalStore(subscribeStandalone, isStandalone, () => false);
   const secure = useSyncExternalStore(
     subscribeNothing,
@@ -207,36 +250,10 @@ function SetupPanel() {
   const [guide, setGuide] = useState<GuideLang>("es");
   // SCN-18: the in-a-tab hint is dismissible for this visit; it returns on the next load.
   const [tabHintDismissed, setTabHintDismissed] = useState(false);
-  // 3.2: the account, the events it may scan, the chosen event and gate, and the saved pack.
+  // The account and the events it may scan stay local: only the Scan tab's context is lifted.
   const [account, setAccount] = useState<AccountState>({ kind: "loading" });
-  const [eventId, setEventId] = useState<string | null>(null);
-  const [gate, setGate] = useState("");
-  const [pack, setPack] = useState<PackState | null>(null);
-
-  // The pack row reads IndexedDB (never the network), so an offline reload proves readiness.
-  function refreshPack(id: string): Promise<void> {
-    return readPack(id).then(
-      (stored) => {
-        if (stored === null) {
-          setPack({ kind: "none" });
-          return;
-        }
-        const parsed = readEventPack(stored.text);
-        if (parsed === null) {
-          setPack({ kind: "corrupt" });
-          return;
-        }
-        setPack({
-          kind: "ok",
-          savedAt: stored.savedAt,
-          tickets: parsed.tickets.length,
-          version: parsed.version,
-          eventTitle: parsed.event.title,
-        });
-      },
-      () => setPack({ kind: "none" }),
-    );
-  }
+  // 3.3: the event id, the gate and the pack moved into the shell's ScanCtx (props here).
+  const { eventId, gate, pack } = ctx;
 
   useEffect(() => {
     let active = true;
@@ -266,22 +283,11 @@ function SetupPanel() {
     };
   }, []);
 
-  // The account, the scannable events, and the remembered event/gate/pack. State is only set
-  // inside the promise callbacks, which is what the react-hooks lint rule requires.
+  // The account and the scannable events (the remembered event/gate/pack half moved to the
+  // shell, which owns the context). State is only set inside the promise callbacks, which is
+  // what the react-hooks lint rule requires.
   useEffect(() => {
     let active = true;
-    const remembered = storageGet(EVENT_KEY);
-    void Promise.resolve().then(() => {
-      if (!active) return;
-      if (remembered !== null) {
-        setEventId(remembered);
-        setGate(storageGet(gateKey(remembered)) ?? "");
-        void refreshPack(remembered);
-      } else {
-        setPack({ kind: "none" });
-      }
-    });
-
     fetch("/api/scan/events")
       .then(async (response) => {
         if (!active) return;
@@ -299,10 +305,14 @@ function SetupPanel() {
           return;
         }
         setAccount({ kind: "ok", email: parsed.account.email, events: parsed.events });
-        // The assignment's gate prefills ONLY a gate the staff member never typed.
+        update({ email: parsed.account.email });
+        // The assignment's gate prefills ONLY a gate the staff member never typed. The
+        // remembered event is read from storage (this effect's closure is older than the
+        // context it fills — storage is the same source the shell read).
+        const remembered = storageGet(EVENT_KEY);
         if (remembered !== null && storageGet(gateKey(remembered)) === null) {
           const match = parsed.events.find((event) => event.id === remembered);
-          if (match !== undefined && match.gate !== null) setGate(match.gate);
+          if (match !== undefined && match.gate !== null) update({ gate: match.gate });
         }
       })
       .catch(() => {
@@ -312,20 +322,21 @@ function SetupPanel() {
     return () => {
       active = false;
     };
+    // update is a stable useCallback in the shell.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   function selectEvent(id: string) {
     if (id === "") return;
-    setEventId(id);
     storageSet(EVENT_KEY, id);
     const remembered = storageGet(gateKey(id));
     const events = account.kind === "ok" ? account.events : [];
-    setGate(remembered ?? events.find((event) => event.id === id)?.gate ?? "");
+    update({ eventId: id, gate: remembered ?? events.find((event) => event.id === id)?.gate ?? "" });
     void refreshPack(id);
   }
 
   function changeGate(value: string) {
-    setGate(value);
+    update({ gate: value });
     if (eventId !== null) storageSet(gateKey(eventId), value);
   }
 
@@ -369,7 +380,7 @@ function SetupPanel() {
   }
 
   const filesOk = status !== null && status.shellCached && status.cachedFiles >= 3 && status.missingFiles === 0;
-  const packOk = pack?.kind === "ok";
+  const packOk = pack.kind === "ok";
   const ready = status !== null && status.swControlling && filesOk && packOk;
   const events = account.kind === "ok" ? account.events : [];
   const canPrepare = !busy && eventId !== null && gate.trim() !== "";
@@ -479,20 +490,20 @@ function SetupPanel() {
                 : `${status.cachedFiles} files cached`
           }
         />
-        {/* SCN-03/19: the pack half of readiness — ticket count · format version · when. */}
+        {/* SCN-03/19: the pack half of readiness — ticket count · format version · when. The
+            lifted state has no "not read yet" variant: the shell sets event, gate and pack in
+            one update, so "wait" is simply "no event chosen yet". */}
         <Row
-          tone={pack === null ? "wait" : packOk ? "ok" : eventId === null ? "wait" : "bad"}
+          tone={packOk ? "ok" : eventId === null ? "wait" : "bad"}
           label="Event pack saved"
           detail={
-            pack === null
-              ? undefined
-              : pack.kind === "ok"
-                ? `${pack.tickets} tickets · format v${pack.version} · ${new Date(pack.savedAt).toLocaleString()}`
-                : pack.kind === "corrupt"
-                  ? "The saved pack is unreadable — tap Prepare again."
-                  : eventId === null
-                    ? "Choose an event, then tap Prepare."
-                    : "Tap Prepare to download it."
+            pack.kind === "ok"
+              ? `${pack.tickets} tickets · format v${pack.version} · ${new Date(pack.savedAt).toLocaleString()}`
+              : pack.kind === "corrupt"
+                ? "The saved pack is unreadable — tap Prepare again."
+                : eventId === null
+                  ? "Choose an event, then tap Prepare."
+                  : "Tap Prepare to download it."
           }
         />
       </ul>
@@ -577,6 +588,68 @@ export function ScannerShell() {
   );
   const [tab, setTab] = useState<"setup" | "scan">("setup");
 
+  // 3.3, DECISION 4: the scan context both tabs share — ONE state, owned here. Setup writes
+  // through `update`, Scan reads `ctx`; neither reads storage or IndexedDB on its own.
+  const [ctx, setCtx] = useState<ScanCtx>({
+    deviceId: "",
+    email: null,
+    eventId: null,
+    gate: "",
+    pack: { kind: "none" },
+  });
+  const update = useCallback((patch: Partial<ScanCtx>) => {
+    setCtx((current) => ({ ...current, ...patch }));
+  }, []);
+
+  // The pack row reads IndexedDB (never the network), so an offline reload proves readiness.
+  const refreshPack = useCallback((eventId: string): Promise<void> => {
+    return readPack(eventId).then(
+      (stored) => update({ pack: packStateOf(stored) }),
+      () => update({ pack: { kind: "none" } }),
+    );
+  }, [update]);
+
+  // The device id: minted once, kept forever (3.3, DECISION 8 — 3.4's sync and 3.5's
+  // multi-device view name this phone by it). The set rides a microtask: state only moves
+  // inside a callback, the house rule the account effect below follows too.
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const existing = storageGet(DEVICE_KEY);
+      if (existing !== null) {
+        update({ deviceId: existing });
+        return;
+      }
+      const id = crypto.randomUUID();
+      storageSet(DEVICE_KEY, id);
+      update({ deviceId: id });
+    });
+    return () => {
+      active = false;
+    };
+  }, [update]);
+
+  // The remembered event, its gate and its pack — read as ONE update, so the pack row never
+  // flashes a state the phone does not have. Nothing to restore means exactly that: the
+  // initial context already says "no event, no pack", and no state moves.
+  useEffect(() => {
+    const remembered = storageGet(EVENT_KEY);
+    if (remembered === null) return;
+    let active = true;
+    void readPack(remembered).then((stored) => {
+      if (!active) return;
+      update({
+        eventId: remembered,
+        gate: storageGet(gateKey(remembered)) ?? "",
+        pack: packStateOf(stored),
+      });
+    });
+    return () => {
+      active = false;
+    };
+  }, [update]);
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       <header className="flex items-center justify-between gap-3">
@@ -596,7 +669,7 @@ export function ScannerShell() {
             role="tab"
             aria-selected={tab === id}
             onClick={() => setTab(id)}
-            className={`flex-1 rounded-lg px-3 py-2 text-sm font-semibold ${tab === id ? "bg-violet-600" : "bg-white/10"}`}
+            className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold ${tab === id ? "bg-violet-600" : "bg-white/10"}`}
           >
             {id === "setup" ? "Setup" : "Scan"}
           </button>
@@ -605,10 +678,10 @@ export function ScannerShell() {
 
       {/* Both stay mounted so the camera and the checklist keep their state when switching. */}
       <div hidden={tab !== "setup"}>
-        <SetupPanel />
+        <SetupPanel ctx={ctx} update={update} refreshPack={refreshPack} />
       </div>
       <div hidden={tab !== "scan"}>
-        <ScanView />
+        <ScanView ctx={ctx} />
       </div>
     </main>
   );
