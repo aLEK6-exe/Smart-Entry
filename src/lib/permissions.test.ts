@@ -8,6 +8,7 @@ const MATRIX: Array<[Capability, 0 | 1, 0 | 1, 0 | 1, 0 | 1, 0 | 1, 0 | 1]> = [
   ["manage_team", 1, 1, 1, 0, 0, 0], // Manager follows §3 ("manages the team except ownership")
   ["manage_events", 1, 1, 1, 0, 0, 0],
   ["view_orders", 1, 1, 1, 1, 0, 0],
+  ["view_audit_log", 1, 1, 1, 0, 0, 0], // The audit read policy's own set (schema v0)
   ["review_payments", 0, 1, 1, 1, 0, 0],
   ["create_comp_orders", 0, 1, 1, 0, 0, 0],
   ["void_tickets", 0, 1, 1, 0, 0, 0],

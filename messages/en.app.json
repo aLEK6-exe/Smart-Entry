@@ -708,6 +708,7 @@
     "reopening": "Reopening…",
     "reopenedOk": "Order reopened.",
     "newOrderLink": "New order (comp or cash)",
+    "auditLink": "Activity log",
     "voidButton": "Void order",
     "voidConfirmBody": "Void this order? Its tickets stop working and the stock releases itself. This cannot be undone.",
     "voidReasonLabel": "Reason (optional): it is stored with the order and its tickets.",
@@ -796,6 +797,15 @@
       "delivery_mode_not_allowed": "That option is not available for this event. Choose the other one.",
       "generic": "We could not create the order. Try again in a moment."
     }
+  },
+  "Audit": {
+    "title": "Activity log",
+    "back": "Back to orders",
+    "emptyTitle": "No activity yet",
+    "emptyBody": "Every action your team takes on this event is recorded here for good.",
+    "loadFailed": "We couldn't load the log. Try again.",
+    "loadMore": "Load more",
+    "systemActor": "the system"
   },
   "Resend": {
     "title": "Recover your orders",

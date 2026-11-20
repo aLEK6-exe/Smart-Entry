@@ -95,6 +95,9 @@ export default async function OrdersPage({
   // lie, and the page refuses to draw it.
   const canVoid = can({ role }, "void_tickets");
   const canComp = can({ role }, "create_comp_orders");
+  // 2.9 Part 6: the audit view's link — owner/manager only (the audit read policy's own set);
+  // the reviewer's queue stays exactly as it was.
+  const canViewAudit = can({ role }, "view_audit_log");
 
   if (!UUID_PATTERN.test(eventId)) notFound();
 
@@ -219,6 +222,17 @@ export default async function OrdersPage({
             className="text-sm underline"
           >
             {t("newOrderLink")}
+          </Link>
+        )}
+        {/* 2.9 Part 6, FRD-07: the event's audit trail, read beside the work it records. The
+            link widens only for owners and managers — the door's own set — and the page it
+            opens has no write of any kind. */}
+        {canViewAudit && (
+          <Link
+            href={`/dashboard/${org.slug}/events/${event.id}/audit`}
+            className="text-sm underline"
+          >
+            {t("auditLink")}
           </Link>
         )}
       </header>

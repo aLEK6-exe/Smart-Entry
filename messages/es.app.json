@@ -708,6 +708,7 @@
     "reopening": "Reabriendo…",
     "reopenedOk": "Pedido reabierto.",
     "newOrderLink": "Nuevo pedido (cortesía o efectivo)",
+    "auditLink": "Registro de actividad",
     "voidButton": "Anular pedido",
     "voidConfirmBody": "¿Anular este pedido? Las entradas dejan de funcionar y el stock se libera. No se puede deshacer.",
     "voidReasonLabel": "Motivo (opcional): queda guardado con el pedido y sus entradas.",
@@ -796,6 +797,15 @@
       "delivery_mode_not_allowed": "Esa opción no está disponible en este evento. Elegí la otra.",
       "generic": "No pudimos crear el pedido. Probá de nuevo en un momento."
     }
+  },
+  "Audit": {
+    "title": "Registro de actividad",
+    "back": "Volver a los pedidos",
+    "emptyTitle": "Todavía no hay actividad",
+    "emptyBody": "Cada acción de tu equipo sobre este evento queda registrada aquí para siempre.",
+    "loadFailed": "No pudimos cargar el registro. Probá de nuevo.",
+    "loadMore": "Cargar más",
+    "systemActor": "el sistema"
   },
   "Resend": {
     "title": "Recuperar tus pedidos",

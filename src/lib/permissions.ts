@@ -13,6 +13,7 @@ export type Capability =
   | "manage_team" // invite, change role, remove members
   | "manage_events" // create/edit events and ticket types
   | "view_orders" // all orders and payment proofs
+  | "view_audit_log" // an organization's append-only audit trail (FRD-07)
   | "review_payments" // approve / reject
   | "create_comp_orders"
   | "void_tickets"
@@ -32,6 +33,9 @@ const ROLES_BY_CAPABILITY: Record<Capability, readonly OrgRole[]> = {
   manage_team: ["owner", "manager"],
   manage_events: ["owner", "manager"],
   view_orders: ["owner", "manager", "payment_reviewer"],
+  // The audit read policy's own set (schema v0): owner, manager and admin — org level, so the
+  // reviewer who may judge money does not hold the trail of every judgment.
+  view_audit_log: ["owner", "manager"],
   review_payments: ["owner", "manager", "payment_reviewer"],
   create_comp_orders: ["owner", "manager"],
   void_tickets: ["owner", "manager"],
@@ -52,6 +56,7 @@ const PLATFORM_ADMIN_CAPABILITIES: ReadonlySet<Capability> = new Set<Capability>
   "manage_team",
   "manage_events",
   "view_orders",
+  "view_audit_log",
   "view_event_dashboard",
   "view_analytics",
   "unlist_event",
