@@ -4,6 +4,8 @@
 // Keep CACHE_NAME in sync with public/scan-sw.js.
 
 import { useEffect, useState, useSyncExternalStore } from "react";
+import { SCAN_GUIDE, installSteps, type GuideLang } from "@/lib/scan-guide";
+import { GuideSections, GuideText } from "@/components/scan-guide-view";
 import { ScanView } from "./scan-view";
 
 const CACHE_NAME = "scan-shell-v1";
@@ -117,6 +119,11 @@ function SetupPanel() {
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  // SCN-17: the guide's language, Spanish first (Paraguay); the switch changes the guide only —
+  // the shell's own strings are translated in a later step.
+  const [guide, setGuide] = useState<GuideLang>("es");
+  // SCN-18: the in-a-tab hint is dismissible for this visit; it returns on the next load.
+  const [tabHintDismissed, setTabHintDismissed] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -218,6 +225,32 @@ function SetupPanel() {
         />
       </ul>
 
+      {/* SCN-18: in a tab (not installed), the install steps sit BEFORE "Prepare for offline".
+          Dismissible for this visit only — an event can still run from a tab, but the panel
+          returns on the next load instead of being forgotten. */}
+      {!standalone && !tabHintDismissed && (
+        <section className="flex flex-col gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
+          <div className="flex items-start justify-between gap-3">
+            <p className="font-semibold">{SCAN_GUIDE[guide].tabWarning.title}</p>
+            <button
+              type="button"
+              onClick={() => setTabHintDismissed(true)}
+              className="shrink-0 text-xs underline opacity-70"
+            >
+              {guide === "es" ? "Ocultar" : "Hide"}
+            </button>
+          </div>
+          <p className="opacity-80">{SCAN_GUIDE[guide].tabWarning.body}</p>
+          <ul className="flex list-disc flex-col gap-1 pl-5 opacity-80">
+            {installSteps(guide).map((item) => (
+              <li key={item}>
+                <GuideText text={item} />
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
       <button
         type="button"
         onClick={() => void prepare()}
@@ -235,6 +268,28 @@ function SetupPanel() {
       >
         {ready ? "Ready to work offline" : "Not ready for offline yet"}
       </p>
+
+      {/* SCN-17's in-scanner half: the same guide the invite page shows, from the same source
+          (`src/lib/scan-guide.ts`), closed by default and switchable ES/EN. */}
+      <details className="rounded-xl border border-white/15 p-4">
+        <summary className="cursor-pointer text-sm font-semibold">{SCAN_GUIDE[guide].title}</summary>
+        <div className="mt-3 flex flex-col gap-3">
+          <div className="flex gap-2" role="group" aria-label="Language / Idioma">
+            {(["es", "en"] as const).map((lang) => (
+              <button
+                key={lang}
+                type="button"
+                onClick={() => setGuide(lang)}
+                aria-pressed={guide === lang}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold ${guide === lang ? "bg-violet-600" : "bg-white/10"}`}
+              >
+                {lang.toUpperCase()}
+              </button>
+            ))}
+          </div>
+          <GuideSections guide={SCAN_GUIDE[guide]} />
+        </div>
+      </details>
     </div>
   );
 }

@@ -4,6 +4,7 @@ import { redirect } from "@/i18n/navigation";
 import { invitePath } from "@/lib/invitations";
 import { createClient } from "@/lib/supabase/server";
 import { AcceptForm } from "./accept-form";
+import { ScanGuideSection } from "./scan-guide-section";
 
 // The secret is in the address. Keep the page out of search results, and keep the address out of
 // the Referer header of anything this page might ever link to or load.
@@ -34,8 +35,10 @@ export default async function InvitePage({
   // Opening the link never joins anyone. Link previews (WhatsApp, email scanners) fetch pages
   // too, and would otherwise use up the invitation. Joining happens only on the button press.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
+    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-8 p-6">
       <AcceptForm token={token} email={user.email ?? ""} />
+      {/* SCN-17: the install guide, closed by default (see the component's header). */}
+      <ScanGuideSection locale={locale} />
     </main>
   );
 }
