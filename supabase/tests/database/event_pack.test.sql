@@ -272,7 +272,7 @@ select is((select (body -> 'tickets' -> 2 ->> 'voided')::boolean from pack), tru
 
 select is((select (body -> 'tickets' -> 1 ->> 'entries')::integer from pack), 3, 'the group pass carries its allowance');
 
-select is((select (body -> 'tickets' -> 1 ->> 'used')::integer from pack), 0, 'used is the entries_used column (0 until 3.4 maintains it)');
+select is((select (body -> 'tickets' -> 1 ->> 'used')::integer from pack), 0, 'used stays pinned 0 — the scans list carries every admission (the double-count line, 3.4 decision 3)');
 
 select is((select body -> 'tickets' -> 0 ->> 'holder' from pack), 'Ana EP', 'the holder name rides the ticket (the door checks it against an ID)');
 
