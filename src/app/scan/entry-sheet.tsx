@@ -119,13 +119,21 @@ export function EntrySheet({
               +
             </button>
           </div>
-          <button
-            type="button"
-            onClick={() => onAdmit(clampCount(count, view.left))}
-            className="min-h-14 w-full max-w-sm rounded-xl bg-black text-lg font-bold text-white"
-          >
-            Admit {count}
-          </button>
+          {/* The stepper's confirm exists only for a DELIBERATE step: at 1 the quick button
+              below already is "Admit 1" (SCN-21's own one-tap), and a second button with the
+              same word would be an ambiguity at a busy door — the hand test caught exactly
+              that. So the primary appears the moment the count leaves 1 and stays until staff
+              step back, and its label always carries the number it admits (SCN-22's partial
+              entry: fewer than all remaining, at this gate, by this tap). */}
+          {count > 1 && (
+            <button
+              type="button"
+              onClick={() => onAdmit(clampCount(count, view.left))}
+              className="min-h-14 w-full max-w-sm rounded-xl bg-black text-lg font-bold text-white"
+            >
+              Admit {count}
+            </button>
+          )}
           <div className="flex w-full max-w-sm gap-3">
             <button
               type="button"

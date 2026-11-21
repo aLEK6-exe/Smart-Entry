@@ -80,10 +80,25 @@ describe("resultView: red and warn", () => {
   });
 
   it("voided, forged, invalid and wrong event each say their own word", () => {
-    expect(resultView({ kind: "voided", ticketId: "t1", eventId: "e1", allowance: 1, info: INFO }).title).toBe("VOIDED");
+    expect(
+      resultView({ kind: "voided", ticketId: "t1", eventId: "e1", allowance: 1, info: INFO, admissions: [] }).title,
+    ).toBe("VOIDED");
     expect(resultView({ kind: "forged" })).toMatchObject({ tone: "bad", title: "FORGED", lines: [] });
     expect(resultView({ kind: "invalid" })).toMatchObject({ tone: "bad", title: "INVALID CODE", lines: [] });
     expect(resultView({ kind: "wrong_event" })).toMatchObject({ tone: "bad", title: "WRONG EVENT", lines: [] });
+  });
+
+  it("voided carries the earlier admissions like all_used (DECISION 9's own pair)", () => {
+    const admissions: Admission[] = [{ at: 1, gate: "Puerta A", staff: "a@hand.test", entries: 2, own: false }];
+    const view = resultView({
+      kind: "voided",
+      ticketId: "t1",
+      eventId: "e1",
+      allowance: 4,
+      info: INFO,
+      admissions,
+    });
+    expect(view.admissions).toBe(admissions);
   });
 
   it("a cancelled sheet warns that nobody was admitted (SCN-25)", () => {

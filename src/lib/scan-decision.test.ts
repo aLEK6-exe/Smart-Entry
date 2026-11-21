@@ -113,6 +113,21 @@ describe("decideScan, steps 4-7 over the pack", () => {
     expect(outcome).toMatchObject({ kind: "voided", allowance: 4, info: { typeName: "General" } });
   });
 
+  it("voided still shows the earlier admissions — the door's when, where, by whom (DECISION 9)", () => {
+    const pack = packOf({
+      tickets: [ticketOf({ entries: 4, used: 0, voided: true })],
+      scans: [{ ticket: TICKET, at: "2026-12-31T22:30:00Z", gate: "Puerta A", staff: "a@hand.test", entries: 2 }],
+    });
+    const own = [ownRow(1, Date.parse("2026-12-31T23:00:00Z"))];
+    const outcome = decide(sign(4), pack, own);
+    if (outcome.kind !== "voided") throw new Error("expected voided");
+    // Newest first: this device's own row, then the pack's.
+    expect(outcome.admissions).toEqual([
+      { at: Date.parse("2026-12-31T23:00:00Z"), gate: "Puerta A", staff: "staff@hand.test", entries: 1, own: true },
+      { at: Date.parse("2026-12-31T22:30:00Z"), gate: "Puerta A", staff: "a@hand.test", entries: 2, own: false },
+    ]);
+  });
+
   it("counts the pack's maintained used, the pack's scans and this device's own admissions together", () => {
     const scans: EventPackScan[] = [
       { ticket: TICKET, entries: 2, at: "2026-12-31T22:00:00Z", gate: "Puerta B", staff: "other@hand.test" },
@@ -218,7 +233,7 @@ describe("toScanRecord (SCN-07)", () => {
       outcome: "cancelled", entries: 0, ticketId: TICKET, allowance: 4,
     });
     expect(toScanRecord({ kind: "forged" }, context)).toMatchObject({ outcome: "forged", ticketId: null, entries: 0, allowance: null });
-    expect(toScanRecord({ kind: "voided", ticketId: TICKET, eventId: EVENT, allowance: 4, info: { typeName: "General", holder: "Ana", perk: null } }, context)).toMatchObject({
+    expect(toScanRecord({ kind: "voided", ticketId: TICKET, eventId: EVENT, allowance: 4, info: { typeName: "General", holder: "Ana", perk: null }, admissions: [] }, context)).toMatchObject({
       outcome: "voided", entries: 0,
     });
   });

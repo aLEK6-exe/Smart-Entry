@@ -87,7 +87,8 @@ export function resultView(outcome: ResolvedScan | { kind: "storage_error" }): R
         detail: "This ticket was voided",
         big: null,
         lines: [outcome.info.typeName, outcome.info.holder],
-        admissions: [],
+        // DECISION 9's own pair: all_used AND voided answer "when, where, by whom".
+        admissions: outcome.admissions,
       };
     case "forged":
       return { tone: "bad", title: "FORGED", detail: "Not a genuine ticket", big: null, lines: [], admissions: [] };

@@ -47,7 +47,7 @@ export type ScanOutcome =
   | { kind: "entry_sheet"; ticketId: string; eventId: string; used: number; allowance: number; info: TicketInfo }
   | { kind: "not_in_pack"; ticketId: string; eventId: string; used: number; allowance: number }
   | { kind: "all_used"; ticketId: string; eventId: string; used: number; allowance: number; info: TicketInfo | null; admissions: Admission[] }
-  | { kind: "voided"; ticketId: string; eventId: string; allowance: number; info: TicketInfo }
+  | { kind: "voided"; ticketId: string; eventId: string; allowance: number; info: TicketInfo; admissions: Admission[] }
   | { kind: "invalid" }
   | { kind: "forged" }
   | { kind: "wrong_event" };
@@ -109,9 +109,17 @@ export function decideScan(verified: VerifyResult, pack: EventPack, ownScans: re
   }
 
   // Step 4: the revocation list. Voided wins over the entry count — an anulled pass is
-  // anulled, however many entries it still "has".
+  // anulled, however many entries it still "has". The earlier admissions still ride along
+  // (DECISION 9: the red screens answer "when, where, by whom" for all_used AND voided).
   if (ticket.voided) {
-    return { kind: "voided", ticketId, eventId, allowance: ticket.entries, info: ticketInfo(pack, ticket) };
+    return {
+      kind: "voided",
+      ticketId,
+      eventId,
+      allowance: ticket.entries,
+      info: ticketInfo(pack, ticket),
+      admissions: mergeAdmissions(pack, ticketId, ownScans),
+    };
   }
 
   // Step 5: the pack's truth plus this device's unsynced admissions.

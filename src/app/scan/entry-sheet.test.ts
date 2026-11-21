@@ -79,12 +79,17 @@ describe("the sheet with 2+ left (SCN-21)", () => {
     expect(markup).toContain("sheet-count-pop");
     expect(markup).toContain(">−<");
     expect(markup).toContain(">+<");
-    // The stepper starts at 1, so the primary button reads "Admit 1" beside the quick button
-    // of the same name — the label follows the stepper as it moves (UX-04).
     expect(markup).toContain(">1</span>");
     expect(markup).toContain("Admit 1");
     expect(markup).toContain("Admit all remaining (2)");
     expect(markup).toContain("Cancel");
+  });
+
+  it("has exactly one 'Admit 1' — the stepper's confirm appears only past a deliberate step", () => {
+    // The hand test's catch: a primary "Admit 1" beside the quick "Admit 1" was two buttons
+    // with the same word. The primary now exists only when the stepper leaves 1, so the
+    // initial sheet is exactly SCN-21's shape and never ambiguous.
+    expect(markup.match(/>Admit 1</g)).toHaveLength(1);
   });
 
   it("gives every target at least 56 px (UX-04)", () => {
