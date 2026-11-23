@@ -20,6 +20,9 @@ type EventRowProps = {
   statusLabel: string;
   when: string;
   timeZone: string;
+  /** Where the event's own page is (3.5 Part 3: the event dashboard, with the devices panel),
+   *  or null when this person may not open it (view_event_dashboard). The title is the link. */
+  dashboardHref: string | null;
   /** Where the Edit link goes, or null when this person cannot edit this event. */
   editHref: string | null;
   editLabel: string;
@@ -35,12 +38,14 @@ type EventRowProps = {
   awaitingCount: number | null;
 };
 
-// The row is not a link yet (there is no event page); only its Edit and Ticket types links go anywhere.
+// The event's title is the link to its dashboard (3.5 Part 3); the row's other links stay where
+// they were.
 function EventRow({
   event,
   statusLabel,
   when,
   timeZone,
+  dashboardHref,
   editHref,
   editLabel,
   ticketsHref,
@@ -53,7 +58,13 @@ function EventRow({
   return (
     <li className="flex flex-col gap-2 rounded-xl border border-white/15 p-4">
       <div className="flex items-start justify-between gap-3">
-        <p className="min-w-0 break-words font-medium">{event.title}</p>
+        {dashboardHref !== null ? (
+          <Link href={dashboardHref} className="min-w-0 break-words font-medium underline">
+            {event.title}
+          </Link>
+        ) : (
+          <p className="min-w-0 break-words font-medium">{event.title}</p>
+        )}
         <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${badge}`}>
           {statusLabel}
         </span>
@@ -145,6 +156,9 @@ export default async function OrganizationHomePage({
   // one link of the row a PAYMENT REVIEWER can see — the edit and tickets links need
   // manage_events — so without it the reviewer could open the queue but never reach it.
   const canViewOrders = can({ role }, "view_orders");
+  // The event dashboard's own gate (3.5 Part 3): owner and manager — the devices read policy's
+  // own set. The row's title is the link; for everyone else it stays plain text.
+  const canViewEventDashboard = can({ role }, "view_event_dashboard");
 
   const events = await loadOrgEvents(supabase, org.id);
 
@@ -181,6 +195,9 @@ export default async function OrganizationHomePage({
         statusLabel={isEventStatus(event.status) ? t(`status.${event.status}`) : event.status}
         when={when}
         timeZone={timeZone}
+        dashboardHref={
+          canViewEventDashboard ? `/dashboard/${org.slug}/events/${event.id}` : null
+        }
         editHref={
           canCreateEvent && isEventEditable(event.status)
             ? `/dashboard/${org.slug}/events/${event.id}/edit`

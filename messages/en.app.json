@@ -856,5 +856,20 @@
     "siblingsHeading": "The order's tickets",
     "currentTicket": "this ticket",
     "orderLink": "View your order"
+  },
+  "EventDashboard": {
+    "title": "Event dashboard",
+    "loadFailed": "We couldn't load the devices. Try again.",
+    "banner": "{count, plural, one {# device hasn't synced: totals and over-admission checks are incomplete} other {# devices haven't synced: totals and over-admission checks are incomplete}}",
+    "devicesTitle": "Devices",
+    "devicesEmptyTitle": "No devices yet",
+    "devicesEmptyBody": "Phones appear here after their first sync.",
+    "operatorLabel": "Operator",
+    "unknownOperator": "Unknown operator",
+    "gateLabel": "Gate",
+    "noGate": "No gate",
+    "lastSyncLabel": "Last sync",
+    "neverSynced": "Never synced",
+    "pendingLabel": "Pending"
   }
 }

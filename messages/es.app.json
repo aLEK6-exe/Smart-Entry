@@ -856,5 +856,20 @@
     "siblingsHeading": "Las entradas del pedido",
     "currentTicket": "esta entrada",
     "orderLink": "Ver tu pedido"
+  },
+  "EventDashboard": {
+    "title": "Panel del evento",
+    "loadFailed": "No pudimos cargar los dispositivos. Probá de nuevo.",
+    "banner": "{count, plural, one {# dispositivo no sincronizó: los totales y los controles de sobreadmisión están incompletos} other {# dispositivos no sincronizaron: los totales y los controles de sobreadmisión están incompletos}}",
+    "devicesTitle": "Dispositivos",
+    "devicesEmptyTitle": "Todavía no hay dispositivos",
+    "devicesEmptyBody": "Los teléfonos aparecen acá después de su primera sincronización.",
+    "operatorLabel": "Operador",
+    "unknownOperator": "Operador desconocido",
+    "gateLabel": "Puerta",
+    "noGate": "Sin puerta",
+    "lastSyncLabel": "Última sincronización",
+    "neverSynced": "Nunca sincronizó",
+    "pendingLabel": "Pendientes"
   }
 }
