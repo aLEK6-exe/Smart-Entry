@@ -121,13 +121,13 @@ grant select on batch1 to authenticated;
 -- Grants: the staff browser client may call the door, nobody else
 
 select is(
-  (select has_function_privilege('anon', 'public.sync_scans(uuid, uuid, text, jsonb)', 'execute')),
+  (select has_function_privilege('anon', 'public.sync_scans(uuid, uuid, text, jsonb, integer)', 'execute')),
   false,
   'anon cannot execute sync_scans (revoked at the grant)'
 );
 
 select is(
-  (select has_function_privilege('authenticated', 'public.sync_scans(uuid, uuid, text, jsonb)', 'execute')),
+  (select has_function_privilege('authenticated', 'public.sync_scans(uuid, uuid, text, jsonb, integer)', 'execute')),
   true,
   'authenticated may execute sync_scans (the staff browser client)'
 );
