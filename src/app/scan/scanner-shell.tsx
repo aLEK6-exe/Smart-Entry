@@ -34,10 +34,14 @@ const MB = 1024 * 1024;
 // event says nothing about the next. The DEVICE ID (3.3, DECISION 8) is minted once and kept
 // forever: 3.4's sync and 3.5's multi-device view name this phone by it. The LAST SYNC clock
 // (3.4) is kept the same way, so a phone that reloads offline still says when it last
-// reached the server.
+// reached the server. The ACCOUNT E-MAIL (3.5 Part 4's catch) is kept too: a signed-in phone
+// that reloads OFFLINE keeps writing rows with its staff attribution (the cookie session is
+// the truth when the network answers; the stored word is the phone's belief when it cannot,
+// and a 401 clears it — a signed-out phone claims nobody).
 const EVENT_KEY = "scan.event";
 const DEVICE_KEY = "scan.device";
 const LAST_SYNC_KEY = "scan.lastsync";
+const ACCOUNT_KEY = "scan.account";
 const gateKey = (eventId: string) => `scan.gate.${eventId}`;
 
 function storageGet(key: string): string | null {
@@ -53,6 +57,14 @@ function storageSet(key: string, value: string): void {
     window.localStorage.setItem(key, value);
   } catch {
     // A preference that cannot be saved costs nothing: the next visit just asks again.
+  }
+}
+
+function storageRemove(key: string): void {
+  try {
+    window.localStorage.removeItem(key);
+  } catch {
+    // The word was never saved; there is nothing to forget.
   }
 }
 
@@ -320,6 +332,9 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
         if (!active) return;
         if (response.status === 401) {
           setAccount({ kind: "signed_out" });
+          // The stored identity belongs to a session that is gone: forget it, so an offline
+          // reload of THIS phone claims nobody (the row's honest "no e-mail", SCN-02's world).
+          storageRemove(ACCOUNT_KEY);
           return;
         }
         if (!response.ok) {
@@ -333,17 +348,30 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
         }
         setAccount({ kind: "ok", email: parsed.account.email, events: parsed.events });
         update({ email: parsed.account.email });
+        storageSet(ACCOUNT_KEY, parsed.account.email);
         // The assignment's gate prefills ONLY a gate the staff member never typed. The
         // remembered event is read from storage (this effect's closure is older than the
-        // context it fills — storage is the same source the shell read).
+        // context it fills — storage is the same source the shell read). The prefill is
+        // REMEMBERED (3.5 Part 4's catch): a phone that reloads offline before the doors
+        // open keeps the assignment's gate — the working gate is the phone's, not the
+        // network's, and rows written offline carry it.
         const remembered = storageGet(EVENT_KEY);
         if (remembered !== null && storageGet(gateKey(remembered)) === null) {
           const match = parsed.events.find((event) => event.id === remembered);
-          if (match !== undefined && match.gate !== null) update({ gate: match.gate });
+          if (match !== undefined && match.gate !== null) {
+            storageSet(gateKey(remembered), match.gate);
+            update({ gate: match.gate });
+          }
         }
       })
       .catch(() => {
-        if (active) setAccount({ kind: "offline" });
+        if (!active) return;
+        setAccount({ kind: "offline" });
+        // The phone's own identity survives the offline reload: rows written now keep their
+        // staff attribution (the door's e-mail resolution and the counters' own count both
+        // read it), and the next online fetch re-states or corrects it.
+        const believed = storageGet(ACCOUNT_KEY);
+        if (believed !== null) update({ email: believed });
       });
 
     return () => {
@@ -358,7 +386,11 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
     storageSet(EVENT_KEY, id);
     const remembered = storageGet(gateKey(id));
     const events = account.kind === "ok" ? account.events : [];
-    update({ eventId: id, gate: remembered ?? events.find((event) => event.id === id)?.gate ?? "" });
+    const prefill = remembered ?? events.find((event) => event.id === id)?.gate ?? "";
+    // The assignment's prefill is remembered here too (the account effect's own rule): the
+    // gate is the phone's working gate the moment the event is chosen.
+    if (remembered === null && prefill !== "") storageSet(gateKey(id), prefill);
+    update({ eventId: id, gate: prefill });
     void refreshPack(id);
   }
 
