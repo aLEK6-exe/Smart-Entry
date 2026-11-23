@@ -15,22 +15,34 @@
 //     the gate, the account's e-mail and the device id from the lifted context (DECISION 8).
 //   · The result screens (DECISION 9) are resultView/ScanResultCard: full-screen green, red,
 //     amber; 880 Hz good, 220 Hz long bad, a double 660 amber; amber vibrates like bad.
+//   · 3.5 (SCN-09/10): the Lookup button beside the camera opens the Scan tab's SECOND mode,
+//     over the pack, offline — the three handles (holder name, order reference, ticket code
+//     typed verbatim or the buyer's link pasted, which runs the camera's own ladder). A
+//     lookup's admission resolves as `manual_admitted` (schema v0's own word); a typed code
+//     answers exactly what the camera would have said and writes the camera's words. The
+//     counters strip shows the phone's honest belief in entries (the ladder's own truth).
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createDecoder, nativeDecoderAvailable, type Decoder, type DecoderChoice } from "@/lib/qr-decode";
-import { addScan, clearScans, countScans, recentScans, scansForTicket } from "@/lib/scan-db";
+import { addScan, clearScans, countScans, recentScans, scansForTicket, unsyncedScans } from "@/lib/scan-db";
 import {
   admitFromSheet,
+  decideLookupTicket,
   decideScan,
   toScanRecord,
+  usedBelief,
   verifyWithPack,
   type CancelledScan,
   type ResolvedScan,
   type ScanRecord,
 } from "@/lib/scan-decision";
+import { isTokenShaped, lookupMatches, MAX_LOOKUP_MATCHES, ticketCodeOf } from "@/lib/scan-lookup";
+import { countersOf, type Counters } from "@/lib/scan-counters";
 import { ScanResultCard, TONE_BG, resultView } from "./scan-result";
 import { EntrySheet, type SheetOutcome } from "./entry-sheet";
 import { ConflictBanner } from "./sync-ui";
+import { CountersStrip } from "./counters";
+import { LookupPanel, type LookupRow } from "./lookup";
 import type { ScanCtx } from "./scanner-shell";
 
 const subscribeNothing = () => () => undefined;
@@ -160,6 +172,7 @@ function beep(context: AudioContext | null, tone: "good" | "bad" | "amber") {
 
 const OUTCOME_LABEL: Record<ScanRecord["outcome"], string> = {
   admitted: "Admitted",
+  manual_admitted: "Manual admission",
   cancelled: "Cancelled sheet",
   all_used: "All used",
   voided: "Voided",
@@ -192,9 +205,24 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   }, [ctx]);
 
   // The open sheet, in state for the render and in a ref for the loop (codes are not
-  // processed behind a sheet; the sheet resolves first).
-  const [sheet, setSheet] = useState<SheetOutcome | null>(null);
-  const sheetRef = useRef<SheetOutcome | null>(null);
+  // processed behind a sheet; the sheet resolves first). `manual` is 3.5's flag: a sheet the
+  // MANUAL LOOKUP opened (a picked match) resolves its admission as `manual_admitted`; a sheet
+  // the camera or a typed code opened keeps the camera's own words.
+  type OpenSheet = { outcome: SheetOutcome; manual: boolean };
+  const [sheet, setSheet] = useState<OpenSheet | null>(null);
+  const sheetRef = useRef<OpenSheet | null>(null);
+
+  // The manual lookup (3.5, SCN-09): the Scan tab's second mode, over the pack, offline. The
+  // camera STOPS while it is open (the lookup's world is the pack, not the lens) and restarts
+  // on Close if staff had it running — the QR that will not read is why anyone opens this.
+  const [lookup, setLookup] = useState(false);
+  const [lookupRows, setLookupRows] = useState<LookupRow[]>([]);
+  const [lookupNote, setLookupNote] = useState<string | null>(null);
+  const lookupResumeRef = useRef(false);
+
+  // The counters strip's belief (3.5, DECISION 4): the pack's scans + this device's unsynced
+  // rows, the ladder's own truth. Null before the first read or without a pack.
+  const [counters, setCounters] = useState<Counters | null>(null);
 
   // False on the server, the real answer on the phone (no hydration mismatch).
   const nativeAvailable = useSyncExternalStore(subscribeNothing, nativeDecoderAvailable, () => false);
@@ -214,15 +242,25 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   const [total, setTotal] = useState<number | null>(null);
   const [recent, setRecent] = useState<ScanRecord[]>([]);
 
+  /** The counters' one computation: the context's pack and e-mail beside the unsynced rows.
+   *  State moves only inside this callback's callers' promises, the house rule. */
+  const applyCounters = useCallback((unsynced: readonly ScanRecord[]) => {
+    const current = ctxRef.current;
+    setCounters(
+      current.pack.kind === "ok" ? countersOf(current.pack.parsed, unsynced, current.email) : null,
+    );
+  }, []);
+
   const refreshLog = useCallback(async () => {
     try {
-      const [count, rows] = await Promise.all([countScans(), recentScans(6)]);
+      const [count, rows, unsynced] = await Promise.all([countScans(), recentScans(6), unsyncedScans()]);
       setTotal(count);
       setRecent(rows);
+      applyCounters(unsynced);
     } catch {
       setTotal(null);
     }
-  }, []);
+  }, [applyCounters]);
 
   // Load the stored scans on open. State is only set inside the promise callbacks,
   // which is what the react-hooks lint rule requires.
@@ -243,6 +281,16 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
       active = false;
     };
   }, []);
+
+  // DECISION 4 (3.5): the counters refresh after every sync (the pack advanced) and every tab
+  // switch (the badge recounted) — the two moments the belief moves without a scan. State
+  // only moves inside the promise callback, the house rule.
+  useEffect(() => {
+    void unsyncedScans().then(
+      (rows) => applyCounters(rows),
+      () => undefined,
+    );
+  }, [ctx.pack, ctx.sync.pending, ctx.sync.lastSync, applyCounters]);
 
   const stopCamera = useCallback(() => {
     runRef.current = 0;
@@ -287,17 +335,18 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
     navigator.vibrate?.(tone === "good" ? 60 : [120, 60, 120]);
   }
 
-  function openSheet(outcome: SheetOutcome) {
-    sheetRef.current = outcome;
-    setSheet(outcome);
+  function openSheet(outcome: SheetOutcome, manual: boolean) {
+    sheetRef.current = { outcome, manual };
+    setSheet({ outcome, manual });
     // The amber cue at the moment attention is needed (SCN-06), not only on the result.
     beep(audioRef.current, "amber");
     navigator.vibrate?.([120, 60, 120]);
   }
 
   /** Writes the record BEFORE the result shows (SCN-07) — the one road every resolved
-   * outcome takes, scan or sheet tap alike. */
-  async function resolveScan(outcome: ResolvedScan, times: { decodedAt: number; verifiedAt: number } | null) {
+   * outcome takes, scan, typed code or sheet tap alike. `manual` is the lookup's flag: the
+   * admitted case carries `manual_admitted`, the enum's own word (3.5 decision 2). */
+  async function resolveScan(outcome: ResolvedScan, times: { decodedAt: number; verifiedAt: number } | null, manual = false) {
     const current = ctxRef.current;
     try {
       await addScan(
@@ -307,6 +356,7 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
           gate: current.gate.trim() !== "" ? current.gate : null,
           staff: current.email,
           deviceId: current.deviceId !== "" ? current.deviceId : null,
+          manual,
         }),
       );
       if (times !== null) {
@@ -330,27 +380,102 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
     const own = verified.ok ? await scansForTicket(verified.claims.ticketId) : [];
     const outcome = decideScan(verified, pack, own);
     if (outcome.kind === "entry_sheet" || outcome.kind === "not_in_pack") {
-      openSheet(outcome);
+      openSheet(outcome, false);
       return;
     }
     await resolveScan(outcome, { decodedAt, verifiedAt });
   }
 
+  // The lookup's three handles (3.5, SCN-09). A token-shaped answer walks the CAMERA's road
+  // (handleRaw — a typed code answers exactly what the camera would have said, and writes its
+  // words too, reds and amber included); anything else walks the pack search.
+  async function handleLookupSearch(query: string) {
+    if (ctxRef.current.pack.kind !== "ok") return;
+    const pack = ctxRef.current.pack.parsed;
+    const code = ticketCodeOf(query);
+    const verified = verifyWithPack(code, pack);
+    if (isTokenShaped(verified)) {
+      await handleRaw(code, performance.now());
+      return;
+    }
+    const matches = lookupMatches(pack, query);
+    if (matches.length === 0) {
+      setLookupRows([]);
+      setLookupNote("No matches — try the holder's full name, or the order reference from the buyer's e-mail.");
+      return;
+    }
+    // The rows show the ladder's own N: one read of the unsynced queue, usedBelief per ticket.
+    let unsynced: readonly ScanRecord[] = [];
+    try {
+      unsynced = await unsyncedScans();
+    } catch {
+      // The rows still list; their N counts the pack alone — the honest fallback.
+    }
+    const rows: LookupRow[] = matches.map((ticket) => ({
+      ticketId: ticket.id,
+      holder: ticket.holder,
+      typeName: pack.types.find((type) => type.id === ticket.type)?.name ?? "Unknown type",
+      used: usedBelief(pack, ticket.id, unsynced.filter((row) => row.ticketId === ticket.id)),
+      entries: ticket.entries,
+      voided: ticket.voided,
+    }));
+    setLookupRows(rows);
+    setLookupNote(
+      matches.length === MAX_LOOKUP_MATCHES
+        ? `${MAX_LOOKUP_MATCHES} matches — keep typing to narrow the list.`
+        : null,
+    );
+  }
+
+  /** A picked match (SCN-09): the ladder over the pack's own ticket — the sheet opens for
+   *  every admission (a 1-left match admits on the sheet's own tap), a voided or fully-used
+   *  match answers its own red. */
+  async function handleLookupPick(ticketId: string) {
+    if (ctxRef.current.pack.kind !== "ok") return;
+    const pack = ctxRef.current.pack.parsed;
+    const own = await scansForTicket(ticketId).catch(() => [] as ScanRecord[]);
+    const outcome = decideLookupTicket(pack, ticketId, own);
+    if (outcome.kind === "entry_sheet") {
+      openSheet(outcome, true);
+      return;
+    }
+    await resolveScan(outcome, null);
+  }
+
+  function openLookup() {
+    // The QR will not read — that is why anyone opens this. The camera stops (the lookup's
+    // world is the pack, not the lens), and Close restarts it if staff had it running.
+    lookupResumeRef.current = wantedRef.current;
+    stop();
+    setLookupRows([]);
+    setLookupNote(null);
+    setLookup(true);
+  }
+
+  function closeLookup() {
+    setLookup(false);
+    setLookupRows([]);
+    setLookupNote(null);
+    if (lookupResumeRef.current && ctxRef.current.pack.kind === "ok") void start();
+  }
+
   /** The sheet's Admit tap (SCN-21/22/23): the chosen count resolves the outcome, then the
-   * record and the green screen follow — one road, no second writer. */
+   * record and the green screen follow — one road, no second writer. A sheet the lookup
+   * opened carries the manual word (3.5 decision 2). */
   async function admitTap(count: number) {
-    const outcome = sheetRef.current;
-    if (outcome === null) return;
+    const open = sheetRef.current;
+    if (open === null) return;
     sheetRef.current = null;
     setSheet(null);
-    await resolveScan(admitFromSheet(outcome, count), null);
+    await resolveScan(admitFromSheet(open.outcome, count), null, open.manual);
   }
 
   /** The sheet's Cancel tap: nobody was admitted, and the cancelled read is still logged
    * (SCN-25 — the scan history stays complete). */
   async function cancelTap() {
-    const outcome = sheetRef.current;
-    if (outcome === null) return;
+    const open = sheetRef.current;
+    if (open === null) return;
+    const outcome = open.outcome;
     const cancelled: CancelledScan = {
       kind: "cancelled",
       ticketId: outcome.ticketId,
@@ -548,65 +673,92 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
             {ctx.gate.trim() !== "" && <> · Gate: {ctx.gate}</>}
           </p>
 
+          {/* DECISION 4 (3.5, SCN-10): the phone's honest belief in entries — the same truth
+             the ladder uses, refreshed after every scan, sync and tab switch. */}
+          {counters !== null && <CountersStrip counters={counters} />}
+
           {/* DECISION 8: the amber conflict banner — a sync returned over_limit rows
              belonging to THIS phone. Offline cannot see a conflict; sync can, and the
              banner stays until the visit ends (the door's alert is the durable record). */}
           {ctx.sync.conflicts.length > 0 && <ConflictBanner conflicts={ctx.sync.conflicts} />}
 
-          <div className="relative aspect-square overflow-hidden rounded-2xl bg-black">
-            <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
-            {!scanning && (
-              <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm opacity-60">
-                Camera is off
-              </p>
-            )}
-            <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-white/40" />
-          </div>
+          {lookup ? (
+            /* SCN-09 (3.5): the Scan tab's second mode, over the pack, offline. The camera is
+               off while it is open; Close restarts it if staff had it running. */
+            <LookupPanel
+              rows={lookupRows}
+              note={lookupNote}
+              onSearch={(query) => void handleLookupSearch(query)}
+              onPick={(ticketId) => void handleLookupPick(ticketId)}
+              onClose={closeLookup}
+            />
+          ) : (
+            <>
+              <div className="relative aspect-square overflow-hidden rounded-2xl bg-black">
+                <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
+                {!scanning && (
+                  <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm opacity-60">
+                    Camera is off
+                  </p>
+                )}
+                <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-white/40" />
+              </div>
 
-          <div className="flex gap-2">
-            <button
-              type="button"
-              onClick={() => (scanning ? stop() : void start())}
-              className={`flex-1 rounded-xl px-4 py-4 text-lg font-semibold ${scanning ? "bg-white/15" : "bg-violet-600"}`}
-            >
-              {scanning ? "Stop camera" : "Start scanning"}
-            </button>
-            {scanning && cameras.length > 1 && (
-              <button
-                type="button"
-                onClick={() => void switchCamera()}
-                className="rounded-xl bg-white/15 px-4 py-4 font-semibold"
-              >
-                Switch camera
-              </button>
-            )}
-            {torchSupported && (
-              <button
-                type="button"
-                onClick={() => void toggleTorch()}
-                className={`rounded-xl px-4 py-4 font-semibold ${torchOn ? "bg-amber-500 text-black" : "bg-white/15"}`}
-              >
-                Torch
-              </button>
-            )}
-          </div>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  onClick={() => (scanning ? stop() : void start())}
+                  className={`flex-1 rounded-xl px-4 py-4 text-lg font-semibold ${scanning ? "bg-white/15" : "bg-violet-600"}`}
+                >
+                  {scanning ? "Stop camera" : "Start scanning"}
+                </button>
+                {/* SCN-09 (3.5): the Lookup affordance beside the camera — when the QR will
+                   not read, the pack is the other way in. */}
+                <button
+                  type="button"
+                  onClick={openLookup}
+                  className="rounded-xl bg-white/15 px-4 py-4 font-semibold"
+                >
+                  Lookup
+                </button>
+                {scanning && cameras.length > 1 && (
+                  <button
+                    type="button"
+                    onClick={() => void switchCamera()}
+                    className="rounded-xl bg-white/15 px-4 py-4 font-semibold"
+                  >
+                    Switch camera
+                  </button>
+                )}
+                {torchSupported && (
+                  <button
+                    type="button"
+                    onClick={() => void toggleTorch()}
+                    className={`rounded-xl px-4 py-4 font-semibold ${torchOn ? "bg-amber-500 text-black" : "bg-white/15"}`}
+                  >
+                    Torch
+                  </button>
+                )}
+              </div>
 
-          {cameras.length > 0 && (
-            <label className="flex items-center justify-between gap-3 text-sm">
-              <span className="opacity-70">Camera</span>
-              <select
-                value={selectedCamera}
-                onChange={(event) => void changeCamera(event.target.value)}
-                className="min-w-0 flex-1 rounded-lg bg-white/10 px-3 py-2 text-sm"
-              >
-                <option value="auto">Automatic (back camera)</option>
-                {cameras.map((camera) => (
-                  <option key={camera.id} value={camera.id}>
-                    {camera.label}
-                  </option>
-                ))}
-              </select>
-            </label>
+              {cameras.length > 0 && (
+                <label className="flex items-center justify-between gap-3 text-sm">
+                  <span className="opacity-70">Camera</span>
+                  <select
+                    value={selectedCamera}
+                    onChange={(event) => void changeCamera(event.target.value)}
+                    className="min-w-0 flex-1 rounded-lg bg-white/10 px-3 py-2 text-sm"
+                  >
+                    <option value="auto">Automatic (back camera)</option>
+                    {cameras.map((camera) => (
+                      <option key={camera.id} value={camera.id}>
+                        {camera.label}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              )}
+            </>
           )}
         </>
       )}
@@ -673,7 +825,7 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
       </section>
 
       {/* The entry sheet (DECISIONS 6-7): mounted while a sheet outcome waits for its tap. */}
-      {sheet !== null && <EntrySheet outcome={sheet} onAdmit={(count) => void admitTap(count)} onCancel={() => void cancelTap()} />}
+      {sheet !== null && <EntrySheet outcome={sheet.outcome} onAdmit={(count) => void admitTap(count)} onCancel={() => void cancelTap()} />}
 
       {/* The result screens (DECISION 9): full-screen colour, tap to dismiss. */}
       {view !== null && (

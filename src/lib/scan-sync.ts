@@ -137,14 +137,19 @@ export function readDeltaAnswer(text: string): DeltaDoorAnswer | null {
 // ---------------------------------------------------------------------------
 // The routes' halves (pure, so the tests pin the mapping without mounting a server).
 
-/** POST /api/scan/sync's body: { event, device, gate, scans }. The top-level shape is checked
- *  here (bad uuid → 400); the rows are the DOOR's to judge — its 22023 words reach the app
- *  as a 500, which is honest: our own engine is the only caller, and a bad row is a bug. */
+/** POST /api/scan/sync's body: { event, device, gate, scans, pending? }. The top-level shape
+ *  is checked here (bad uuid → 400); the rows are the DOOR's to judge — its 22023 words reach
+ *  the app as a 500, which is honest: our own engine is the only caller, and a bad row is a
+ *  bug. `pending` is 3.5's phone report (RPT-10): this event's queue length at upload time,
+ *  optional and non-negative — anything else is a wounded body and a 400. */
 export type SyncRequest = {
   event: string;
   device: string;
   gate: string;
   scans: unknown[];
+  /** This event's unsynced rows at upload time; null when the caller reported nothing (a
+   *  pre-3.5 phone never wrote the field, and the door leaves the column alone). */
+  pending: number | null;
 };
 
 export function readSyncRequest(body: unknown): SyncRequest | null {
@@ -156,7 +161,16 @@ export function readSyncRequest(body: unknown): SyncRequest | null {
   for (const row of body.scans) {
     if (!isObject(row)) return null;
   }
-  return { event, device, gate: body.gate, scans: body.scans };
+  // 3.5: the pending report rides only when it is a non-negative integer (a count, never a
+  // float, a string or a negative). Absent and null both mean "the phone did not speak".
+  let pending: number | null = null;
+  if (body.pending !== undefined && body.pending !== null) {
+    if (typeof body.pending !== "number" || !Number.isSafeInteger(body.pending) || body.pending < 0) {
+      return null;
+    }
+    pending = body.pending;
+  }
+  return { event, device, gate: body.gate, scans: body.scans, pending };
 }
 
 /** GET /api/scan/delta's cursor: absent → null (a phone with no cursor reads a full delta),
@@ -293,8 +307,10 @@ export type SyncCyclePorts = {
   /** The phone's gate for one event (the current event's live gate; a remembered one otherwise). */
   gateOf: (event: string) => string;
   unsynced: () => Promise<ScanRecord[]>;
-  /** Resolves with the door's raw answer text; rejects on any HTTP or network failure. */
-  upload: (event: string, gate: string, rows: Record<string, unknown>[]) => Promise<string>;
+  /** Resolves with the door's raw answer text; rejects on any HTTP or network failure.
+   *  `pending` is 3.5's report: this event's queue length at upload time (RPT-10 — the
+   *  server never guesses it, the phone states it). */
+  upload: (event: string, gate: string, rows: Record<string, unknown>[], pending: number) => Promise<string>;
   /** Resolves with the door's raw answer text; rejects on any HTTP or network failure. */
   delta: (event: string, since: string | null) => Promise<string>;
   /** The stored pack's raw text, or null when the phone has no pack for the event. */
@@ -338,7 +354,10 @@ export async function runSyncCycle(ports: SyncCyclePorts): Promise<SyncCycleRepo
     try {
       let lastAnswer: SyncDoorAnswer | null = null;
       for (const batch of batchesOf(group.rows)) {
-        const text = await ports.upload(group.event, ports.gateOf(group.event), batch.map(toSyncRow));
+        // The pending report is this EVENT's queue length at upload time, stated on every
+        // call: the rows are marked only after every batch lands, so the count stays true
+        // through a multi-batch upload, and a failed batch leaves it honestly unconfirmed.
+        const text = await ports.upload(group.event, ports.gateOf(group.event), batch.map(toSyncRow), group.rows.length);
         const answer = readSyncAnswer(text);
         if (answer === null) throw new Error("unreadable sync answer");
         lastAnswer = answer;

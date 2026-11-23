@@ -16,6 +16,10 @@ import { readSyncRequest, scanDoorStatus } from "@/lib/scan-sync";
 // The answer is the door's jsonb verbatim ({next, scans:[{id, stored, over_limit}]}) — the
 // engine reads it through the skeptical readSyncAnswer, so nothing is reshaped here.
 // no-store: a sync answer is a moment in time, never an HTTP-cacheable one.
+//
+// 3.5 grew the door's signature by p_pending (integer, default null — the migration
+// 20261203120000_manual_lookup.sql): the body's optional `pending` rides it through, and an
+// absent field passes null, which the door treats as "the phone did not speak".
 
 export async function POST(request: Request): Promise<Response> {
   let body: unknown;
@@ -43,6 +47,9 @@ export async function POST(request: Request): Promise<Response> {
     p_device: parsed.device,
     p_gate: parsed.gate,
     p_scans: parsed.scans,
+    // 3.5's phone report (RPT-10): null when the caller said nothing — the door leaves
+    // devices.pending_scans alone exactly then, so a pre-3.5 phone changes nothing.
+    p_pending: parsed.pending,
   });
   if (error) {
     if (error.code === "28000" || error.code === "42501") {

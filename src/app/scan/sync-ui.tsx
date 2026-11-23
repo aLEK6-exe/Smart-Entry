@@ -4,7 +4,8 @@
 // test renders to a string the way ui.test.ts does; the scanner's own component makes it
 // client-side where it is imported.
 //
-// No counters (SCN-10) — those are 3.5's; this file carries only what sync itself learned.
+// No counters (SCN-10) — those are 3.5's own strip (counters.tsx + scan-counters.ts); this
+// file carries only what sync itself learned.
 
 import type { ConflictTicket } from "@/lib/scan-sync";
 

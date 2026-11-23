@@ -2,7 +2,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
 import { base64urlEncode } from "@/lib/encoding";
 import type { EventPack, EventPackKey, EventPackScan, EventPackTicket } from "@/lib/event-pack";
-import { admitFromSheet, decideScan, toScanRecord, verifyWithPack, type ScanRecord } from "@/lib/scan-decision";
+import { admitFromSheet, decideLookupTicket, decideScan, toScanRecord, usedBelief, verifyWithPack, type ScanRecord } from "@/lib/scan-decision";
 import { signTicketToken } from "@/lib/ticket-token";
 
 const EVENT = "11111111-1111-4111-8111-111111111111";
@@ -34,7 +34,7 @@ function packOf(partial: { tickets?: EventPackTicket[]; scans?: EventPackScan[] 
 }
 
 function ticketOf(partial: Partial<EventPackTicket> = {}): EventPackTicket {
-  return { id: TICKET, order: ORDER, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: false, ...partial };
+  return { id: TICKET, order: ORDER, orderRef: null, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: false, ...partial };
 }
 
 function ownRow(entries: number, at: number, gate: string | null = "Puerta A", syncedAt?: number | null): ScanRecord {
@@ -278,5 +278,86 @@ describe("toScanRecord (SCN-07)", () => {
     const amber = decide(sign(1), packOf());
     if (amber.kind !== "not_in_pack") throw new Error("expected amber");
     expect(() => toScanRecord(amber, context)).toThrow();
+  });
+});
+
+describe("decideLookupTicket (3.5, SCN-09: the picked match's ladder)", () => {
+  it("opens the sheet for a ticket with exactly ONE entry left — picking never admits, the tap does", () => {
+    const outcome = decideLookupTicket(packOf({ tickets: [ticketOf({ entries: 4, used: 3 })] }), TICKET, []);
+    expect(outcome).toMatchObject({ kind: "entry_sheet", used: 3, allowance: 4, info: { typeName: "General", holder: "Ana" } });
+  });
+
+  it("opens the sheet for a group pass, counting the pack's truth and this device's unsynced rows", () => {
+    const scans: EventPackScan[] = [
+      { ticket: TICKET, entries: 2, at: "2026-12-31T22:00:00Z", gate: "Puerta B", staff: "other@hand.test" },
+    ];
+    const outcome = decideLookupTicket(packOf({ tickets: [ticketOf({ entries: 6, used: 1 })], scans }), TICKET, [ownRow(1, 1000)]);
+    // The same arithmetic the camera's ladder uses: 1 maintained + 2 pack scan + 1 own.
+    expect(outcome).toMatchObject({ kind: "entry_sheet", used: 4, allowance: 6 });
+  });
+
+  it("answers a fully-used match its own red, with the when-where-by-whom list", () => {
+    const outcome = decideLookupTicket(packOf({ tickets: [ticketOf({ entries: 4, used: 3 })] }), TICKET, [ownRow(1, 1000)]);
+    expect(outcome).toMatchObject({ kind: "all_used", used: 4, allowance: 4, info: { holder: "Ana" } });
+    if (outcome.kind === "all_used") expect(outcome.admissions).toHaveLength(1);
+  });
+
+  it("answers a voided match its own red, before counting entries — the ladder's outcomes re-used", () => {
+    const outcome = decideLookupTicket(packOf({ tickets: [ticketOf({ entries: 4, voided: true })] }), TICKET, []);
+    expect(outcome).toMatchObject({ kind: "voided", allowance: 4, info: { holder: "Ana" } });
+  });
+
+  it("throws when the ticket is not in the pack — a match is in the pack by construction (the pin)", () => {
+    expect(() => decideLookupTicket(packOf({ tickets: [ticketOf()] }), TICKET, [])).not.toThrow();
+    expect(() => decideLookupTicket(packOf(), TICKET, [])).toThrow(TypeError);
+  });
+});
+
+describe("usedBelief (the ladder's own count, one reader one rule)", () => {
+  it("counts the pack's maintained used + the pack's scans + this device's unsynced rows", () => {
+    const scans: EventPackScan[] = [
+      { ticket: TICKET, entries: 2, at: "2026-12-31T22:00:00Z", gate: null, staff: null },
+    ];
+    const pack = packOf({ tickets: [ticketOf({ entries: 6, used: 1 })], scans });
+    expect(usedBelief(pack, TICKET, [ownRow(1, 1000)])).toBe(4);
+    // A synced own row is the pack's to count, never twice.
+    expect(usedBelief(pack, TICKET, [ownRow(1, 1000, "Puerta A", 900)])).toBe(3);
+  });
+
+  it("falls to this device's whole log for a ticket the pack cannot vouch for (step 6's world)", () => {
+    expect(usedBelief(packOf(), TICKET, [ownRow(1, 1000, "Puerta A", 900), ownRow(1, 2000)])).toBe(2);
+  });
+});
+
+describe("toScanRecord, the manual admission (3.5 decision 2)", () => {
+  const context = { id: "id-1", scannedAt: 1000, gate: "Puerta A", staff: "staff@hand.test", deviceId: "device-1" };
+  const manualContext = { ...context, manual: true };
+  const sheet = decide(sign(4), packOf({ tickets: [ticketOf({ entries: 4, used: 1 })] }));
+  if (sheet.kind !== "entry_sheet") throw new Error("fixture: expected a sheet");
+
+  it("carries the enum's own word for a lookup's admission, with its count and ticket", () => {
+    expect(toScanRecord(admitFromSheet(sheet, 2), manualContext)).toMatchObject({
+      outcome: "manual_admitted",
+      entries: 2,
+      ticketId: TICKET,
+      eventId: EVENT,
+      allowance: 4,
+      gate: "Puerta A",
+      staff: "staff@hand.test",
+    });
+  });
+
+  it("never rides the amber flag — a lookup match is in the pack by construction", () => {
+    expect(toScanRecord(admitFromSheet(sheet, 3), manualContext).notInPack).toBe(false);
+  });
+
+  it("keeps the camera's words when the flag is absent — a typed code writes the camera's record", () => {
+    expect(toScanRecord(admitFromSheet(sheet, 2), context).outcome).toBe("admitted");
+  });
+
+  it("keeps the amber flag on the camera's own not-in-pack admission while the manual word stays clean", () => {
+    const amber = decide(sign(1), packOf());
+    if (amber.kind !== "not_in_pack") throw new Error("expected amber");
+    expect(toScanRecord(admitFromSheet(amber, 1), context)).toMatchObject({ outcome: "admitted", notInPack: true });
   });
 });

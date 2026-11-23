@@ -35,6 +35,11 @@ export type EventPackType = {
 export type EventPackTicket = {
   id: string;
   order: string;
+  /** The order's HUMAN reference (orders.reference) — 3.5's manual lookup handle, the word
+   *  staff read off a buyer's e-mail. Null on packs downloaded before 3.5: the door started
+   *  shipping it in the 20261203120000 re-creation, and an old pack honestly finds nothing
+   * until a re-Prepare. No version bump: the format tolerates one optional string. */
+  orderRef: string | null;
   type: string;
   holder: string;
   /** The allowance, fixed at issue and signed into the QR. */
@@ -161,6 +166,17 @@ export function readTicket(row: unknown): EventPackTicket | null {
   const record = row as Record<string, unknown>;
   const id = readUuid(record.id);
   const order = readUuid(record.order);
+  // 3.5's optional handle: ABSENT reads null too (a pack downloaded before 3.5 never carried
+  // the field — the honest nothing, not a failed read); PRESENT, it must be null or a
+  // one-line word — anything else is not this door's shape.
+  let orderRef: string | null;
+  if (record.order_ref === undefined) {
+    orderRef = null;
+  } else {
+    const ref = readWordOrNull(record.order_ref);
+    if (ref === undefined) return null;
+    orderRef = ref;
+  }
   const type = readUuid(record.type);
   const holder = readWord(record.holder);
   // The checks of the tickets table, mirrored: entries 1..10000, entries_used >= 0.
@@ -177,7 +193,7 @@ export function readTicket(row: unknown): EventPackTicket | null {
   ) {
     return null;
   }
-  return { id, order, type, holder, entries, used, voided: record.voided };
+  return { id, order, orderRef, type, holder, entries, used, voided: record.voided };
 }
 
 export function readScan(row: unknown): EventPackScan | null {
@@ -278,7 +294,9 @@ export function readEventPack(text: string): EventPack | null {
  * stored pack must stay the door's own text format (3.2's rule: raw text, the skeptical
  * reader is the only interpreter), so 3.4's merge — which works on the parsed pack and
  * hands the result to savePack — goes back through this writer: one format, one reader,
- * one writer. Scan ids ride when present (a merged pack keeps them for the next dedupe).
+ * one writer. Scan ids ride when present (a merged pack keeps them for the next dedupe), and
+ * order_ref rides as null when a pre-3.5 pack never had it (an old pack's honest nothing is
+ * preserved through the merge, never invented).
  */
 export function writeEventPack(pack: EventPack): string {
   return JSON.stringify({
@@ -298,6 +316,7 @@ export function writeEventPack(pack: EventPack): string {
     tickets: pack.tickets.map((ticket) => ({
       id: ticket.id,
       order: ticket.order,
+      order_ref: ticket.orderRef,
       type: ticket.type,
       holder: ticket.holder,
       entries: ticket.entries,

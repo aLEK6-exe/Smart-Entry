@@ -17,6 +17,14 @@
 // number or something is broken. If they ever disagree, the SMALLER one wins — the safe lie is
 // admitting less, never more (SCN-24's own rule, applied one level down).
 //
+// 3.5 grows the same ladder one door wider, never a second one: decideLookupTicket walks steps
+// 4-7 for a ticket the pack vouches for WITHOUT a token (the manual lookup's picked match,
+// SCN-09 — the allowance is the pack's word alone, and the sheet owns every admission), and the
+// manual admission's record carries `manual_admitted` — schema v0's own enum word, already
+// summed by the server's ledger (3.5 Part 1's door). A typed ticket code runs the CAMERA's
+// ladder unchanged (verifyWithPack + decideScan): a typed code answers exactly what the camera
+// would have said, so it writes exactly the camera's words too.
+//
 // The raw token NEVER enters a record (a bearer secret, SCN-07); records carry ids, counts,
 // the gate, the staff member and the device — everything 3.4's sync and 3.6's report need.
 
@@ -51,6 +59,12 @@ export type ScanOutcome =
   | { kind: "invalid" }
   | { kind: "forged" }
   | { kind: "wrong_event" };
+
+/** Steps 4-7's own answers for a ticket the pack vouches for: steps 1-3 already passed and
+ *  the pack HAS the ticket, so not_in_pack and the signature reds cannot occur — this
+ *  declared union is the pin that keeps the lookup's pick honest (a red that cannot happen
+ *  is not a red the view has to handle). */
+export type PackTicketOutcome = Extract<ScanOutcome, { kind: "admitted" | "entry_sheet" | "all_used" | "voided" }>;
 
 /** A sheet that resolved without admitting anybody (SCN-25): logged, entries 0. */
 export type CancelledScan = {
@@ -108,17 +122,37 @@ export function decideScan(verified: VerifyResult, pack: EventPack, ownScans: re
     return { kind: "not_in_pack", ticketId, eventId, used, allowance: signedEntries };
   }
 
+  // Step 4-7 for a ticket the pack vouches for: the one ladder, walked by the camera (the
+  // signed QR's own word beside the pack's) and by the lookup's picked match alike.
+  return packTicketOutcome(pack, ticket, eventId, signedEntries, ownScans, true);
+}
+
+/**
+ * Steps 4-7 for a ticket THE PACK VOUCHES FOR. The camera walks it with the signed QR's own
+ * entry count beside the pack's (the smaller wins); the manual lookup walks it with the pack's
+ * word alone and `oneLeftAdmits` false — picking a match NEVER admits on its own, the tap does
+ * (SCN-09: a ticket with exactly 1 left opens the sheet with its single Admit, a group pass
+ * uses the stepper; the ladder's outcomes re-used, never re-invented).
+ */
+function packTicketOutcome(
+  pack: EventPack,
+  ticket: EventPackTicket,
+  eventId: string,
+  signedEntries: number,
+  ownScans: readonly ScanRecord[],
+  oneLeftAdmits: boolean,
+): PackTicketOutcome {
   // Step 4: the revocation list. Voided wins over the entry count — an anulled pass is
   // anulled, however many entries it still "has". The earlier admissions still ride along
   // (DECISION 9: the red screens answer "when, where, by whom" for all_used AND voided).
   if (ticket.voided) {
     return {
       kind: "voided",
-      ticketId,
+      ticketId: ticket.id,
       eventId,
       allowance: ticket.entries,
       info: ticketInfo(pack, ticket),
-      admissions: mergeAdmissions(pack, ticketId, ownScans),
+      admissions: mergeAdmissions(pack, ticket.id, ownScans),
     };
   }
 
@@ -128,35 +162,63 @@ export function decideScan(verified: VerifyResult, pack: EventPack, ownScans: re
   // would turn guests away. §6.3's own words: "pack + synced changes + this device's own
   // unsynced admissions". Step 6 above keeps the WHOLE log: a ticket the pack cannot vouch
   // for never rides the pack's scans, so this phone's log stays its only record.
-  const packUsed = ticket.used + sumPackScans(pack, ticketId);
-  const used = packUsed + sumEntries(ownUnsynced(ownScans));
+  const used = usedBelief(pack, ticket.id, ownScans);
   const allowance = Math.min(ticket.entries, signedEntries);
   if (used >= allowance) {
     return {
       kind: "all_used",
-      ticketId,
+      ticketId: ticket.id,
       eventId,
       used,
       allowance,
       info: ticketInfo(pack, ticket),
-      admissions: mergeAdmissions(pack, ticketId, ownScans),
+      admissions: mergeAdmissions(pack, ticket.id, ownScans),
     };
   }
 
-  // Step 7: one entry left admits on scan (every normal ticket); two or more open the sheet.
-  if (allowance - used >= 2) {
-    return { kind: "entry_sheet", ticketId, eventId, used, allowance, info: ticketInfo(pack, ticket) };
+  // Step 7: one entry left admits on scan (the camera's rule, every normal ticket); two or
+  // more open the sheet. A lookup's pick hands BOTH to the sheet — the tap admits, and the
+  // sheet is where a human chose to.
+  if (oneLeftAdmits && allowance - used === 1) {
+    return {
+      kind: "admitted",
+      ticketId: ticket.id,
+      eventId,
+      used: used + 1,
+      allowance,
+      admitted: 1,
+      info: ticketInfo(pack, ticket),
+      notInPack: false,
+    };
   }
-  return {
-    kind: "admitted",
-    ticketId,
-    eventId,
-    used: used + 1,
-    allowance,
-    admitted: 1,
-    info: ticketInfo(pack, ticket),
-    notInPack: false,
-  };
+  return { kind: "entry_sheet", ticketId: ticket.id, eventId, used, allowance, info: ticketInfo(pack, ticket) };
+}
+
+/**
+ * The manual lookup's picked match (3.5, SCN-09): the ladder over the pack's own ticket, no
+ * token read, the allowance the pack's word alone. The sheet owns every admission; a voided or
+ * fully-used match answers its own red. @param ownScans this device's log rows FOR THIS TICKET.
+ */
+export function decideLookupTicket(pack: EventPack, ticketId: string, ownScans: readonly ScanRecord[]): PackTicketOutcome {
+  const ticket = pack.tickets.find((row) => row.id === ticketId);
+  if (ticket === undefined) {
+    // A lookup match is in the pack by construction (3.5 decision 2's own words); reaching
+    // here means the pack changed under the search, and the throw is the pin.
+    throw new TypeError("decideLookupTicket: the ticket must be in the pack — a match is in the pack by construction");
+  }
+  return packTicketOutcome(pack, ticket, pack.event.id, ticket.entries, ownScans, false);
+}
+
+/**
+ * The used count the ladder believes: a PACK ticket counts the pack's maintained used + the
+ * pack's scans + this device's own unsynced rows; a ticket the pack cannot vouch for falls to
+ * this device's whole log (step 6's world). One reader, one rule — the lookup's match rows show
+ * the same N the sheet will when the ticket is picked.
+ */
+export function usedBelief(pack: EventPack, ticketId: string, ownScans: readonly ScanRecord[]): number {
+  const ticket = pack.tickets.find((row) => row.id === ticketId);
+  if (ticket === undefined) return sumEntries(ownScans);
+  return ticket.used + sumPackScans(pack, ticketId) + sumEntries(ownUnsynced(ownScans));
 }
 
 /**
@@ -189,7 +251,10 @@ export function admitFromSheet(
 export type ScanRecord = {
   id: string;
   scannedAt: number;
-  outcome: "admitted" | "cancelled" | "all_used" | "voided" | "forged" | "invalid" | "wrong_event";
+  /** The phone's own outcome vocabulary; `manual_admitted` is 3.5's word for an admission the
+   *  manual lookup made (schema v0's own enum word — the door stores it verbatim, and the
+   *  ledger already sums it beside 'admitted'). */
+  outcome: "admitted" | "manual_admitted" | "cancelled" | "all_used" | "voided" | "forged" | "invalid" | "wrong_event";
   ticketId: string | null;
   eventId: string | null;
   /** Entries admitted by this scan: the chosen count, or 0 for every read that admitted nobody. */
@@ -216,6 +281,11 @@ export type ScanLogContext = {
   gate: string | null;
   staff: string | null;
   deviceId: string | null;
+  /** True when the MANUAL LOOKUP made this decision (3.5): the admitted case carries
+   *  `manual_admitted` and never the amber flag (a lookup match is in the pack by
+   *  construction). Absent means the camera's own scan — the typed-code handle included,
+   *  which answers exactly what the camera would have said and writes its words too. */
+  manual?: boolean;
 };
 
 /** Writes the log row of a RESOLVED scan. The sheet outcomes are not resolvable — they must
@@ -236,12 +306,16 @@ export function toScanRecord(outcome: ScanOutcome | CancelledScan, context: Scan
     case "admitted":
       return {
         ...base,
-        outcome: "admitted",
+        // 3.5 decision 2: a manual admission's record carries the enum's own word, and the
+        // amber flag NEVER rides it — a lookup match is in the pack by construction, so there
+        // is nothing amber to flag. The camera's word (and a typed code's: it answers exactly
+        // what the camera would have said) stays 'admitted'.
+        outcome: context.manual === true ? "manual_admitted" : "admitted",
         ticketId: outcome.ticketId,
         eventId: outcome.eventId,
         entries: outcome.admitted,
         allowance: outcome.allowance,
-        notInPack: outcome.notInPack,
+        notInPack: context.manual === true ? false : outcome.notInPack,
       };
     case "cancelled":
       return {

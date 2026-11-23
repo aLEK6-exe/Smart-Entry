@@ -731,11 +731,13 @@ export function ScannerShell() {
         gateOf: (event) =>
           event === ctxRef.current.eventId ? ctxRef.current.gate : storageGet(gateKey(event)) ?? "",
         unsynced: () => unsyncedScans(),
-        upload: async (event, gate, rows) => {
+        upload: async (event, gate, rows, pending) => {
           const response = await fetch("/api/scan/sync", {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ event, device: ctxRef.current.deviceId, gate, scans: rows }),
+            // 3.5: the phone states its pending count for THIS event — the server never
+            // guesses it (RPT-10 reads the report back on the dashboard's devices panel).
+            body: JSON.stringify({ event, device: ctxRef.current.deviceId, gate, scans: rows, pending }),
           });
           if (!response.ok) throw new Error(`sync failed (${response.status})`);
           return response.text();

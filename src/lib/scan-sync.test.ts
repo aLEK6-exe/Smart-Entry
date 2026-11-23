@@ -104,7 +104,7 @@ function packText(createdAt: string, partial: { tickets?: unknown[]; scans?: unk
 
 type Harness = {
   calls: {
-    upload: Array<{ event: string; gate: string; rows: Record<string, unknown>[] }>;
+    upload: Array<{ event: string; gate: string; rows: Record<string, unknown>[]; pending: number }>;
     delta: Array<{ event: string; since: string | null }>;
     saved: Array<{ event: string; text: string }>;
     marks: Array<{ ids: string[]; at: number }>;
@@ -116,7 +116,7 @@ function harness(options: {
   queue?: ScanRecord[];
   currentEvent?: string | null;
   packTexts?: Record<string, string | null>;
-  upload?: (event: string, gate: string, rows: Record<string, unknown>[]) => Promise<string>;
+  upload?: (event: string, gate: string, rows: Record<string, unknown>[], pending: number) => Promise<string>;
   delta?: (event: string, since: string | null) => Promise<string>;
 } = {}): Harness {
   const calls: Harness["calls"] = { upload: [], delta: [], saved: [], marks: [] };
@@ -128,8 +128,8 @@ function harness(options: {
     unsynced: () => Promise.resolve([...queue]),
     upload:
       options.upload ??
-      ((event, gate, rows) => {
-        calls.upload.push({ event, gate, rows });
+      ((event, gate, rows, pending) => {
+        calls.upload.push({ event, gate, rows, pending });
         return Promise.resolve(syncAnswer(rows.map((r) => ({ id: r.id as string }))));
       }),
     delta:
@@ -202,6 +202,13 @@ describe("toSyncRow (the door's batch row)", () => {
       notInPack: false,
     });
   });
+
+  it("carries the manual word verbatim — the door's case list learned it in Part 1", () => {
+    expect(toSyncRow(row("m", { outcome: "manual_admitted", entries: 2, allowance: 4 }))).toMatchObject({
+      outcome: "manual_admitted",
+      entries: 2,
+    });
+  });
 });
 
 describe("the routes' pure halves", () => {
@@ -215,7 +222,10 @@ describe("the routes' pure halves", () => {
 
   it("reads a good sync request and refuses a wounded one before the door is called", () => {
     const good = { event: EV1, device: DEVICE, gate: "Puerta A", scans: [{ id: "a", scannedAt: 1, outcome: "admitted", entries: 1, notInPack: false }] };
-    expect(readSyncRequest(good)).toEqual({ event: EV1, device: DEVICE, gate: "Puerta A", scans: good.scans });
+    expect(readSyncRequest(good)).toEqual({ event: EV1, device: DEVICE, gate: "Puerta A", scans: good.scans, pending: null });
+    expect(readSyncRequest({ ...good, pending: 3 })).toEqual({ event: EV1, device: DEVICE, gate: "Puerta A", scans: good.scans, pending: 3 });
+    expect(readSyncRequest({ ...good, pending: 0 })).toMatchObject({ pending: 0 });
+    expect(readSyncRequest({ ...good, pending: null })).toMatchObject({ pending: null });
     expect(readSyncRequest({ ...good, event: "not-a-uuid" })).toBeNull();
     expect(readSyncRequest({ ...good, device: "nope" })).toBeNull();
     expect(readSyncRequest({ ...good, gate: 7 })).toBeNull();
@@ -223,6 +233,17 @@ describe("the routes' pure halves", () => {
     expect(readSyncRequest({ ...good, scans: ["no object"] })).toBeNull();
     expect(readSyncRequest("not an object")).toBeNull();
     expect(readSyncRequest(null)).toBeNull();
+  });
+
+  it("refuses a wounded pending report (3.5): a negative, a float, a string — never a count", () => {
+    const good = { event: EV1, device: DEVICE, gate: "Puerta A", scans: [] };
+    expect(readSyncRequest({ ...good, pending: -1 })).toBeNull();
+    expect(readSyncRequest({ ...good, pending: 1.5 })).toBeNull();
+    expect(readSyncRequest({ ...good, pending: "3" })).toBeNull();
+    // The route checks SHAPE only (3.5 decision 5's own words); the door's own 0..99999 bound
+    // answers pending_invalid [22023], which reaches the app as an honest 500.
+    expect(readSyncRequest({ ...good, pending: 100000 })).toMatchObject({ pending: 100000 });
+    expect(readSyncRequest({ ...good, pending: 99999 })).toMatchObject({ pending: 99999 });
   });
 
   it("reads the delta cursor: absent is null (the full delta), a clock is normalized, garbage is refused", () => {
@@ -254,7 +275,7 @@ describe("the doors' answers, read skeptically", () => {
     });
     expect(readDeltaAnswer(good)).toEqual({
       next: "2026-12-02T12:02:00Z",
-      tickets: [{ id: T2, order: ORDER, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false }],
+      tickets: [{ id: T2, order: ORDER, orderRef: null, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false }],
       voided: [T1],
       scans: [{ id: SCAN1, ticket: T2, entries: 1, at: "2026-12-05T23:30:00Z", gate: "Puerta B", staff: "other@hand.test" }],
     });
@@ -276,7 +297,7 @@ describe("mergePackDelta (DECISION 6)", () => {
   it("appends new tickets, sets voided flags and advances the clock; the version stays 1", () => {
     const delta: DeltaDoorAnswer = {
       next: "2026-12-02T12:02:00Z",
-      tickets: [{ id: T2, order: ORDER, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false }],
+      tickets: [{ id: T2, order: ORDER, orderRef: null, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false }],
       voided: [T1],
       scans: [],
     };
@@ -284,8 +305,8 @@ describe("mergePackDelta (DECISION 6)", () => {
     expect(merged.version).toBe(1);
     expect(merged.createdAt).toBe("2026-12-02T12:02:00Z");
     expect(merged.tickets).toEqual([
-      { id: T1, order: ORDER, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: true },
-      { id: T2, order: ORDER, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false },
+      { id: T1, order: ORDER, orderRef: null, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: true },
+      { id: T2, order: ORDER, orderRef: null, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false },
     ]);
   });
 
@@ -308,7 +329,7 @@ describe("mergePackDelta (DECISION 6)", () => {
   it("does not append a ticket the pack already holds, and the write/read round trip keeps the merged shape whole", () => {
     const delta: DeltaDoorAnswer = {
       next: "2026-12-02T12:02:00Z",
-      tickets: [{ id: T1, order: ORDER, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: false }],
+      tickets: [{ id: T1, order: ORDER, orderRef: null, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: false }],
       voided: [],
       scans: [{ id: SCAN1, ticket: T1, entries: 1, at: "2026-12-05T23:30:00Z", gate: "Puerta A", staff: "staff@hand.test" }],
     };
@@ -351,8 +372,10 @@ describe("runSyncCycle", () => {
     });
     const report = await runSyncCycle(ports);
 
-    // Two events, two door calls — the current event first.
+    // Two events, two door calls — the current event first. Each call states this event's
+    // queue length at upload time (3.5's report: the phone's own truth, the server's stamp).
     expect(calls.upload.map((call) => call.event)).toEqual([EV1, EV2]);
+    expect(calls.upload.map((call) => call.pending)).toEqual([1, 1]);
     expect(calls.upload[0]?.rows).toEqual([toSyncRow(r1)]);
     expect(calls.upload[0]?.gate).toBe("Puerta A");
     // Only the event with a stored pack gets the delta; since IS the pack's createdAt.
@@ -425,6 +448,9 @@ describe("runSyncCycle", () => {
     expect(calls.upload).toHaveLength(2);
     expect(calls.upload[0]?.rows).toHaveLength(SYNC_BATCH_MAX);
     expect(calls.upload[1]?.rows).toHaveLength(1);
+    // The pending report is the queue's length at upload time — the rows mark only after
+    // every batch lands, so both calls state the same moment-in-time count.
+    expect(calls.upload.map((call) => call.pending)).toEqual([SYNC_BATCH_MAX + 1, SYNC_BATCH_MAX + 1]);
   });
 
   it("stamps the device on the free ride: an empty current event still calls once, deltas and merges", async () => {
@@ -434,7 +460,8 @@ describe("runSyncCycle", () => {
       packTexts: { [EV1]: packText("2026-12-02T12:00:00Z") },
     });
     const report = await runSyncCycle(ports);
-    expect(calls.upload).toEqual([{ event: EV1, gate: "Puerta A", rows: [] }]);
+    // An empty queue reports 0 — the drained counter, never a silent column.
+    expect(calls.upload).toEqual([{ event: EV1, gate: "Puerta A", rows: [], pending: 0 }]);
     expect(calls.saved).toHaveLength(1);
     expect(calls.marks).toEqual([]);
     expect(report).toMatchObject({ events: [EV1], uploaded: 0, merged: [EV1], pending: 0 });

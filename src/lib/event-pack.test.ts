@@ -37,8 +37,8 @@ function goodPack(): Record<string, unknown> {
       { id: ID.typeB, name: "VIP", perk: "bebida incluida" },
     ],
     tickets: [
-      { id: ID.ticketA, order: ID.orderA, type: ID.typeA, holder: "Ana EP", entries: 1, used: 0, voided: false },
-      { id: ID.ticketB, order: ID.orderB, type: ID.typeA, holder: "Familia EP", entries: 3, used: 2, voided: true },
+      { id: ID.ticketA, order: ID.orderA, order_ref: "5CR46F5G", type: ID.typeA, holder: "Ana EP", entries: 1, used: 0, voided: false },
+      { id: ID.ticketB, order: ID.orderB, order_ref: "8YCW2Q4B", type: ID.typeA, holder: "Familia EP", entries: 3, used: 2, voided: true },
     ],
     scans: [
       { ticket: ID.ticketA, entries: 1, at: "2026-12-06T01:00:00.000Z", gate: "Puerta A", staff: "owner@hand.test" },
@@ -88,6 +88,7 @@ describe("readEventPack", () => {
     expect(p.tickets[1]).toEqual({
       id: ID.ticketB,
       order: ID.orderB,
+      orderRef: "8YCW2Q4B",
       type: ID.typeA,
       holder: "Familia EP",
       entries: 3,
@@ -195,6 +196,43 @@ describe("readEventPack", () => {
     // The SECOND row is the bad one: the reader must not return the first and drop the rest.
     tickets[1] = { ...tickets[1], entries: -3 };
     expect(readEventPack(textOf(body))).toBeNull();
+  });
+});
+
+describe("order_ref (3.5's optional handle: the manual lookup's second grip)", () => {
+  it("rides the ticket as the human reference, one word, no version bump", () => {
+    const pack = readEventPack(textOf(goodPack())) as EventPack;
+    expect(pack.tickets[0]?.orderRef).toBe("5CR46F5G");
+  });
+
+  it("reads a pack downloaded BEFORE 3.5 (no order_ref anywhere) with null refs — the honest nothing, never a failed read", () => {
+    const body = goodPack();
+    for (const ticket of body.tickets as Record<string, unknown>[]) {
+      delete ticket.order_ref;
+    }
+    const pack = readEventPack(textOf(body)) as EventPack;
+    expect(pack.tickets.map((ticket) => ticket.orderRef)).toEqual([null, null]);
+  });
+
+  it("accepts an explicit null and refuses a wounded ref (a number, an empty string) — present, it must be a word", () => {
+    expect(readEventPack(withRow("tickets", "order_ref", null))?.tickets[0]?.orderRef).toBeNull();
+    expect(readEventPack(withRow("tickets", "order_ref", 7))).toBeNull();
+    expect(readEventPack(withRow("tickets", "order_ref", ""))).toBeNull();
+    expect(readEventPack(withRow("tickets", "order_ref", "two\nlines"))).toBeNull();
+  });
+
+  it("survives the merge's write/read round trip with its value and its honest null alike", () => {
+    const pack = readEventPack(textOf(goodPack())) as EventPack;
+    const again = readEventPack(writeEventPack(pack)) as EventPack;
+    expect(again.tickets.map((ticket) => ticket.orderRef)).toEqual(["5CR46F5G", "8YCW2Q4B"]);
+    // A pre-3.5 ticket merged forward keeps null — never invented, never dropped.
+    const before = goodPack();
+    const firstTicket = (before.tickets as Record<string, unknown>[])[0];
+    if (firstTicket === undefined) throw new Error("fixture: the good pack ships tickets");
+    delete firstTicket.order_ref;
+    const old = readEventPack(textOf(before)) as EventPack;
+    expect(readEventPack(writeEventPack(old))?.tickets[0]?.orderRef).toBeNull();
+    expect(writeEventPack(old)).toContain('"order_ref":null');
   });
 });
 
