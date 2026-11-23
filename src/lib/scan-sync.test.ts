@@ -1,0 +1,474 @@
+// 3.4 Part 2: tests of the sync engine (src/lib/scan-sync.ts) — the grouping (two events →
+// two door calls), the failure discipline (a failure anywhere leaves the queue untouched and
+// the pack unrewritten), the merge (append / void / dedupe / parse failure → the old pack),
+// the routes' pure halves (the request shape and the door's error mapping), and the batch
+// cap the door pinned in its own header. The cycle's I/O arrives as fakes through the same
+// ports the shell injects, so these tests drive the real rules without a browser.
+
+import { describe, expect, it } from "vitest";
+import { readEventPack, writeEventPack, type EventPack } from "@/lib/event-pack";
+import type { ScanRecord } from "@/lib/scan-decision";
+import {
+  groupUnsyncedByEvent,
+  mergeConflicts,
+  mergePackDelta,
+  parseSince,
+  readDeltaAnswer,
+  readSyncAnswer,
+  readSyncRequest,
+  resolveConflicts,
+  runSyncCycle,
+  scanDoorStatus,
+  SYNC_BATCH_MAX,
+  toSyncRow,
+  type DeltaDoorAnswer,
+  type SyncCyclePorts,
+} from "@/lib/scan-sync";
+
+const DEVICE = "00000000-0000-0000-0000-00000000d001";
+const EV1 = "11111111-1111-4111-8111-111111111111";
+const EV2 = "22222222-2222-4222-8222-222222222222";
+const T1 = "00000000-0000-0000-0000-0000000000a1";
+const T2 = "00000000-0000-0000-0000-0000000000a2";
+const ORDER = "00000000-0000-0000-0000-0000000000b1";
+const TYPE = "00000000-0000-0000-0000-0000000000c1";
+const ORG = "00000000-0000-0000-0000-0000000000e1";
+const SCAN1 = "00000000-0000-0000-0000-0000000000f1";
+const SCAN2 = "00000000-0000-0000-0000-0000000000f2";
+// The queue's rows carry REAL scan ids (the phone mints uuids), because the door's answer
+// names them back and the skeptical reader vouches for uuids only.
+const R1 = "00000000-0000-0000-0000-000000000011";
+const R2 = "00000000-0000-0000-0000-000000000012";
+const R3 = "00000000-0000-0000-0000-000000000013";
+const rowId = (index: number) => `00000000-0000-0000-0000-${String(index).padStart(12, "0")}`;
+
+function row(id: string, partial: Partial<ScanRecord> = {}): ScanRecord {
+  return {
+    id,
+    scannedAt: 1000,
+    outcome: "admitted",
+    ticketId: T1,
+    eventId: EV1,
+    entries: 1,
+    allowance: 1,
+    notInPack: false,
+    gate: "Puerta A",
+    staff: "staff@hand.test",
+    deviceId: DEVICE,
+    ...partial,
+  };
+}
+
+/** The rows are `unknown` on purpose: several call sites feed WOUNDED bodies (a string where
+ *  the door says boolean, a scan without its id) and the reader must refuse them — the
+ *  helper types the wire, not the door's promise. */
+function syncAnswer(scans: Array<{ id: string; stored?: unknown; over_limit?: unknown }>): string {
+  return JSON.stringify({
+    next: "2026-12-02T12:01:00Z",
+    scans: scans.map((scan) => ({ id: scan.id, stored: scan.stored ?? true, over_limit: scan.over_limit ?? false })),
+  });
+}
+
+function deltaAnswer(next: string, partial: { tickets?: unknown[]; voided?: unknown[]; scans?: unknown[] } = {}): string {
+  return JSON.stringify({
+    next,
+    tickets: partial.tickets ?? [],
+    voided: partial.voided ?? [],
+    scans: partial.scans ?? [],
+  });
+}
+
+/** A pack the skeptical reader vouches for, as the store keeps it (raw wire text). */
+function packText(createdAt: string, partial: { tickets?: unknown[]; scans?: unknown[] } = {}): string {
+  return JSON.stringify({
+    version: 1,
+    created_at: createdAt,
+    event: {
+      id: EV1,
+      org: ORG,
+      org_name: "Hand Org",
+      title: "Hand Both",
+      starts_at: "2026-12-05T23:00:00Z",
+      ends_at: "2026-12-06T06:00:00Z",
+      timezone: "America/Asuncion",
+    },
+    keys: [],
+    types: [{ id: TYPE, name: "General", perk: null }],
+    tickets:
+      partial.tickets ?? [
+        { id: T1, order: ORDER, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: false },
+      ],
+    scans: partial.scans ?? [],
+  });
+}
+
+type Harness = {
+  calls: {
+    upload: Array<{ event: string; gate: string; rows: Record<string, unknown>[] }>;
+    delta: Array<{ event: string; since: string | null }>;
+    saved: Array<{ event: string; text: string }>;
+    marks: Array<{ ids: string[]; at: number }>;
+  };
+  ports: SyncCyclePorts;
+};
+
+function harness(options: {
+  queue?: ScanRecord[];
+  currentEvent?: string | null;
+  packTexts?: Record<string, string | null>;
+  upload?: (event: string, gate: string, rows: Record<string, unknown>[]) => Promise<string>;
+  delta?: (event: string, since: string | null) => Promise<string>;
+} = {}): Harness {
+  const calls: Harness["calls"] = { upload: [], delta: [], saved: [], marks: [] };
+  let queue = [...(options.queue ?? [])];
+  const ports: SyncCyclePorts = {
+    device: DEVICE,
+    currentEvent: options.currentEvent ?? null,
+    gateOf: () => "Puerta A",
+    unsynced: () => Promise.resolve([...queue]),
+    upload:
+      options.upload ??
+      ((event, gate, rows) => {
+        calls.upload.push({ event, gate, rows });
+        return Promise.resolve(syncAnswer(rows.map((r) => ({ id: r.id as string }))));
+      }),
+    delta:
+      options.delta ??
+      ((event, since) => {
+        calls.delta.push({ event, since });
+        return Promise.resolve(deltaAnswer("2026-12-02T12:02:00Z"));
+      }),
+    packText: (event) => Promise.resolve(options.packTexts?.[event] ?? null),
+    savePack: (event, text) => {
+      calls.saved.push({ event, text });
+      return Promise.resolve();
+    },
+    // The fake's mark mirrors the real store's: a marked row leaves the pending queue.
+    markSynced: (ids) => {
+      calls.marks.push({ ids, at: Date.now() });
+      queue = queue.filter((candidate) => !ids.includes(candidate.id));
+      return Promise.resolve();
+    },
+  };
+  return { calls, ports };
+}
+
+describe("groupUnsyncedByEvent (one door call per event)", () => {
+  it("groups two events into two groups, the current event first", () => {
+    const groups = groupUnsyncedByEvent(
+      [row("a", { eventId: EV2 }), row("b"), row("c", { eventId: EV2 })],
+      EV1,
+    );
+    expect(groups.map((group) => group.event)).toEqual([EV1, EV2]);
+    expect(groups[0]?.rows.map((r) => r.id)).toEqual(["b"]);
+    expect(groups[1]?.rows.map((r) => r.id)).toEqual(["a", "c"]);
+  });
+
+  it("rides rows without an event on the current event's group (the red reads' only honest home)", () => {
+    const red = row("r", { outcome: "invalid", ticketId: null, eventId: null, entries: 0, allowance: null });
+    const groups = groupUnsyncedByEvent([red], EV1);
+    expect(groups).toEqual([{ event: EV1, rows: [red] }]);
+  });
+
+  it("holds eventless rows back when there is no current event — pending, never discarded", () => {
+    expect(groupUnsyncedByEvent([row("r", { eventId: null })], null)).toEqual([]);
+  });
+
+  it("keeps the current event as a group even when it has no rows (the ~15 s free stamp)", () => {
+    const groups = groupUnsyncedByEvent([row("a", { eventId: EV2 })], EV1);
+    expect(groups.map((group) => group.event)).toEqual([EV1, EV2]);
+    expect(groups[0]?.rows).toEqual([]);
+  });
+});
+
+describe("toSyncRow (the door's batch row)", () => {
+  it("carries the five required keys and omits every null field (the door's optional keys must be the right jsonb type)", () => {
+    expect(toSyncRow(row("a"))).toEqual({
+      id: "a",
+      scannedAt: 1000,
+      outcome: "admitted",
+      entries: 1,
+      notInPack: false,
+      ticketId: T1,
+      eventId: EV1,
+      gate: "Puerta A",
+      staff: "staff@hand.test",
+    });
+    expect(toSyncRow(row("r", { outcome: "forged", ticketId: null, eventId: null, entries: 0, allowance: null, gate: null, staff: null }))).toEqual({
+      id: "r",
+      scannedAt: 1000,
+      outcome: "forged",
+      entries: 0,
+      notInPack: false,
+    });
+  });
+});
+
+describe("the routes' pure halves", () => {
+  it("maps the door's words to status codes exactly the pack route's way", () => {
+    expect(scanDoorStatus("28000")).toBe(401);
+    expect(scanDoorStatus("42501")).toBe(403);
+    expect(scanDoorStatus("22023")).toBe(500);
+    expect(scanDoorStatus("P0002")).toBe(500);
+    expect(scanDoorStatus("whatever")).toBe(500);
+  });
+
+  it("reads a good sync request and refuses a wounded one before the door is called", () => {
+    const good = { event: EV1, device: DEVICE, gate: "Puerta A", scans: [{ id: "a", scannedAt: 1, outcome: "admitted", entries: 1, notInPack: false }] };
+    expect(readSyncRequest(good)).toEqual({ event: EV1, device: DEVICE, gate: "Puerta A", scans: good.scans });
+    expect(readSyncRequest({ ...good, event: "not-a-uuid" })).toBeNull();
+    expect(readSyncRequest({ ...good, device: "nope" })).toBeNull();
+    expect(readSyncRequest({ ...good, gate: 7 })).toBeNull();
+    expect(readSyncRequest({ ...good, scans: "no array" })).toBeNull();
+    expect(readSyncRequest({ ...good, scans: ["no object"] })).toBeNull();
+    expect(readSyncRequest("not an object")).toBeNull();
+    expect(readSyncRequest(null)).toBeNull();
+  });
+
+  it("reads the delta cursor: absent is null (the full delta), a clock is normalized, garbage is refused", () => {
+    expect(parseSince(null)).toEqual({ ok: true, since: null });
+    expect(parseSince("")).toEqual({ ok: true, since: null });
+    expect(parseSince("2026-12-02T12:00:00+00:00")).toEqual({ ok: true, since: "2026-12-02T12:00:00.000Z" });
+    expect(parseSince("next Friday")).toEqual({ ok: false });
+  });
+});
+
+describe("the doors' answers, read skeptically", () => {
+  it("reads sync_scans' answer; a wounded body reads as a failed sync, never half an answer", () => {
+    expect(readSyncAnswer(syncAnswer([{ id: SCAN1, stored: true, over_limit: true }]))).toEqual({
+      next: "2026-12-02T12:01:00Z",
+      scans: [{ id: SCAN1, stored: true, overLimit: true }],
+    });
+    expect(readSyncAnswer("not json")).toBeNull();
+    expect(readSyncAnswer(syncAnswer([{ id: SCAN1 }]).replace("12:01:00", "soon"))).toBeNull();
+    expect(readSyncAnswer(JSON.stringify({ next: "2026-12-02T12:01:00Z" }))).toBeNull();
+    expect(readSyncAnswer(syncAnswer([{ id: "nope" }]))).toBeNull();
+    expect(readSyncAnswer(syncAnswer([{ id: SCAN1, stored: "yes" }]))).toBeNull();
+  });
+
+  it("reads a delta; every scan MUST carry its own id (the merge dedupes by exactly it)", () => {
+    const good = deltaAnswer("2026-12-02T12:02:00Z", {
+      tickets: [{ id: T2, order: ORDER, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false }],
+      voided: [T1],
+      scans: [{ id: SCAN1, ticket: T2, entries: 1, at: "2026-12-05T23:30:00Z", gate: "Puerta B", staff: "other@hand.test" }],
+    });
+    expect(readDeltaAnswer(good)).toEqual({
+      next: "2026-12-02T12:02:00Z",
+      tickets: [{ id: T2, order: ORDER, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false }],
+      voided: [T1],
+      scans: [{ id: SCAN1, ticket: T2, entries: 1, at: "2026-12-05T23:30:00Z", gate: "Puerta B", staff: "other@hand.test" }],
+    });
+    expect(readDeltaAnswer("not json")).toBeNull();
+    // A scan without its id: not the delta door's shape.
+    expect(
+      readDeltaAnswer(deltaAnswer("2026-12-02T12:02:00Z", { scans: [{ ticket: T2, entries: 1, at: "2026-12-05T23:30:00Z", gate: null, staff: null }] })),
+    ).toBeNull();
+    expect(
+      readDeltaAnswer(deltaAnswer("2026-12-02T12:02:00Z", { tickets: [{ id: T2, order: ORDER, type: TYPE, holder: "", entries: 2, used: 0, voided: false }] })),
+    ).toBeNull();
+    expect(readDeltaAnswer(deltaAnswer("2026-12-02T12:02:00Z", { voided: ["nope"] }))).toBeNull();
+  });
+});
+
+describe("mergePackDelta (DECISION 6)", () => {
+  const pack = (): EventPack => readEventPack(packText("2026-12-02T12:00:00Z")) as EventPack;
+
+  it("appends new tickets, sets voided flags and advances the clock; the version stays 1", () => {
+    const delta: DeltaDoorAnswer = {
+      next: "2026-12-02T12:02:00Z",
+      tickets: [{ id: T2, order: ORDER, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false }],
+      voided: [T1],
+      scans: [],
+    };
+    const merged = mergePackDelta(pack(), delta);
+    expect(merged.version).toBe(1);
+    expect(merged.createdAt).toBe("2026-12-02T12:02:00Z");
+    expect(merged.tickets).toEqual([
+      { id: T1, order: ORDER, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: true },
+      { id: T2, order: ORDER, type: TYPE, holder: "Bo", entries: 2, used: 0, voided: false },
+    ]);
+  });
+
+  it("appends scans deduped by id: merging the same delta twice adds each scan once", () => {
+    const delta: DeltaDoorAnswer = {
+      next: "2026-12-02T12:02:00Z",
+      tickets: [],
+      voided: [],
+      scans: [
+        { id: SCAN1, ticket: T1, entries: 1, at: "2026-12-05T23:30:00Z", gate: "Puerta B", staff: null },
+        { id: SCAN2, ticket: null, entries: 2, at: "2026-12-05T23:40:00Z", gate: null, staff: null },
+      ],
+    };
+    const once = mergePackDelta(pack(), delta);
+    expect(once.scans).toHaveLength(2);
+    const twice = mergePackDelta(once, delta);
+    expect(twice.scans).toHaveLength(2);
+  });
+
+  it("does not append a ticket the pack already holds, and the write/read round trip keeps the merged shape whole", () => {
+    const delta: DeltaDoorAnswer = {
+      next: "2026-12-02T12:02:00Z",
+      tickets: [{ id: T1, order: ORDER, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: false }],
+      voided: [],
+      scans: [{ id: SCAN1, ticket: T1, entries: 1, at: "2026-12-05T23:30:00Z", gate: "Puerta A", staff: "staff@hand.test" }],
+    };
+    const merged = mergePackDelta(pack(), delta);
+    expect(merged.tickets).toHaveLength(1);
+    // The stored pack stays the door's WIRE format: the writer is readEventPack's inverse,
+    // scan ids included (the next merge dedupes by exactly them).
+    expect(readEventPack(writeEventPack(merged))).toEqual(merged);
+  });
+});
+
+describe("resolveConflicts / mergeConflicts (DECISION 8)", () => {
+  it("names the ticket: the pack's holder when it knows it, the short id when it does not", () => {
+    const pack = readEventPack(packText("2026-12-02T12:00:00Z"));
+    expect(resolveConflicts([T1, T2], pack)).toEqual([
+      { ticketId: T1, holder: "Ana" },
+      { ticketId: T2, holder: null },
+    ]);
+    expect(resolveConflicts([T1], null)).toEqual([{ ticketId: T1, holder: null }]);
+  });
+
+  it("accumulates for the visit — a quiet tick never clears what the door flagged", () => {
+    const known = [{ ticketId: T1, holder: "Ana" }];
+    expect(mergeConflicts(known, [])).toEqual(known);
+    expect(mergeConflicts(known, [{ ticketId: T1, holder: "Ana" }, { ticketId: T2, holder: null }])).toEqual([
+      { ticketId: T1, holder: "Ana" },
+      { ticketId: T2, holder: null },
+    ]);
+  });
+});
+
+describe("runSyncCycle", () => {
+  it("runs the whole cycle per event: upload, then the delta since the pack's createdAt, then the save, then the marks", async () => {
+    const r1 = row(R1);
+    const r2 = row(R2, { eventId: EV2, ticketId: T2 });
+    const { calls, ports } = harness({
+      queue: [r1, r2],
+      currentEvent: EV1,
+      packTexts: { [EV1]: packText("2026-12-02T12:00:00Z") },
+    });
+    const report = await runSyncCycle(ports);
+
+    // Two events, two door calls — the current event first.
+    expect(calls.upload.map((call) => call.event)).toEqual([EV1, EV2]);
+    expect(calls.upload[0]?.rows).toEqual([toSyncRow(r1)]);
+    expect(calls.upload[0]?.gate).toBe("Puerta A");
+    // Only the event with a stored pack gets the delta; since IS the pack's createdAt.
+    expect(calls.delta).toEqual([{ event: EV1, since: "2026-12-02T12:00:00Z" }]);
+    // The merged pack is saved whole, its clock advanced to the delta's next.
+    expect(calls.saved).toHaveLength(1);
+    expect(readEventPack(calls.saved[0]?.text ?? "")?.createdAt).toBe("2026-12-02T12:02:00Z");
+    // The marks follow the save, one call per event.
+    expect(calls.marks.map((mark) => mark.ids)).toEqual([[R1], [R2]]);
+    expect(report).toMatchObject({
+      events: [EV1, EV2],
+      uploaded: 2,
+      merged: [EV1],
+      conflicts: [],
+      failed: 0,
+      lastSync: "2026-12-02T12:02:00Z",
+      pending: 0,
+    });
+  });
+
+  it("leaves the queue and the pack untouched when the upload fails — the next tick retries free", async () => {
+    const { calls, ports } = harness({
+      queue: [row(R1)],
+      currentEvent: EV1,
+      packTexts: { [EV1]: packText("2026-12-02T12:00:00Z") },
+      upload: () => Promise.reject(new Error("offline")),
+    });
+    const report = await runSyncCycle(ports);
+    expect(calls.delta).toEqual([]);
+    expect(calls.saved).toEqual([]);
+    expect(calls.marks).toEqual([]);
+    expect(report).toMatchObject({ events: [], uploaded: 0, merged: [], failed: 1, lastSync: null, pending: 1 });
+  });
+
+  it("leaves the queue and the pack untouched when the delta fails, or its answer will not parse", async () => {
+    for (const delta of [
+      (): Promise<string> => Promise.reject(new Error("offline")),
+      (): Promise<string> => Promise.resolve("not the door's answer"),
+    ]) {
+      const { calls, ports } = harness({
+        queue: [row(R1)],
+        currentEvent: EV1,
+        packTexts: { [EV1]: packText("2026-12-02T12:00:00Z") },
+        delta,
+      });
+      const report = await runSyncCycle(ports);
+      expect(calls.saved).toEqual([]);
+      expect(calls.marks).toEqual([]);
+      expect(report).toMatchObject({ failed: 1, pending: 1, lastSync: null });
+    }
+  });
+
+  it("treats a pack that will not parse as nothing to merge into — rows still mark, no pack write", async () => {
+    const { calls, ports } = harness({
+      queue: [row(R1)],
+      currentEvent: EV1,
+      packTexts: { [EV1]: "{corrupted" },
+    });
+    const report = await runSyncCycle(ports);
+    expect(calls.delta).toEqual([]);
+    expect(calls.saved).toEqual([]);
+    expect(calls.marks.map((mark) => mark.ids)).toEqual([[R1]]);
+    expect(report).toMatchObject({ events: [EV1], merged: [], failed: 0, pending: 0, lastSync: "2026-12-02T12:01:00Z" });
+  });
+
+  it("pages the door's own cap: 501 rows of one event ride two calls", async () => {
+    const rows = Array.from({ length: SYNC_BATCH_MAX + 1 }, (_, index) => row(rowId(index)));
+    const { calls, ports } = harness({ queue: rows, currentEvent: EV1 });
+    await runSyncCycle(ports);
+    expect(calls.upload).toHaveLength(2);
+    expect(calls.upload[0]?.rows).toHaveLength(SYNC_BATCH_MAX);
+    expect(calls.upload[1]?.rows).toHaveLength(1);
+  });
+
+  it("stamps the device on the free ride: an empty current event still calls once, deltas and merges", async () => {
+    const { calls, ports } = harness({
+      queue: [],
+      currentEvent: EV1,
+      packTexts: { [EV1]: packText("2026-12-02T12:00:00Z") },
+    });
+    const report = await runSyncCycle(ports);
+    expect(calls.upload).toEqual([{ event: EV1, gate: "Puerta A", rows: [] }]);
+    expect(calls.saved).toHaveLength(1);
+    expect(calls.marks).toEqual([]);
+    expect(report).toMatchObject({ events: [EV1], uploaded: 0, merged: [EV1], pending: 0 });
+  });
+
+  it("collects the conflicts the door flagged, mapped to the phone's own tickets, deduped", async () => {
+    const r1 = row(R1);
+    const r2 = row(R2);
+    const r3 = row(R3, { ticketId: null });
+    const { ports } = harness({
+      queue: [r1, r2, r3],
+      currentEvent: EV1,
+      upload: (_event, _gate, rows) =>
+        Promise.resolve(
+          syncAnswer(
+            rows.map((candidate) => ({
+              id: candidate.id as string,
+              over_limit: candidate.id !== R3,
+            })),
+          ),
+        ),
+    });
+    const report = await runSyncCycle(ports);
+    expect(report.conflicts).toEqual([T1]);
+  });
+
+  it("uploads an event with rows but no pack without a delta, and still marks its rows", async () => {
+    const r2 = row(R2, { eventId: EV2, ticketId: T2 });
+    const { calls, ports } = harness({ queue: [r2], currentEvent: EV1 });
+    const report = await runSyncCycle(ports);
+    expect(calls.upload.map((call) => call.event)).toEqual([EV1, EV2]);
+    expect(calls.delta).toEqual([]);
+    expect(calls.saved).toEqual([]);
+    expect(calls.marks.map((mark) => mark.ids)).toEqual([[R2]]);
+    expect(report.merged).toEqual([]);
+  });
+});

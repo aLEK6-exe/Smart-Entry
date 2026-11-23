@@ -7,11 +7,16 @@
 // the only interpreter, so a corrupted pack reads as "no pack", never half a pack. Both
 // stores are created behind contains() guards, so a v1 phone upgrades in place and keeps its
 // unsynced scans.
+//
+// Version 3 (3.4 Part 2) adds the syncedAt index and the sync's two log operations:
+// unsyncedScans() (the pending queue — every row the door has not confirmed) and
+// markSynced(ids, at). Rows written before 3.4 carry no syncedAt field at all; undefined and
+// null both read as pending, which is correct — the door has never confirmed them.
 
 import type { ScanRecord } from "@/lib/scan-decision";
 
 const DB_NAME = "smartentry-scanner";
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 const STORE = "scans";
 const PACKS = "packs";
 
@@ -33,6 +38,14 @@ function openDb(): Promise<IDBDatabase> {
         const store = db.createObjectStore(STORE, { keyPath: "id" });
         store.createIndex("ticketId", "ticketId");
         store.createIndex("scannedAt", "scannedAt");
+        store.createIndex("syncedAt", "syncedAt");
+      } else {
+        // A v2 phone upgrading in place: the scans store already exists, the syncedAt index
+        // does not. The version-change transaction is the only safe place to add it.
+        const store = request.transaction?.objectStore(STORE);
+        if (store !== undefined && !store.indexNames.contains("syncedAt")) {
+          store.createIndex("syncedAt", "syncedAt");
+        }
       }
       if (!db.objectStoreNames.contains(PACKS)) {
         db.createObjectStore(PACKS, { keyPath: "eventId" });
@@ -112,6 +125,39 @@ export async function clearScans(): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite");
   tx.objectStore(STORE).clear();
+  await complete(tx);
+}
+
+// ---------------------------------------------------------------------------
+// The sync's two log operations (3.4 Part 2).
+
+/** The PENDING queue: every row the door has not confirmed (SCN-20's badge counts it).
+ *  The syncedAt index cannot answer this set honestly — a row written before 3.4 carries no
+ *  field at all and therefore sits OUTSIDE the index (undefined and null both mean pending) —
+ *  so the honest read is the whole log, filtered. */
+export async function unsyncedScans(): Promise<ScanRecord[]> {
+  const db = await openDb();
+  const rows = await result(db.transaction(STORE, "readonly").objectStore(STORE).getAll());
+  return (rows as ScanRecord[]).filter((row) => row.syncedAt == null);
+}
+
+/** Marks rows the door confirmed, all-or-nothing in ONE transaction. A row that no longer
+ *  exists (a Clear ran between the read and the mark) is skipped — the log's truth wins.
+ *  The put is issued inside each get's success handler, the one place the transaction is
+ *  guaranteed still active; awaiting between requests would risk an auto-commit. */
+export async function markSynced(ids: string[], at: number): Promise<void> {
+  if (ids.length === 0) return;
+  const db = await openDb();
+  const tx = db.transaction(STORE, "readwrite", { durability: "strict" });
+  const store = tx.objectStore(STORE);
+  for (const id of ids) {
+    const getRequest = store.get(id);
+    getRequest.onsuccess = () => {
+      if (getRequest.result !== undefined) {
+        store.put({ ...(getRequest.result as ScanRecord), syncedAt: at });
+      }
+    };
+  }
   await complete(tx);
 }
 

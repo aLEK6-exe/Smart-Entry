@@ -15,14 +15,16 @@
 // drift between the tabs. The Setup tab's own behavior is unchanged (3.2's tick stands):
 // only the state's home moved.
 
-import { useCallback, useEffect, useState, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { readEventPack, type EventPack } from "@/lib/event-pack";
-import { readPack, savePack, type StoredPack } from "@/lib/scan-db";
+import { markSynced, readPack, savePack, unsyncedScans, type StoredPack } from "@/lib/scan-db";
+import { mergeConflicts, resolveConflicts, runSyncCycle, SYNC_INTERVAL_MS, type ConflictTicket } from "@/lib/scan-sync";
 import { SCAN_GUIDE, installSteps, type GuideLang } from "@/lib/scan-guide";
 import type { ScanEvent, ScanEventsResponse } from "@/app/api/scan/events/route";
 import { GuideSections, GuideText } from "@/components/scan-guide-view";
 import { ScanView } from "./scan-view";
+import { LastSyncLine, PendingBadge } from "./sync-ui";
 
 const CACHE_NAME = "scan-shell-v1";
 const MB = 1024 * 1024;
@@ -30,9 +32,12 @@ const MB = 1024 * 1024;
 // The selected event and the gate live in localStorage: a device preference, not data
 // (3.2's DECISION 6). The gate is remembered PER EVENT — a staff member's "Puerta A" on one
 // event says nothing about the next. The DEVICE ID (3.3, DECISION 8) is minted once and kept
-// forever: 3.4's sync and 3.5's multi-device view name this phone by it.
+// forever: 3.4's sync and 3.5's multi-device view name this phone by it. The LAST SYNC clock
+// (3.4) is kept the same way, so a phone that reloads offline still says when it last
+// reached the server.
 const EVENT_KEY = "scan.event";
 const DEVICE_KEY = "scan.device";
+const LAST_SYNC_KEY = "scan.lastsync";
 const gateKey = (eventId: string) => `scan.gate.${eventId}`;
 
 function storageGet(key: string): string | null {
@@ -81,6 +86,24 @@ function packStateOf(stored: StoredPack | null): PackState {
   };
 }
 
+/** The sync surface (3.4 Part 2): the pending badge's count (SCN-20), the last successful
+ * cycle's clock, this phone's own conflicts (DECISION 8's banner), and the two control
+ * flags the Sync now press needs. ONE state, owned by the shell like the rest of the
+ * context — the Scan tab reads the badge count, the conflicts and the Clear warning's
+ * number; the Setup tab reads them all plus busy and error. */
+export type SyncState = {
+  /** Rows waiting for the server; null before the first read. */
+  pending: number | null;
+  /** The door's clock of the last successful cycle, ISO; null when this visit has none. */
+  lastSync: string | null;
+  /** This phone's own over-limit tickets — the amber banner, never auto-cleared. */
+  conflicts: ConflictTicket[];
+  /** A cycle is running (the Sync now press waits it out). */
+  busy: boolean;
+  /** One honest line when the last cycle failed; the retry is automatic. */
+  error: string | null;
+};
+
 /** The scan context both tabs share (3.3, DECISION 4). The pack is the Scan tab's whole world:
  * the event, the keys and the revocation list in one parsed object. */
 export type ScanCtx = {
@@ -91,6 +114,8 @@ export type ScanCtx = {
   eventId: string | null;
   gate: string;
   pack: PackState;
+  /** 3.4's sync surface — see SyncState. Scan reads it; the shell writes it. */
+  sync: SyncState;
 };
 
 type SetupProps = {
@@ -98,6 +123,8 @@ type SetupProps = {
   update: (patch: Partial<ScanCtx>) => void;
   /** Re-reads the selected event's pack from IndexedDB into the context. */
   refreshPack: (eventId: string) => Promise<void>;
+  /** Runs one sync cycle now (the Sync now press; also fired after a successful Prepare). */
+  syncNow: () => void;
 };
 
 /** The events route's answer, checked row by row: any row that is not the shape fails the
@@ -234,7 +261,7 @@ function Row({ tone, label, detail }: { tone: Tone; label: string; detail?: stri
   );
 }
 
-function SetupPanel({ ctx, update, refreshPack }: SetupProps) {
+function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
   const standalone = useSyncExternalStore(subscribeStandalone, isStandalone, () => false);
   const secure = useSyncExternalStore(
     subscribeNothing,
@@ -340,6 +367,31 @@ function SetupPanel({ ctx, update, refreshPack }: SetupProps) {
     if (eventId !== null) storageSet(gateKey(eventId), value);
   }
 
+  /** SCN-20: warn before logout while scans are pending. The rows stay in IndexedDB either
+   *  way — the warn is honest about the wait, not about loss: they upload after the next
+   *  sign-in. The route ends the cookie session; a reload re-reads the account row. */
+  async function signOutTap() {
+    const pending = ctx.sync.pending ?? 0;
+    if (
+      pending > 0 &&
+      !window.confirm(
+        `${pending} scan${pending === 1 ? "" : "s"} still waiting to sync. Sign out anyway? They stay on this phone and upload after you sign in again.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      const response = await fetch("/api/scan/signout", { method: "POST" });
+      if (response.ok) {
+        window.location.reload();
+        return;
+      }
+      setMessage("Sign out failed — check the connection and try again.");
+    } catch {
+      setMessage("Sign out failed — check the connection and try again.");
+    }
+  }
+
   async function prepare() {
     setBusy(true);
     setMessage(null);
@@ -365,6 +417,10 @@ function SetupPanel({ ctx, update, refreshPack }: SetupProps) {
         await savePack(eventId, text);
         await refreshPack(eventId);
         packNote = ` Event pack saved: ${parsed.tickets.length} tickets.`;
+        // The fresh pack IS the server's truth (it ships every admission it holds), so the
+        // cycle that follows reconciles the phone's own queue against it: rows the door
+        // already held get their marks, and the pack, the queue and the ladder agree again.
+        syncNow();
       }
       setMessage(
         failed === 0
@@ -387,9 +443,15 @@ function SetupPanel({ ctx, update, refreshPack }: SetupProps) {
 
   return (
     <div className="flex flex-col gap-4">
-      {/* The account row: who this phone will scan as, or the way to sign in. */}
+      {/* The account row: who this phone will scan as, or the way to sign in. Sign-out warns
+          while rows are pending (SCN-20) — the rows stay on this phone either way. */}
       {account.kind === "ok" ? (
-        <p className="text-sm opacity-70">Signed in as {account.email}</p>
+        <p className="flex items-center justify-between gap-2 text-sm opacity-70">
+          <span>Signed in as {account.email}</span>
+          <button type="button" onClick={() => void signOutTap()} className="shrink-0 text-xs underline opacity-70">
+            Sign out
+          </button>
+        </p>
       ) : account.kind === "signed_out" ? (
         <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-4 text-sm">
           Not signed in.{" "}
@@ -403,6 +465,30 @@ function SetupPanel({ ctx, update, refreshPack }: SetupProps) {
       ) : account.kind === "error" ? (
         <p className="text-sm text-amber-300">Could not load your events. Check the connection and reload.</p>
       ) : null}
+
+      {/* The sync controls (DECISION 7): one press, the last clock, and the honest failure
+          line. The retry is automatic (~15 s while online), so the press is a convenience,
+          not a lifeline. */}
+      {account.kind === "ok" && (
+        <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4 text-sm">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="font-semibold">Sync</h2>
+            <button
+              type="button"
+              onClick={syncNow}
+              disabled={ctx.sync.busy}
+              className="rounded-lg bg-violet-600 px-3 py-1 text-xs font-semibold disabled:opacity-50"
+            >
+              {ctx.sync.busy ? "Syncing…" : "Sync now"}
+            </button>
+          </div>
+          <LastSyncLine lastSync={ctx.sync.lastSync} />
+          {ctx.sync.error !== null && <p className="text-xs text-amber-300">{ctx.sync.error}</p>}
+          {ctx.sync.pending !== null && ctx.sync.pending > 0 && (
+            <p className="text-xs text-amber-300">{ctx.sync.pending} scans pending sync</p>
+          )}
+        </section>
+      )}
 
       {/* The event select, sorted by date. Offline, the saved pack answers instead. */}
       {account.kind === "ok" ? (
@@ -590,16 +676,30 @@ export function ScannerShell() {
 
   // 3.3, DECISION 4: the scan context both tabs share — ONE state, owned here. Setup writes
   // through `update`, Scan reads `ctx`; neither reads storage or IndexedDB on its own.
+  // 3.4 adds the sync surface (SyncState) to the same context: one home, no drift.
   const [ctx, setCtx] = useState<ScanCtx>({
     deviceId: "",
     email: null,
     eventId: null,
     gate: "",
     pack: { kind: "none" },
+    sync: { pending: null, lastSync: null, conflicts: [], busy: false, error: null },
   });
   const update = useCallback((patch: Partial<ScanCtx>) => {
     setCtx((current) => ({ ...current, ...patch }));
   }, []);
+  /** Merges a patch into ctx.sync without touching the rest of the context. */
+  const updateSync = useCallback((patch: Partial<SyncState>) => {
+    setCtx((current) => ({ ...current, sync: { ...current.sync, ...patch } }));
+  }, []);
+
+  // The lifted context as the sync cycle sees it: the cycle's ports are built once (stable
+  // useCallback below), so they read the context through this ref, the ctxRef pattern the
+  // Scan tab's camera loop already uses.
+  const ctxRef = useRef(ctx);
+  useEffect(() => {
+    ctxRef.current = ctx;
+  }, [ctx]);
 
   // The pack row reads IndexedDB (never the network), so an offline reload proves readiness.
   const refreshPack = useCallback((eventId: string): Promise<void> => {
@@ -608,6 +708,120 @@ export function ScannerShell() {
       () => update({ pack: { kind: "none" } }),
     );
   }, [update]);
+
+  // One cycle at a time: the timer, the open sync, the Sync now press and the post-Prepare
+  // kick all funnel through here, and a second entry while one runs would race the marks.
+  const syncBusyRef = useRef(false);
+
+  /** One sync cycle (DECISION 7): upload first, then the delta, then the merge, through the
+   * engine's injected ports. The fetches reject on any HTTP failure (the door's 401/403/500
+   * words included), and the engine leaves the queue untouched on every one of them. */
+  const runSync = useCallback(async (): Promise<void> => {
+    const current = ctxRef.current;
+    if (syncBusyRef.current) return;
+    // Nothing to send without an identity: the door would only answer not authenticated,
+    // every 15 s, for nothing. The pending badge still counts what waits.
+    if (current.deviceId === "" || current.email === null) return;
+    syncBusyRef.current = true;
+    updateSync({ busy: true, error: null });
+    try {
+      const report = await runSyncCycle({
+        device: current.deviceId,
+        currentEvent: current.eventId,
+        gateOf: (event) =>
+          event === ctxRef.current.eventId ? ctxRef.current.gate : storageGet(gateKey(event)) ?? "",
+        unsynced: () => unsyncedScans(),
+        upload: async (event, gate, rows) => {
+          const response = await fetch("/api/scan/sync", {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify({ event, device: ctxRef.current.deviceId, gate, scans: rows }),
+          });
+          if (!response.ok) throw new Error(`sync failed (${response.status})`);
+          return response.text();
+        },
+        delta: async (event, since) => {
+          const params = new URLSearchParams({ event });
+          if (since !== null) params.set("since", since);
+          const response = await fetch(`/api/scan/delta?${params.toString()}`);
+          if (!response.ok) throw new Error(`delta failed (${response.status})`);
+          return response.text();
+        },
+        packText: async (event) => (await readPack(event))?.text ?? null,
+        savePack: (event, text) => savePack(event, text),
+        markSynced: (ids, at) => markSynced(ids, at),
+      });
+      const previous = ctxRef.current;
+      updateSync({
+        pending: report.pending,
+        lastSync: report.lastSync ?? previous.sync.lastSync,
+        // Conflicts accumulate for the visit: the door's alert stays open until a human
+        // resolves it, and the banner must not blink away on a quiet tick.
+        conflicts: mergeConflicts(
+          previous.sync.conflicts,
+          resolveConflicts(report.conflicts, previous.pack.kind === "ok" ? previous.pack.parsed : null),
+        ),
+        error: report.failed > 0 ? "Sync failed. Retrying automatically." : null,
+      });
+      if (report.lastSync !== null) storageSet(LAST_SYNC_KEY, report.lastSync);
+      // The Scan tab's ladder must SEE the merged pack: refresh the context's pack for the
+      // event the phone is working, so the phone's own just-marked rows are counted from
+      // the pack and not from a stale world.
+      if (ctxRef.current.eventId !== null && report.merged.includes(ctxRef.current.eventId)) {
+        await refreshPack(ctxRef.current.eventId);
+      }
+    } catch {
+      updateSync({ error: "Sync failed. Retrying automatically." });
+    } finally {
+      syncBusyRef.current = false;
+      updateSync({ busy: false });
+    }
+  }, [updateSync, refreshPack]);
+
+  const syncRef = useRef(runSync);
+  useEffect(() => {
+    syncRef.current = runSync;
+  }, [runSync]);
+  const syncNow = useCallback(() => {
+    void syncRef.current();
+  }, []);
+
+  // §6.4's poll: while online and the tab is open, one cycle every ~15 s — idempotency makes
+  // every tick free, and connectivity returning is caught by the next tick at worst.
+  useEffect(() => {
+    const id = window.setInterval(() => {
+      if (navigator.onLine) void syncRef.current();
+    }, SYNC_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, []);
+
+  // A sync on open (DECISION 7), once the identity is known: the device id from its microtask,
+  // the e-mail from the account fetch. Also the pending badge's opening read (SCN-20 — the
+  // badge counts even signed out) and the remembered last-sync clock.
+  const openedRef = useRef(false);
+  useEffect(() => {
+    void unsyncedScans().then(
+      (rows) => updateSync({ pending: rows.length }),
+      () => undefined,
+    );
+  }, [updateSync]);
+  useEffect(() => {
+    if (openedRef.current) return;
+    if (ctx.email === null || ctx.deviceId === "") return;
+    openedRef.current = true;
+    void syncRef.current();
+  }, [ctx.email, ctx.deviceId]);
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      const remembered = storageGet(LAST_SYNC_KEY);
+      if (remembered !== null) updateSync({ lastSync: remembered });
+    });
+    return () => {
+      active = false;
+    };
+  }, [updateSync]);
 
   // The device id: minted once, kept forever (3.3, DECISION 8 — 3.4's sync and 3.5's
   // multi-device view name this phone by it). The set rides a microtask: state only moves
@@ -650,6 +864,18 @@ export function ScannerShell() {
     };
   }, [update]);
 
+  function switchTab(id: "setup" | "scan") {
+    setTab(id);
+    // The badge's cheap refresh on the switch: scans written on the other tab are counted
+    // the moment staff look. State moves inside the promise callback, the house rule.
+    void unsyncedScans().then(
+      (rows) => updateSync({ pending: rows.length }),
+      () => undefined,
+    );
+  }
+
+  const pendingBadge = ctx.sync.pending !== null && ctx.sync.pending > 0 ? ctx.sync.pending : null;
+
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       <header className="flex items-center justify-between gap-3">
@@ -668,17 +894,18 @@ export function ScannerShell() {
             type="button"
             role="tab"
             aria-selected={tab === id}
-            onClick={() => setTab(id)}
+            onClick={() => switchTab(id)}
             className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold ${tab === id ? "bg-violet-600" : "bg-white/10"}`}
           >
             {id === "setup" ? "Setup" : "Scan"}
+            {pendingBadge !== null && <PendingBadge pending={pendingBadge} />}
           </button>
         ))}
       </div>
 
       {/* Both stay mounted so the camera and the checklist keep their state when switching. */}
       <div hidden={tab !== "setup"}>
-        <SetupPanel ctx={ctx} update={update} refreshPack={refreshPack} />
+        <SetupPanel ctx={ctx} update={update} refreshPack={refreshPack} syncNow={syncNow} />
       </div>
       <div hidden={tab !== "scan"}>
         <ScanView ctx={ctx} />

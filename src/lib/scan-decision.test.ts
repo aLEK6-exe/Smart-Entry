@@ -37,7 +37,7 @@ function ticketOf(partial: Partial<EventPackTicket> = {}): EventPackTicket {
   return { id: TICKET, order: ORDER, type: TYPE, holder: "Ana", entries: 1, used: 0, voided: false, ...partial };
 }
 
-function ownRow(entries: number, at: number, gate: string | null = "Puerta A"): ScanRecord {
+function ownRow(entries: number, at: number, gate: string | null = "Puerta A", syncedAt?: number | null): ScanRecord {
   return {
     id: `own-${at}`,
     scannedAt: at,
@@ -50,6 +50,7 @@ function ownRow(entries: number, at: number, gate: string | null = "Puerta A"): 
     gate,
     staff: "staff@hand.test",
     deviceId: "device-1",
+    ...(syncedAt === undefined ? {} : { syncedAt }),
   };
 }
 
@@ -182,6 +183,38 @@ describe("decideScan, step 6: not in the pack", () => {
     const outcome = decide(sign(2), packOf(), [ownRow(1, 1000), ownRow(1, 2000)]);
     expect(outcome).toMatchObject({ kind: "all_used", used: 2, allowance: 2, info: null });
     if (outcome.kind === "all_used") expect(outcome.admissions.every((a) => a.own)).toBe(true);
+  });
+});
+
+describe("syncedAt on the own rows (3.4's ladder rule: a row counts from the pack OR the queue, never both)", () => {
+  it("a synced own row no longer counts — the pack's scans carry it (the door ships every admission)", () => {
+    // One-entry ticket: the unsynced row uses it up (all_used), the synced one does not.
+    expect(decide(sign(1), packOf({ tickets: [ticketOf()] }), [ownRow(1, 1000)])).toMatchObject({ kind: "all_used" });
+    expect(decide(sign(1), packOf({ tickets: [ticketOf()] }), [ownRow(1, 1000, "Puerta A", 900)])).toMatchObject({
+      kind: "admitted",
+      used: 1,
+    });
+  });
+
+  it("the red screens' list drops synced own rows the same way (the pack's list carries them)", () => {
+    const pack = packOf({ tickets: [ticketOf({ entries: 1 })] });
+    const synced = ownRow(1, 2000, "Puerta A", 1500);
+    const unsynced = ownRow(1, 1000);
+    const outcome = decide(sign(1), pack, [synced, unsynced]);
+    // The unsynced row alone decides (used 1 = the allowance) and alone rides the list.
+    expect(outcome).toMatchObject({ kind: "all_used", used: 1 });
+    if (outcome.kind === "all_used") {
+      expect(outcome.admissions).toEqual([{ at: 1000, gate: "Puerta A", staff: "staff@hand.test", entries: 1, own: true }]);
+    }
+  });
+
+  it("step 6 keeps the WHOLE log — a ticket the pack cannot vouch for has no pack scans to carry its history", () => {
+    // The phantom ticket's only record is this phone's log, synced or not: the count stays.
+    expect(decide(sign(2), packOf(), [ownRow(1, 1000, "Puerta A", 900)])).toMatchObject({
+      kind: "not_in_pack",
+      used: 1,
+      allowance: 2,
+    });
   });
 });
 

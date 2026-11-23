@@ -122,9 +122,14 @@ export function decideScan(verified: VerifyResult, pack: EventPack, ownScans: re
     };
   }
 
-  // Step 5: the pack's truth plus this device's unsynced admissions.
+  // Step 5: the pack's truth plus this device's own UNSYNCED admissions. A row the sync door
+  // confirmed is already inside the pack's scans (the pack door ships EVERY admission — the
+  // double-count pin 3.4 Part 1 wrote into its own body), so counting a synced row here too
+  // would turn guests away. §6.3's own words: "pack + synced changes + this device's own
+  // unsynced admissions". Step 6 above keeps the WHOLE log: a ticket the pack cannot vouch
+  // for never rides the pack's scans, so this phone's log stays its only record.
   const packUsed = ticket.used + sumPackScans(pack, ticketId);
-  const used = packUsed + sumEntries(ownScans);
+  const used = packUsed + sumEntries(ownUnsynced(ownScans));
   const allowance = Math.min(ticket.entries, signedEntries);
   if (used >= allowance) {
     return {
@@ -198,6 +203,10 @@ export type ScanRecord = {
   staff: string | null;
   /** The local device id (localStorage `scan.device`); null on rows written before 3.3. */
   deviceId: string | null;
+  /** When the sync door confirmed this row (3.4): epoch milliseconds. Undefined AND null both
+   *  mean PENDING — rows written before 3.4 carry no field at all, and the ladder counts a
+   *  row either from the pack (the merge absorbed it) or from the unsynced queue, never both. */
+  syncedAt?: number | null;
 };
 
 /** Everything a scan's record needs that the outcome does not already carry. */
@@ -282,7 +291,14 @@ function admissionsOf(rows: readonly ScanRecord[]): Admission[] {
     .sort((a, b) => b.at - a.at);
 }
 
-/** The red screens' list: the pack's scans of this ticket plus this device's own, newest first. */
+/** This device's UNSYNCED rows: a synced row arrives on the next pack (the door ships every
+ * admission), so the ladder and the red screens' lists must not carry it twice. */
+function ownUnsynced(rows: readonly ScanRecord[]): ScanRecord[] {
+  return rows.filter((row) => row.syncedAt == null);
+}
+
+/** The red screens' list: the pack's scans of this ticket plus this device's own UNSYNCED
+ * admissions, newest first (a synced own row is the pack's to show, not ours twice). */
 function mergeAdmissions(pack: EventPack, ticketId: string, ownScans: readonly ScanRecord[]): Admission[] {
   const fromPack = pack.scans
     .filter((scan) => scan.ticket === ticketId)
@@ -293,5 +309,5 @@ function mergeAdmissions(pack: EventPack, ticketId: string, ownScans: readonly S
       entries: scan.entries,
       own: false,
     }));
-  return [...fromPack, ...admissionsOf(ownScans)].sort((a, b) => b.at - a.at);
+  return [...fromPack, ...admissionsOf(ownUnsynced(ownScans))].sort((a, b) => b.at - a.at);
 }

@@ -30,6 +30,7 @@ import {
 } from "@/lib/scan-decision";
 import { ScanResultCard, TONE_BG, resultView } from "./scan-result";
 import { EntrySheet, type SheetOutcome } from "./entry-sheet";
+import { ConflictBanner } from "./sync-ui";
 import type { ScanCtx } from "./scanner-shell";
 
 const subscribeNothing = () => () => undefined;
@@ -513,7 +514,14 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   }
 
   async function clearLog() {
-    if (!window.confirm("Delete all scans stored on this phone? (test data only)")) return;
+    // SCN-20: warn while rows are pending — deleting an unsynced row loses it forever,
+    // because the server never held it. The synced rows are (test) history either way.
+    const pending = ctx.sync.pending ?? 0;
+    const warning =
+      pending > 0
+        ? `${pending} scan${pending === 1 ? "" : "s"} not synced yet — deleting loses them forever. Delete anyway?`
+        : "Delete all scans stored on this phone? (test data only)";
+    if (!window.confirm(warning)) return;
     await clearScans();
     await refreshLog();
   }
@@ -539,6 +547,11 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
             Event: {pack.event.title}
             {ctx.gate.trim() !== "" && <> · Gate: {ctx.gate}</>}
           </p>
+
+          {/* DECISION 8: the amber conflict banner — a sync returned over_limit rows
+             belonging to THIS phone. Offline cannot see a conflict; sync can, and the
+             banner stays until the visit ends (the door's alert is the durable record). */}
+          {ctx.sync.conflicts.length > 0 && <ConflictBanner conflicts={ctx.sync.conflicts} />}
 
           <div className="relative aspect-square overflow-hidden rounded-2xl bg-black">
             <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />

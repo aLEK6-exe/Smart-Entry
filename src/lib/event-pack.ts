@@ -54,6 +54,10 @@ export type EventPackScan = {
   gate: string | null;
   /** The staff member's e-mail, joined from auth.users at read time; null when the user is gone. */
   staff: string | null;
+  /** The scan's own id. The PACK door's rows carry none, but a pack that has MERGED a 3.4
+   *  delta keeps the ids the delta shipped (dedupe by scan id is the merge's own rule), and
+   *  this reader preserves them so the next merge dedupes exactly. */
+  id?: string;
 };
 
 export type EventPackEvent = {
@@ -150,7 +154,9 @@ function readType(row: unknown): EventPackType | null {
   return { id, name, perk };
 }
 
-function readTicket(row: unknown): EventPackTicket | null {
+/** The ticket row reader, shared with 3.4's delta answer (its tickets ship the pack's own
+ *  shape): one reader, one scepticism. */
+export function readTicket(row: unknown): EventPackTicket | null {
   if (typeof row !== "object" || row === null) return null;
   const record = row as Record<string, unknown>;
   const id = readUuid(record.id);
@@ -174,7 +180,7 @@ function readTicket(row: unknown): EventPackTicket | null {
   return { id, order, type, holder, entries, used, voided: record.voided };
 }
 
-function readScan(row: unknown): EventPackScan | null {
+export function readScan(row: unknown): EventPackScan | null {
   if (typeof row !== "object" || row === null) return null;
   const record = row as Record<string, unknown>;
   const ticket = readUuidOrNull(record.ticket);
@@ -183,10 +189,18 @@ function readScan(row: unknown): EventPackScan | null {
   const at = readInstant(record.at);
   const gate = readWordOrNull(record.gate);
   const staff = readWordOrNull(record.staff);
+  // The optional scan id: absent on the pack door's own rows, a uuid on a merged delta row.
+  // Anything else means the row is not this door's shape — the whole read fails.
+  let id: string | undefined;
+  if (record.id !== undefined) {
+    const readId = readUuid(record.id);
+    if (readId === null) return null;
+    id = readId;
+  }
   if (ticket === undefined || entries === null || at === null || gate === undefined || staff === undefined) {
     return null;
   }
-  return { ticket, entries, at, gate, staff };
+  return id === undefined ? { ticket, entries, at, gate, staff } : { ticket, entries, at, gate, staff, id };
 }
 
 function readEvent(row: unknown): EventPackEvent | null {
@@ -257,4 +271,43 @@ export function readEventPack(text: string): EventPack | null {
     return null;
   }
   return { version: EVENT_PACK_VERSION, createdAt, event, keys, types, tickets, scans };
+}
+
+/**
+ * Writes a pack back into the door's WIRE shape, the exact inverse of readEventPack. The
+ * stored pack must stay the door's own text format (3.2's rule: raw text, the skeptical
+ * reader is the only interpreter), so 3.4's merge — which works on the parsed pack and
+ * hands the result to savePack — goes back through this writer: one format, one reader,
+ * one writer. Scan ids ride when present (a merged pack keeps them for the next dedupe).
+ */
+export function writeEventPack(pack: EventPack): string {
+  return JSON.stringify({
+    version: pack.version,
+    created_at: pack.createdAt,
+    event: {
+      id: pack.event.id,
+      org: pack.event.org,
+      org_name: pack.event.orgName,
+      title: pack.event.title,
+      starts_at: pack.event.startsAt,
+      ends_at: pack.event.endsAt,
+      timezone: pack.event.timezone,
+    },
+    keys: pack.keys.map((key) => ({ kid: key.kid, public_key: key.publicKey, status: key.status })),
+    types: pack.types.map((type) => ({ id: type.id, name: type.name, perk: type.perk })),
+    tickets: pack.tickets.map((ticket) => ({
+      id: ticket.id,
+      order: ticket.order,
+      type: ticket.type,
+      holder: ticket.holder,
+      entries: ticket.entries,
+      used: ticket.used,
+      voided: ticket.voided,
+    })),
+    scans: pack.scans.map((scan) =>
+      scan.id === undefined
+        ? { ticket: scan.ticket, entries: scan.entries, at: scan.at, gate: scan.gate, staff: scan.staff }
+        : { id: scan.id, ticket: scan.ticket, entries: scan.entries, at: scan.at, gate: scan.gate, staff: scan.staff },
+    ),
+  });
 }

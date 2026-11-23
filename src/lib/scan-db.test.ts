@@ -1,6 +1,6 @@
 import "fake-indexeddb/auto";
 import { beforeEach, describe, expect, it } from "vitest";
-import { addScan, admittedEntries, clearScans, countScans, readPack, recentScans, savePack, scansForTicket } from "@/lib/scan-db";
+import { addScan, admittedEntries, clearScans, countScans, markSynced, readPack, recentScans, savePack, scansForTicket, unsyncedScans } from "@/lib/scan-db";
 import type { ScanRecord } from "@/lib/scan-decision";
 
 function row(id: string, scannedAt: number, ticketId: string | null, entries: number): ScanRecord {
@@ -92,5 +92,42 @@ describe("packs store", () => {
     await clearScans();
     expect(await countScans()).toBe(0);
     expect((await readPack("ev-4"))?.text).toBe("{}");
+  });
+});
+
+describe("syncedAt, the sync's own marks (3.4 Part 2)", () => {
+  it("reads the whole log as pending before any mark — a row with no field (pre-3.4) and a row with null both wait", async () => {
+    // row() writes no syncedAt at all, exactly the shape rows written before 3.4 carry.
+    await addScan(row("1", 100, "t1", 1));
+    await addScan({ ...row("2", 200, "t1", 1), syncedAt: null });
+    await addScan({ ...row("3", 300, "t1", 1), syncedAt: 500 });
+    expect((await unsyncedScans()).map((r) => r.id)).toEqual(["1", "2"]);
+  });
+
+  it("marks only the ids it is given, and the rows keep everything else they carry", async () => {
+    await addScan(row("1", 100, "t1", 1));
+    await addScan(row("2", 200, "t1", 0));
+    await markSynced(["1"], 900);
+    const pending = await unsyncedScans();
+    expect(pending.map((r) => r.id)).toEqual(["2"]);
+    const rows = await scansForTicket("t1");
+    expect(rows.find((r) => r.id === "1")).toMatchObject({ syncedAt: 900, entries: 1, gate: "Puerta A", staff: "staff@hand.test", deviceId: "device-1" });
+    expect(rows.find((r) => r.id === "2")?.syncedAt).toBeUndefined();
+  });
+
+  it("skips ids that no longer exist (a Clear ran between the read and the mark)", async () => {
+    await addScan(row("1", 100, "t1", 1));
+    await markSynced(["1", "gone"], 900);
+    expect(await countScans()).toBe(1);
+    expect((await unsyncedScans()).map((r) => r.id)).toEqual([]);
+  });
+
+  it("marks a whole batch in one call — the door confirmed all of them", async () => {
+    await addScan(row("1", 100, "t1", 1));
+    await addScan(row("2", 200, "t2", 1));
+    await addScan(row("3", 300, null, 0));
+    await markSynced(["1", "2", "3"], 900);
+    expect(await unsyncedScans()).toEqual([]);
+    expect(await countScans()).toBe(3);
   });
 });

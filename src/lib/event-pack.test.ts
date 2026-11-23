@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { EVENT_PACK_VERSION, readEventPack, type EventPack } from "@/lib/event-pack";
+import { EVENT_PACK_VERSION, readEventPack, writeEventPack, type EventPack, type EventPackScan } from "@/lib/event-pack";
 
 // The wire shape, exactly as get_event_pack emits it (snake keys, jsonb). goodPack() returns a
 // fresh deep copy so each test can wound one field and expect the whole read to fail.
@@ -181,11 +181,43 @@ describe("readEventPack", () => {
     expect(readEventPack(withRow("scans", "ticket", "t1"))).toBeNull();
   });
 
+  it("keeps a scan's id when one rides (a merged delta row) and rejects an id that is not a uuid", () => {
+    const SCAN_ID = "00000000-0000-0000-0000-00000000e701";
+    const withId = readEventPack(withRow("scans", "id", SCAN_ID));
+    expect(withId?.scans[0]).toMatchObject({ id: SCAN_ID, ticket: ID.ticketA });
+    expect(readEventPack(withRow("scans", "id", "scan-1"))).toBeNull();
+    expect(readEventPack(withRow("scans", "id", 7))).toBeNull();
+  });
+
   it("one bad row anywhere fails the whole pack, never half a pack", () => {
     const body = goodPack();
     const tickets = body.tickets as Record<string, unknown>[];
     // The SECOND row is the bad one: the reader must not return the first and drop the rest.
     tickets[1] = { ...tickets[1], entries: -3 };
     expect(readEventPack(textOf(body))).toBeNull();
+  });
+});
+
+describe("writeEventPack (3.4's merge path: the stored pack stays the door's wire format)", () => {
+  it("round-trips the reader: a pack written back reads byte-equal in shape, ids included", () => {
+    const pack = readEventPack(textOf(goodPack())) as EventPack;
+    // A merged pack carries scan ids (the delta's dedupe keys) — the writer must keep them.
+    const first = pack.scans[0];
+    if (first === undefined) throw new Error("fixture: the good pack ships a scan");
+    const scans: EventPackScan[] = [...pack.scans, { ...first, id: "00000000-0000-0000-0000-00000000e702" }];
+    const merged: EventPack = { ...pack, createdAt: "2026-12-02T12:02:00.000Z", scans };
+    const again = readEventPack(writeEventPack(merged));
+    expect(again).toEqual(merged);
+    // The wire text itself keeps the door's key names — snake_case where the door wrote them.
+    const text = writeEventPack(merged);
+    expect(text).toContain('"created_at"');
+    expect(text).toContain('"org_name"');
+    expect(text).toContain('"public_key"');
+  });
+
+  it("accepts empty lists and writes them back", () => {
+    const empty = { ...goodPack(), keys: [], types: [], tickets: [], scans: [] };
+    const pack = readEventPack(textOf(empty)) as EventPack;
+    expect(readEventPack(writeEventPack(pack))).toEqual(pack);
   });
 });
