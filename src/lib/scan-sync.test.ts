@@ -14,6 +14,7 @@ import {
   mergePackDelta,
   parseSince,
   readDeltaAnswer,
+  readSyncAlerts,
   readSyncAnswer,
   readSyncRequest,
   resolveConflicts,
@@ -497,5 +498,42 @@ describe("runSyncCycle", () => {
     expect(calls.saved).toEqual([]);
     expect(calls.marks.map((mark) => mark.ids)).toEqual([[R2]]);
     expect(report.merged).toEqual([]);
+  });
+});
+
+describe("readSyncAlerts (the ROUTE's half of the door's answer, 3.6 decision 6)", () => {
+  const TICKET = "00000000-0000-0000-0000-000000a56002";
+
+  it("reads the alerts newly opened by the call: the door's own three facts each", () => {
+    const answer = JSON.stringify({
+      next: "2026-12-04T12:01:00Z",
+      scans: [],
+      alerts: [{ ticket: TICKET, entries: 4, entries_admitted: 6 }],
+    });
+    expect(readSyncAlerts(JSON.parse(answer))).toEqual([
+      { ticket: TICKET, entries: 4, entriesAdmitted: 6 },
+    ]);
+  });
+
+  it("an ABSENT key is null (the pre-3.6 door answered nothing — there is nothing to mail), and an empty array is a quiet call", () => {
+    expect(readSyncAlerts({ next: "2026-12-04T12:01:00Z", scans: [] })).toBeNull();
+    expect(readSyncAlerts({})).toBeNull();
+    const quiet = JSON.parse(
+      JSON.stringify({ next: "2026-12-04T12:01:00Z", scans: [], alerts: [] }),
+    );
+    expect(readSyncAlerts(quiet)).toEqual([]);
+  });
+
+  it("a wounded half is null, all-or-nothing — it mails nothing, and that is the safe direction: the alert row itself is durable, the mail is the courtesy", () => {
+    for (const wound of [
+      { ticket: "not-a-uuid", entries: 4, entries_admitted: 6 },
+      { ticket: TICKET, entries: 0, entries_admitted: 6 },
+      { ticket: TICKET, entries: 4, entries_admitted: "6" },
+      { ticket: TICKET },
+    ]) {
+      expect(readSyncAlerts({ alerts: [wound] })).toBeNull();
+    }
+    expect(readSyncAlerts({ alerts: "nope" })).toBeNull();
+    expect(readSyncAlerts(null)).toBeNull();
   });
 });

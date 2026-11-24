@@ -6,8 +6,10 @@ import { isEventEditable } from "@/lib/event-edit";
 import { isEventStatus } from "@/lib/event-lifecycle";
 import { isStaleDevice, shortDeviceId, staleDeviceCount } from "@/lib/event-devices";
 import { can, type OrgRole } from "@/lib/permissions";
+import { readAlertBanner } from "@/lib/scan-report";
 import { createClient } from "@/lib/supabase/server";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
+import { AlertBanner } from "./alert-banner";
 import { DevicesPanel, type DeviceRowView } from "./devices-panel";
 import { loadEventDevices } from "./load-devices";
 
@@ -98,6 +100,18 @@ export default async function EventDashboardPage({
   const loaded = await loadEventDevices(supabase, event.id, org.id);
   const devices = loaded === null ? null : loaded.devices;
 
+  // RPT-09's red banner (3.6 DECISION 2): the live-alert count and the total excess, read under
+  // the ALERTS TABLE'S OWN RLS the devices-panel way — NO new door for a count a policy already
+  // vouches for. A read that fails or will not vouch draws no banner (the orders page's
+  // delivery-log rule: a block that will not vouch draws no line): the alert's durable surfaces
+  // are the report page and the e-mail, and a banner that guessed would cry wolf in the one
+  // color the door owns.
+  const { data: alertRows } = await supabase
+    .from("over_admission_alerts")
+    .select("status, excess")
+    .eq("event_id", event.id);
+  const alertBanner = readAlertBanner(alertRows);
+
   // The page's language for the clock: the event's own timezone, the same rule every organizer
   // page follows. Spanish uses the Paraguayan format (D16), English its own.
   const formatLocale = locale === "es" ? DEFAULT_FORMAT_LOCALE : locale;
@@ -172,8 +186,27 @@ export default async function EventDashboardPage({
               {tOrders("auditLink")}
             </Link>
           )}
+          {/* 3.6: the reconciliation report's own door, for every holder the page already
+              admitted (view_event_dashboard is the report page's gate too — one capability,
+              one word). */}
+          <Link
+            href={`/dashboard/${org.slug}/events/${event.id}/report`}
+            className="text-sm underline"
+          >
+            {t("reportLink")}
+          </Link>
         </div>
       </header>
+
+      {/* RPT-09's red banner: the live alerts and their excess, one link to where the presses
+          live. Null while nothing is live — a quiet banner is no banner, and a lying zero would
+          cry wolf. */}
+      {alertBanner !== null && alertBanner.count > 0 && (
+        <AlertBanner
+          sentence={t("alertBanner", { count: alertBanner.count, excess: alertBanner.excess })}
+          href={`/${locale}/dashboard/${org.slug}/events/${event.id}/report`}
+        />
+      )}
 
       {devices === null ? (
         <p role="alert" className="text-sm text-amber-300">

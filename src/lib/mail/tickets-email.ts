@@ -39,7 +39,7 @@ import { sendMail, type EmailOutcome } from "./send";
 /** The send's own outcome, in the log's words, plus what the log wants beside it. */
 type Delivery = { status: EmailStatus; providerId: string | null; error: string | null };
 
-async function logDelivery(orderId: string, eventId: string | null, type: EmailType, delivery: Delivery): Promise<void> {
+async function logDelivery(orderId: string | null, eventId: string | null, type: EmailType, delivery: Delivery): Promise<void> {
   try {
     const supabase = createSecretClient();
     const { error } = await supabase.rpc("log_email", {
@@ -298,6 +298,137 @@ export async function sendProofNoticeEmail(orderId: string): Promise<EmailOutcom
         };
   await logDelivery(orderId, facts.eventId, "proof_notice", delivery);
   return outcome(delivery);
+}
+
+// ---------------------------------------------------------------------------
+// RPT-09's e-mail half (3.6 decision 6): an over-admission alert opened, the organizers are
+// told. ORD-14's own mechanism: the same recipients door, the same one-mail-per-recipient, the
+// same fire-logged discipline — the sync ROUTE fires this after a successful call, and it NEVER
+// throws and NEVER blocks the phone's sync (the caller holds the fire-and-forget; this function
+// itself catches every failure into the delivery log).
+// ---------------------------------------------------------------------------
+
+/** One alert the sync door reports as newly opened: the door's own three facts. The holder and
+ *  the order reference are enrichments this sender reads itself, never the caller's word. */
+export type AlertEmailFact = { ticket: string; entries: number; entriesAdmitted: number };
+
+/** Reads the tickets the alerts name, for the holder and the order reference the mail shows. A
+ *  read that fails sends the mail anyway — the allowance, the total and the excess (the door's
+ *  own facts) are the sentence, and a name that will not resolve becomes the ticket's first
+ *  eight characters, a fact nobody needs a query for. */
+async function readAlertTicketFacts(
+  supabase: ReturnType<typeof createSecretClient>,
+  ticketIds: readonly string[],
+): Promise<Map<string, { holder: string | null; orderRef: string | null }>> {
+  const map = new Map<string, { holder: string | null; orderRef: string | null }>();
+  const { data, error } = await supabase
+    .from("tickets")
+    .select("id, holder_name, orders ( reference )")
+    .in("id", ticketIds);
+  if (error !== null || !Array.isArray(data)) return map;
+  for (const row of data) {
+    if (typeof row !== "object" || row === null) continue;
+    const id = (row as Record<string, unknown>).id;
+    if (typeof id !== "string") continue;
+    const holderName = (row as Record<string, unknown>).holder_name;
+    const order = (row as Record<string, unknown>).orders;
+    const reference =
+      typeof order === "object" && order !== null
+        ? (order as Record<string, unknown>).reference
+        : null;
+    map.set(id, {
+      holder: typeof holderName === "string" && holderName !== "" ? holderName : null,
+      orderRef: typeof reference === "string" && reference !== "" ? reference : null,
+    });
+  }
+  return map;
+}
+
+/**
+ * Tells the event's owners and managers that over-admission alerts opened (one mail per
+ * recipient, the proof notice's own shape). One log row per EVENT with type alert_notice and
+ * no order (email_log's p_order has been nullable for exactly this send since the door was
+ * written); the partial-send word is a count, never an address. The caller is the sync route,
+ * which fires this detached — so this function never throws, whatever the mail door does.
+ */
+export async function sendAlertEmail(eventId: string, alerts: readonly AlertEmailFact[]): Promise<void> {
+  if (alerts.length === 0) return;
+  try {
+    const supabase = createSecretClient();
+    const { data: eventRow, error: eventError } = await supabase
+      .from("events")
+      .select("id, title, organizations ( slug )")
+      .eq("id", eventId)
+      .maybeSingle();
+    if (eventError !== null || eventRow === null || typeof eventRow !== "object") {
+      await logDelivery(null, eventId, "alert_notice", failed("event_read_failed"));
+      return;
+    }
+    const record = eventRow as Record<string, unknown>;
+    const title = typeof record.title === "string" && record.title !== "" ? record.title : "";
+    const org = record.organizations;
+    const orgSlug =
+      typeof org === "object" && org !== null && typeof (org as Record<string, unknown>).slug === "string"
+        ? ((org as Record<string, unknown>).slug as string)
+        : null;
+
+    const ticketFacts = await readAlertTicketFacts(supabase, alerts.map((alert) => alert.ticket));
+    const recipients = await organizerEmails(eventId);
+    if (recipients.length === 0) {
+      await logDelivery(null, eventId, "alert_notice", skipped("no_recipients"));
+      return;
+    }
+
+    const t = await getTranslations({ locale: "es", namespace: "TicketEmail" });
+    const paragraphs: string[] = [t("alertIntro", { title })];
+    for (const alert of alerts) {
+      const facts = ticketFacts.get(alert.ticket);
+      // The name that will not resolve becomes the ticket's first eight characters — the mail's
+      // job is to tell the team NOW; the polish of a name is the report page's, where the join
+      // has its own door.
+      const holder = facts?.holder ?? alert.ticket.slice(0, 8);
+      paragraphs.push(
+        t("alertLine", {
+          holder,
+          reference: facts?.orderRef ?? "—",
+          admitted: alert.entriesAdmitted,
+          allowance: alert.entries,
+          excess: alert.entriesAdmitted - alert.entries,
+        }),
+      );
+    }
+    const reportUrl =
+      orgSlug === null ? null : await pageUrl(`/dashboard/${orgSlug}/events/${eventId}/report`, "es");
+    const email = composeSimpleEmail({
+      subject: t("alertSubject", { title }),
+      appName: APP_NAME,
+      eventTitle: title === "" ? null : title,
+      paragraphs,
+      reason: null,
+      links: reportUrl === null ? [] : [{ label: t("alertAction"), url: reportUrl }],
+      footer: null,
+    });
+
+    let sentCount = 0;
+    await Promise.all(
+      recipients.map(async (recipient) => {
+        const result = await sendMail({ to: recipient, ...email });
+        if (result.status === "sent") sentCount += 1;
+      }),
+    );
+    const delivery: Delivery =
+      sentCount === 0
+        ? failed("all_recipients_failed")
+        : {
+            status: "sent",
+            providerId: null,
+            error: sentCount < recipients.length ? `sent_${sentCount}_of_${recipients.length}` : null,
+          };
+    await logDelivery(null, eventId, "alert_notice", delivery);
+  } catch (error) {
+    // The fire-and-forget caller has no answer to give; the console is the trail's trail.
+    console.warn("[mail] alert send failed", eventId, error);
+  }
 }
 
 // ---------------------------------------------------------------------------

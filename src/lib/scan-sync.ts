@@ -99,6 +99,48 @@ export function readSyncAnswer(text: string): SyncDoorAnswer | null {
   return { next, scans };
 }
 
+/** One alert the door reports as NEWLY OPENED by this call (3.6 decision 6): the ROUTE's input
+ *  for the organizer mail. The phone's own reader never looks at this key — the skeptical
+ *  readers' own convention, an extra key is a version, not a wound. */
+export type SyncAlertFact = {
+  /** The over-admitted ticket's id, whole. */
+  ticket: string;
+  /** The ticket's allowance. */
+  entries: number;
+  /** The admitted total that crossed it. */
+  entriesAdmitted: number;
+};
+
+/** The door answer's `alerts` half — NOT part of readSyncAnswer, because the phone ignores the
+ *  key and the ROUTE is the only reader. Absent key: null (the pre-3.6 door answered nothing,
+ *  there is nothing to mail). Present but wounded: null too, all-or-nothing — a wounded half
+ *  mails nothing, and that is the safe direction, because the alert row itself is durable and
+ *  the report page carries it; the mail is the courtesy, never the record. */
+export function readSyncAlerts(value: unknown): SyncAlertFact[] | null {
+  if (!isObject(value) || value.alerts === undefined) return null;
+  if (!Array.isArray(value.alerts)) return null;
+  const facts: SyncAlertFact[] = [];
+  for (const row of value.alerts) {
+    if (!isObject(row)) return null;
+    const ticket = readUuidWord(row.ticket);
+    const entries = row.entries;
+    const entriesAdmitted = row.entries_admitted;
+    if (
+      ticket === null ||
+      typeof entries !== "number" ||
+      !Number.isSafeInteger(entries) ||
+      entries < 1 ||
+      typeof entriesAdmitted !== "number" ||
+      !Number.isSafeInteger(entriesAdmitted) ||
+      entriesAdmitted < 1
+    ) {
+      return null;
+    }
+    facts.push({ ticket, entries, entriesAdmitted });
+  }
+  return facts;
+}
+
 /** get_scan_delta's jsonb answer, all-or-nothing. The tickets are the pack's own rows (one
  *  reader, one scepticism — readTicket); the scans MUST carry their own ids, because the
  *  merge's dedupe key is the id itself. */

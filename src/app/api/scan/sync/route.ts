@@ -1,5 +1,6 @@
 import { createClient } from "@/lib/supabase/server";
-import { readSyncRequest, scanDoorStatus } from "@/lib/scan-sync";
+import { readSyncRequest, readSyncAlerts, scanDoorStatus } from "@/lib/scan-sync";
+import { sendAlertEmail } from "@/lib/mail/tickets-email";
 
 // POST /api/scan/sync — the upload half of 3.4 (§6.4, DECISION 7): a plain Next route
 // handler on the cookie session, in front of the ONE SQL door `public.sync_scans`
@@ -62,6 +63,17 @@ export async function POST(request: Request): Promise<Response> {
   }
   if (data === null) {
     return Response.json({ error: "sync_failed" }, { status: 500 });
+  }
+
+  // 3.6 decision 6, RPT-09's e-mail half: the answer's `alerts` — the alerts NEWLY OPENED by
+  // THIS call only (an idempotent replay answers none; a live alert's update was already
+  // reported) — is the ROUTE's read; the phone's own reader ignores the key by convention, so
+  // the answer is still returned verbatim below. The send is fire-logged and NEVER blocks the
+  // phone's sync: the sender catches everything into the delivery log, this .catch is the
+  // belt-and-braces, and the answer has already left the building whatever the mail door does.
+  const alerts = readSyncAlerts(data);
+  if (alerts !== null && alerts.length > 0) {
+    void sendAlertEmail(parsed.event, alerts).catch(() => {});
   }
 
   return new Response(JSON.stringify(data), {
