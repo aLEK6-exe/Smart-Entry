@@ -472,6 +472,60 @@ export function readAlertListRows(value: unknown): AlertListRow[] | null {
 }
 
 // ---------------------------------------------------------------------------
+// The export's ticket rows (the `report` CSV's core, DECISION 7)
+// ---------------------------------------------------------------------------
+
+/** One ticket of the reconciliation core: holder, order reference, type, allowance, the
+ *  ledger's admitted count, the over-limit flag and the voided state. The scan COUNT is folded
+ *  from the history door's own walk, never a second query path. */
+export type TicketExportRow = {
+  id: string;
+  holder: string | null;
+  orderRef: string | null;
+  typeName: string | null;
+  allowance: number;
+  /** The ledger's entries_used (the maintained truth 3.4's sync keeps). */
+  entriesUsed: number;
+  overLimit: boolean;
+  voided: boolean;
+};
+
+/** The tickets read under their own RLS (owner/manager read — exactly the export route's
+ *  gate), all-or-nothing. */
+export function readTicketExportRows(value: unknown): TicketExportRow[] | null {
+  if (!Array.isArray(value)) return null;
+  const rows: TicketExportRow[] = [];
+  for (const entry of value) {
+    if (!isObject(entry)) return null;
+    const id = readUuid(entry.id);
+    const holder = entry.holder_name === null ? null : readWord(entry.holder_name);
+    const order = isObject(entry.orders) ? entry.orders : null;
+    const orderRef = order === null ? null : order.reference === null ? null : readWord(order.reference);
+    const type = isObject(entry.ticket_types) ? entry.ticket_types : null;
+    const typeName = type === null ? null : type.name === null ? null : readWord(type.name);
+    const allowance = readCount(entry.entries);
+    const entriesUsed = readCount(entry.entries_used);
+    const overLimit = readBoolean(entry.over_limit);
+    const status = entry.status === "voided" ? true : entry.status === "issued" ? false : null;
+    if (
+      id === null ||
+      holder === undefined ||
+      orderRef === undefined ||
+      typeName === undefined ||
+      allowance === null ||
+      allowance === 0 ||
+      entriesUsed === null ||
+      overLimit === null ||
+      status === null
+    ) {
+      return null;
+    }
+    rows.push({ id, holder, orderRef, typeName, allowance, entriesUsed, overLimit, voided: status });
+  }
+  return rows;
+}
+
+// ---------------------------------------------------------------------------
 // The dashboard banner's arithmetic (RPT-09)
 // ---------------------------------------------------------------------------
 

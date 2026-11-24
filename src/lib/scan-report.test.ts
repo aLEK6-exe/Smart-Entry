@@ -12,6 +12,7 @@ import {
   readAlertListRows,
   readScanHistoryRows,
   readScanReport,
+  readTicketExportRows,
 } from "@/lib/scan-report";
 
 const SCAN = "00000000-0000-0000-0000-000000a5c001";
@@ -345,5 +346,53 @@ describe("readAlertBanner (the dashboard's red banner)", () => {
     expect(readAlertBanner([{ status: "open", excess: "2" }])).toBeNull();
     expect(readAlertBanner(null)).toBeNull();
     expect(readAlertBanner("nope")).toBeNull();
+  });
+});
+
+describe("readTicketExportRows (the report CSV's core)", () => {
+  function ticketRow(overrides: Record<string, unknown> = {}): Record<string, unknown> {
+    return {
+      id: TICKET,
+      holder_name: "Familia",
+      entries: 4,
+      entries_used: 6,
+      over_limit: true,
+      status: "issued",
+      orders: { reference: "SR0002" },
+      ticket_types: { name: "General" },
+      ...overrides,
+    };
+  }
+
+  it("reads a whole ticket: the joins, the ledger's count, both flags", () => {
+    const rows = readTicketExportRows([ticketRow()]);
+    expect(rows?.[0]?.id).toBe(TICKET);
+    expect(rows?.[0]?.holder).toBe("Familia");
+    expect(rows?.[0]?.orderRef).toBe("SR0002");
+    expect(rows?.[0]?.typeName).toBe("General");
+    expect(rows?.[0]?.allowance).toBe(4);
+    expect(rows?.[0]?.entriesUsed).toBe(6);
+    expect(rows?.[0]?.overLimit).toBe(true);
+    expect(rows?.[0]?.voided).toBe(false);
+  });
+
+  it("a voided ticket is the voided word, and the ledger still counts its earlier admissions", () => {
+    const rows = readTicketExportRows([ticketRow({ status: "voided" })]);
+    expect(rows?.[0]?.voided).toBe(true);
+    expect(rows?.[0]?.entriesUsed).toBe(6);
+  });
+
+  it("a status outside the two the door writes refuses the list — the vocabulary stays closed", () => {
+    expect(readTicketExportRows([ticketRow({ status: "bogus" })])).toBeNull();
+    for (const wound of [
+      { id: "not-a-uuid" },
+      { entries: 0 },
+      { entries_used: -1 },
+      { over_limit: "yes" },
+    ]) {
+      expect(readTicketExportRows([ticketRow(), ticketRow(wound)])).toBeNull();
+    }
+    expect(readTicketExportRows("nope")).toBeNull();
+    expect(readTicketExportRows([])).toEqual([]);
   });
 });
