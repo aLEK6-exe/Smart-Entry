@@ -24,9 +24,10 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
 }
 
 describe("the enums", () => {
-  it("know the four types this product sends and nothing else", () => {
-    expect(EMAIL_TYPES).toEqual(["tickets", "order_links", "rejection", "proof_notice"]);
+  it("know the five types this product sends and nothing else", () => {
+    expect(EMAIL_TYPES).toEqual(["tickets", "order_links", "rejection", "proof_notice", "alert_notice"]);
     expect(isEmailType("tickets")).toBe(true);
+    expect(isEmailType("alert_notice")).toBe(true);
     expect(isEmailType("bounced")).toBe(false);
     expect(isEmailType(1)).toBe(false);
   });

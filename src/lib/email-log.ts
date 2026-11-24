@@ -9,6 +9,8 @@
 //                  links (the link is the login, D7, and the ticket page lives behind it).
 //   rejection      ORD-10's e-mail half: the reason, verbatim, with the order link.
 //   proof_notice   ORD-14's e-mail half: a proof landed, addressed to the organizers.
+//   alert_notice   RPT-09's e-mail half (3.6): an over-admission alert opened, addressed to the
+//                  organizers — the same mechanism as the proof notice, fired by the sync route.
 // 'bounced' and 'complained' are NOT here yet: they arrive with the provider's webhook (DLV-04's
 // bounce handling, a later door) and land in the same status column — the shape has room.
 //
@@ -22,7 +24,7 @@
 // attacker who types a victim's address into the public form cannot make the victim's inbox a
 // drum. The window is a constant the sender queries with, not a rule the reader enforces.
 
-export const EMAIL_TYPES = ["tickets", "order_links", "rejection", "proof_notice"] as const;
+export const EMAIL_TYPES = ["tickets", "order_links", "rejection", "proof_notice", "alert_notice"] as const;
 export type EmailType = (typeof EMAIL_TYPES)[number];
 
 export const EMAIL_STATUSES = ["sent", "failed", "skipped"] as const;

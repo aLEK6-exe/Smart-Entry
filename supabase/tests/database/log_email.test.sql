@@ -19,7 +19,7 @@
 -- one day revise a 'sent' row (DLV-04's bounce handling, a later door — the status column has room).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(28);
+select plan(30);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (inserted as the postgres role, which bypasses RLS)
@@ -168,6 +168,17 @@ select is(
     where order_id is null and event_id is null and type = 'proof_notice' and status = 'skipped'),
   1::bigint,
   'the no-order row keeps both ids null');
+
+-- 3.6's word: the alert e-mail is the fifth type this product sends (RPT-09, ORD-14's own
+-- mechanism; the door was re-created by 20261204120000_scan_report.sql with the word added).
+select lives_ok(
+  $$select public.log_email(null, null, 'alert_notice', 'skipped', null, 'no_transport')$$,
+  'alert_notice logs like any other send (the re-created door''s new word)');
+select is(
+  (select count(*) from public.email_log
+    where order_id is null and event_id is null and type = 'alert_notice' and status = 'skipped'),
+  1::bigint,
+  'the alert notice row keeps both ids null — an alert belongs to no one order');
 
 -- No audit entry, ever: the e-mail log is the e-mail trail (two trails, one shape, no duplication).
 select is(
