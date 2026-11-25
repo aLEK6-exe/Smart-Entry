@@ -42,10 +42,11 @@ export default async function RrppSalesPage({
     .eq("org_id", org.id).eq("id", eventId).neq("status", "draft").maybeSingle();
   if (!event) notFound();
 
-  const [sales, t, tEvents, statusLabel, format] = await Promise.all([
+  const [sales, t, tEvents, tCommissions, statusLabel, format] = await Promise.all([
     loadRrppSales(supabase, event.id),
     getTranslations("RrppSales"),
     getTranslations("Events"),
+    getTranslations("RrppCommissions"),
     getTranslations("Order.statuses"),
     getFormatter(),
   ]);
@@ -69,7 +70,16 @@ export default async function RrppSalesPage({
       />
 
       <section aria-labelledby="rrpp-sales-heading" className="flex flex-col gap-3">
-        <h2 id="rrpp-sales-heading" className="text-xl font-bold">{t("title")}</h2>
+        <div className="flex flex-wrap items-center justify-between gap-x-4">
+          <h2 id="rrpp-sales-heading" className="text-xl font-bold">{t("title")}</h2>
+          <Link
+            href={`/dashboard/${orgSlug}/events/${event.id}/commissions`}
+            prefetch={false}
+            className="inline-flex min-h-11 items-center text-sm underline"
+          >
+            {tCommissions("title")}
+          </Link>
+        </div>
         {sales === null ? (
           <p role="alert" className="text-sm">{t("loadFailed")}</p>
         ) : sales.orders.length === 0 ? (

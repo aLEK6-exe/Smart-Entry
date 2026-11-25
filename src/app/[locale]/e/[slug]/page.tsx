@@ -40,9 +40,7 @@ type PageProps = {
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale, slug } = await params;
-  // `loadPublicEvent` is wrapped in React's `cache`, so this shares the page's one call: the
-  // preview and the page can never describe two different events.
-  const result = await loadPublicEvent(slug);
+  const result = await loadPublicEvent(slug, null, null);
   // A wrong slug, a draft or an unreadable payload writes no tags at all: a 404 is not shareable.
   if (result.status !== "ok") return {};
   const { event } = result.page;
@@ -61,7 +59,7 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
   setRequestLocale(locale);
   const t = await getTranslations("PublicEvent");
 
-  const result = await loadPublicEvent(slug);
+  const result = await loadPublicEvent(slug, null, rrppCode);
 
   if (result.status === "error") {
     return (

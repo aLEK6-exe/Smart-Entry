@@ -39,10 +39,9 @@
 //   - `listed_publicly` is NOT read here. It is the agenda's flag (step 5.1); a published event
 //     opens at its slug whether or not it is listed anywhere.
 //
-// WHICH TYPES (decision (c)): `is_active` AND `visibility = 'public'`, filtered in SQL. A
-// `link_only` type is not in this list and opens through `/e/{slug}/t/{typeId}` (Part 4), where the
-// function is called with its id; an `rrpp_only` type has no page in this phase (Phase 4 gives it
-// one through an RRPP's code). A hidden type is reachable by nobody, link included.
+// WHICH TYPES: SQL filters out inactive types. Public types appear in the listing, link-only
+// types open by direct ID, and RRPP-only types require an active referral from the event's
+// organization in the listing or on a direct link.
 //
 // THE BUYER-FACING STATE (TKT-05, decision (d)), in this precedence:
 //   not_started -> ended -> sold_out -> on_sale

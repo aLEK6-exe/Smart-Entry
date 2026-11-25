@@ -11,11 +11,12 @@ import { eventSummaryLine } from "@/lib/event-when";
 import { EventHero } from "../../event-hero";
 import { loadPublicEvent } from "../../load-event";
 import { pageUrl } from "@/lib/page-url";
+import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { cardUrl, previewMetadata } from "../../preview";
 import { ShareButton } from "../../share-button";
 import { TicketTypeCard } from "../../ticket-type-card";
 
-// The link-only ticket type page (step 1.14, Part 4): `/e/{slug}/t/{typeId}`.
+// The direct ticket type page: `/e/{slug}/t/{typeId}`.
 //
 // This is the address an organizer pastes into a private channel to sell a `link_only` type. The
 // buyer was SENT here, so the page is the event (they must recognize it to trust it) and exactly one
@@ -23,7 +24,7 @@ import { TicketTypeCard } from "../../ticket-type-card";
 // card, the banners, and the rule that an event which cannot be sold shows a banner and no prices.
 //
 // WHY THE EMPTY STATE IS THE POINT. With `p_ticket_type`, `get_public_event` still finds the EVENT
-// when the type itself is gone: hidden, `rrpp_only`, deleted, another event's id, or a wrong uuid.
+// when the type itself is unavailable, including RRPP-only types without a valid referral.
 // That is not "no tickets on sale" — that answer would confuse somebody holding a link somebody
 // sent them. The page says the link is no longer available, tells them what to do about it, and
 // offers the event page as the way out (the skill's empty-state formula: what happened, what to do,
@@ -32,12 +33,14 @@ import { TicketTypeCard } from "../../ticket-type-card";
 // The hero shows NO price here: with one type, "desde" ("from") implies a range that does not exist,
 // and the card carries the price already.
 
-type PageProps = { params: Promise<{ locale: string; slug: string; typeId: string }> };
+type PageProps = {
+  params: Promise<{ locale: string; slug: string; typeId: string }>;
+  searchParams: Promise<{ r?: string | string[] }>;
+};
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale, slug, typeId } = await params;
-  // Shares the page's one call: `loadPublicEvent` is wrapped in React's `cache`.
-  const result = await loadPublicEvent(slug, typeId);
+  const result = await loadPublicEvent(slug, typeId, null);
   if (result.status !== "ok") return {};
   const { event, ticketTypes } = result.page;
   const type = ticketTypes.types[0];
@@ -52,22 +55,24 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
     type === undefined ? null : publicPriceText(type.priceMinor, event.currency, t("free"), locale);
   const summary = await eventSummaryLine(event, locale);
   const description = [priceText, summary].filter((part): part is string => part !== null).join(" · ");
+  const publicPath = `/e/${event.slug}`;
 
   return previewMetadata({
     title,
     description: description === "" ? null : description,
-    url: await pageUrl(`/e/${event.slug}/t/${typeId}`, locale),
+    url: await pageUrl(type === undefined ? publicPath : `${publicPath}/t/${typeId}`, locale),
     imageUrl: await cardUrl(event.slug, locale),
     locale,
   });
 }
 
-export default async function PublicTicketTypePage({ params }: PageProps) {
+export default async function PublicTicketTypePage({ params, searchParams }: PageProps) {
   const { locale, slug, typeId } = await params;
+  const rrppCode = readRrppCode((await searchParams).r);
   setRequestLocale(locale);
   const t = await getTranslations("PublicEvent");
 
-  const result = await loadPublicEvent(slug, typeId);
+  const result = await loadPublicEvent(slug, typeId, rrppCode);
 
   if (result.status === "error") {
     return (
@@ -115,10 +120,9 @@ export default async function PublicTicketTypePage({ params }: PageProps) {
         {/* Same place as on the event page: under the hero, after the banner. But ONLY when there is
             a type: this button shares the type's address, and the one thing this page must never do
             is help somebody forward a dead link. `type === undefined` is exactly the case the empty
-            state exists for — hidden, rrpp_only, deleted, another event's id, a wrong uuid — so the
-            page tells the holder what happened and offers the event instead of a share. */}
+            state exists for, so the page offers the event instead of a share. */}
         {type !== undefined && (
-          <ShareButton event={event} locale={locale} ticketTypeId={typeId} />
+          <ShareButton event={event} locale={locale} ticketTypeId={typeId} rrppCode={rrppCode} />
         )}
 
         {selling && type !== undefined && (
@@ -132,12 +136,10 @@ export default async function PublicTicketTypePage({ params }: PageProps) {
                 locale={locale}
               />
             </ul>
-            {/* The way into checkout (2.2, ORD-01), carrying this type's own id: the checkout
-                then sells exactly this link-only type, not the public list. Only while it can be
-                bought — a sold-out or closed type gets no buy button. */}
+            {/* Carry the selected type and referral into checkout while the type is on sale. */}
             {type.state === "on_sale" && (
               <Link
-                href={`/e/${event.slug}/checkout?t=${type.id}`}
+                href={withRrppCode(`/e/${event.slug}/checkout?t=${type.id}`, rrppCode)}
                 className={buttonClasses("primary", "w-full")}
               >
                 {t("buy")}
@@ -156,7 +158,7 @@ export default async function PublicTicketTypePage({ params }: PageProps) {
             <p className="font-display text-lg font-semibold text-balance">{t("linkUnavailableTitle")}</p>
             <p className="text-sm text-fg-muted">{t("linkUnavailableBody")}</p>
             {/* A link that looks like a button: the one way out of a dead link. */}
-            <Link href={`/e/${event.slug}`} className={buttonClasses("secondary")}>
+            <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className={buttonClasses("secondary")}>
               {t("viewEvent")}
             </Link>
           </Surface>

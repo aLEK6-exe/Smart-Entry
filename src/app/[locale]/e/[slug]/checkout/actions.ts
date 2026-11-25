@@ -91,7 +91,7 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
   //    never an empty string — and the door then counts no IP.
   const buyerIp = buyerIpFromForwardedFor((await headers()).get("x-forwarded-for"));
 
-  // 1. Which event, and (for a link-only checkout) which type.
+  // 1. The event, any directly linked type, and the buyer's referral.
   const slugValue = formData.get("slug");
   const slug = typeof slugValue === "string" ? slugValue.trim() : "";
   if (slug === "") return failed("generic", null, null);
@@ -99,9 +99,10 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
   const typeValue = formData.get("ticketType");
   const ticketTypeId =
     typeof typeValue === "string" && UUID.test(typeValue.trim()) ? typeValue.trim().toLowerCase() : null;
+  const rrppCode = readRrppCode(formData.get("rrppCode"));
 
   // 2. The event, fresh.
-  const result = await loadPublicEvent(slug, ticketTypeId);
+  const result = await loadPublicEvent(slug, ticketTypeId, rrppCode);
   if (result.status === "error") return failed("generic", null, null);
   if (result.status === "not_found") return failed("event_not_on_sale", null, null);
   const { event, ticketTypes } = result.page;
@@ -193,7 +194,7 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
     p_items: orderItemsParam(lines.lines, structures),
     // The seventh parameter (2.9 Part 3): null means "not given", and the door counts no IP.
     p_buyer_ip: buyerIp,
-    p_rrpp_code: readRrppCode(formData.get("rrppCode")),
+    p_rrpp_code: rrppCode,
   });
   if (error !== null) {
     // The structure words are ticket-structure.ts's; every other answer keeps its old map.

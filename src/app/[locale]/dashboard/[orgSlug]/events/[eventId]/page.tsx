@@ -44,6 +44,7 @@ export default async function EventDashboardPage({
   const tEvents = await getTranslations("Events");
   const tTickets = await getTranslations("Tickets");
   const tOrders = await getTranslations("Orders");
+  const tCommissions = await getTranslations("RrppCommissions");
 
   const supabase = await createClient();
   const {
@@ -194,6 +195,13 @@ export default async function EventDashboardPage({
             className="text-sm underline"
           >
             {t("reportLink")}
+          </Link>
+          <Link
+            href={`/dashboard/${org.slug}/events/${event.id}/commissions`}
+            prefetch={false}
+            className="text-sm underline"
+          >
+            {tCommissions("title")}
           </Link>
         </div>
       </header>

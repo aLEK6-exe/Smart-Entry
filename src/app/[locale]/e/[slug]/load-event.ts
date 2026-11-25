@@ -21,9 +21,8 @@ import "server-only";
 // millisecond count would quietly turn every state into null (found by hand: the page said "sales
 // ended" for a live event).
 //
-// Wrapped in React's `cache`, so `generateMetadata` and the page share one call per request: the
-// public page is the one that has to be fast on a phone (EVT-04), and asking the database twice for
-// the same row would be the easiest way to waste that.
+// React's `cache` shares reads with the same slug, type and referral within the request.
+// Metadata only reads the public projection.
 
 import { cache } from "react";
 import { publicEventPage, type PublicEventPage } from "@/lib/public-event";
@@ -35,15 +34,16 @@ export type PublicEventLoad =
   | { status: "error" };
 
 /**
- * The public event of a slug, or one of the two failures above. `ticketTypeId` is Part 4's link-only
- * route: it opens exactly that type, and the database decides whether its visibility allows it.
+ * Read the event and its available ticket types. A direct link selects one type.
+ * The database checks which types are visible and whether the referral grants access.
  */
 export const loadPublicEvent = cache(
-  async (slug: string, ticketTypeId: string | null = null): Promise<PublicEventLoad> => {
+  async (slug: string, ticketTypeId: string | null = null, rrppCode: string | null = null): Promise<PublicEventLoad> => {
     const supabase = await createClient();
     const { data, error } = await supabase.rpc("get_public_event", {
       p_slug: slug,
       p_ticket_type: ticketTypeId,
+      ...(rrppCode === null ? {} : { p_rrpp_code: rrppCode }),
     });
     if (error !== null) return { status: "error" };
 

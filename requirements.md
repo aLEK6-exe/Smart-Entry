@@ -510,7 +510,10 @@
 - [x] 4.3 RRPP dashboard (own orders only) + WhatsApp share
   - [x] RRPP members can open their own sales for each event, see buyers and ticket quantities, and read entry totals by order status. The page reads the existing RRPP projections through the signed-in session. On-sale events can be shared via WhatsApp with the promoter's personal link.
   - [x] Validated on Node 26 with lint, typecheck, 2,116 application tests, 2,086 database assertions, the Webpack production build and all 7 Playwright tests. Mobile Chromium against local Supabase verified personal sharing, entry totals, role and event isolation, Spanish labels and access to closed-event sales history.
-- [ ] 4.4 RRPP-only ticket types, commission rules, CSV statement
+- [x] 4.4 RRPP-only ticket types, commission rules, CSV statement
+  - [x] An active promoter link unlocks RRPP-only ticket types for the event's organization. Checkout validates the referral and writes attribution with the order.
+  - [x] Owners and managers set a fixed per-entry commission in a specific currency or a percentage. Approval records the credited promoter and amount, including for staff cash sales with a selected promoter. Rule edits apply to future approvals. Statements and CSV exports show recorded commissions on currently approved orders.
+  - [x] Applied three migrations to local Supabase. Lint, typecheck, 2,160 application tests, 2,138 database assertions, the Webpack production build, and all 7 Playwright tests passed. Local Chromium verified referred ticket access, staff cash attribution, rule editing, approval snapshots, CSV precision, and promoter isolation.
 - [ ] 4.5 Event dashboard and Analytics tab
 
 ### Phase 5: Public agenda (Week 12)
