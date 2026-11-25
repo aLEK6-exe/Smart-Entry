@@ -514,7 +514,10 @@
   - [x] An active promoter link unlocks RRPP-only ticket types for the event's organization. Checkout validates the referral and writes attribution with the order.
   - [x] Owners and managers set a fixed per-entry commission in a specific currency or a percentage. Approval records the credited promoter and amount, including for staff cash sales with a selected promoter. Rule edits apply to future approvals. Statements and CSV exports show recorded commissions on currently approved orders.
   - [x] Applied three migrations to local Supabase. Lint, typecheck, 2,160 application tests, 2,138 database assertions, the Webpack production build, and all 7 Playwright tests passed. Local Chromium verified referred ticket access, staff cash attribution, rule editing, approval snapshots, CSV precision, and promoter isolation.
-- [ ] 4.5 Event dashboard and Analytics tab
+- [x] 4.5 Event dashboard and Analytics tab
+  - [x] The event dashboard shows order activity, approved revenue, ticket type and RRPP sales, and event-wide check-in progress. The Analytics tab expands this into Sales, Door, Staff, and History with visible-tab refresh, device freshness, and per-ticket alert details.
+  - [x] Date, gate, and device filters scope the Door, Staff, and History views in the event timezone. Staff and History CSVs use the same scope. Orders, attendees, the full scan report, and alerts have event-wide CSV downloads. Owners and managers can export and act on alerts. Platform admins have read-only Analytics access.
+  - [x] Applied both migrations locally. Node 26 lint and typecheck, 2,167 application tests, 2,187 database assertions, the Webpack production build, and seven Playwright tests passed. Seeded mobile Chromium verified live check-in updates, scoped exports, ticket-level alerts, and role isolation.
 
 ### Phase 5: Public agenda (Week 12)
 

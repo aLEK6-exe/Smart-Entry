@@ -61,9 +61,9 @@ export function BreakdownSection({
       ) : (
         <ul className="flex flex-col gap-1 rounded-xl border border-white/15 p-4 text-sm">
           {rows.map((row) => (
-            <li key={row.key} className="flex items-baseline justify-between gap-3">
-              <span className="break-all">{row.name}</span>
-              <span className="whitespace-nowrap opacity-70">{row.detail}</span>
+            <li key={row.key} className="flex flex-col gap-1 sm:flex-row sm:items-baseline sm:justify-between sm:gap-3">
+              <span className="min-w-0 wrap-anywhere">{row.name}</span>
+              <span className="min-w-0 wrap-anywhere opacity-70 sm:text-right">{row.detail}</span>
             </li>
           ))}
         </ul>
@@ -146,6 +146,7 @@ export type AlertRowView = {
   acknowledged: string | null;
   resolved: string | null;
   note: string | null;
+  details?: ReactNode;
   /** The lifecycle presses, rendered by the page only for resolve_alerts holders — the
    *  component draws exactly what it is handed, never a press the door would refuse. */
   control: ReactNode;
@@ -211,6 +212,7 @@ export function AlertsSection({
                   <p className="whitespace-pre-line">{row.note}</p>
                 </div>
               )}
+              {row.details}
               {row.control}
             </li>
           ))}

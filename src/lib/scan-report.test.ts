@@ -122,6 +122,12 @@ describe("readScanReport", () => {
     expect(report?.alerts).toEqual({ open: 1, acknowledged: 0, resolved: 0, liveExcess: 2 });
   });
 
+  it("retains counts when a scan's device has been deleted", () => {
+    const answer = reportAnswer();
+    answer.by_device = [{ device: null, scans: 9, entries: 6 }];
+    expect(readScanReport(answer)?.byDevice).toEqual([{ device: null, scans: 9, entries: 6 }]);
+  });
+
   it("a null gate row and a null staff e-mail are facts, not wounds (the door's own honesty)", () => {
     const answer = reportAnswer();
     (answer.by_gate as Record<string, unknown>[])[0]!.gate = null;
