@@ -6,6 +6,7 @@ import { Surface } from "@/components/ui/surface";
 import { Link } from "@/i18n/navigation";
 import { eventSummaryLine } from "@/lib/event-when";
 import { eventSaleState } from "@/lib/public-event";
+import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { readTurnstileKey } from "@/lib/turnstile";
 import { loadPublicEvent } from "../load-event";
 import { CheckoutForm } from "./checkout-form";
@@ -53,8 +54,9 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
   const tPublic = await getTranslations("PublicEvent");
 
   // A type id that is not a uuid is not an id: the checkout then behaves like the plain one.
-  const rawType = (await searchParams).t;
+  const { t: rawType, r } = await searchParams;
   const ticketTypeId = typeof rawType === "string" && UUID.test(rawType) ? rawType.toLowerCase() : null;
+  const rrppCode = readRrppCode(r);
 
   const result = await loadPublicEvent(slug, ticketTypeId);
 
@@ -102,7 +104,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
         {/* The event, one glance up from the form: the title is a plain line here (the form's
             heading is the page's one h1), and the back link is the way out of a sale gone. */}
         <header className="flex flex-col gap-1.5">
-          <Link href={`/e/${event.slug}`} className="text-sm font-medium text-fg-muted">
+          <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className="text-sm font-medium text-fg-muted">
             ← {t("back")}
           </Link>
           <p className="font-display text-xl font-bold text-balance">{event.title}</p>
@@ -149,6 +151,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
               }}
               types={onSaleTypes}
               ticketType={ticketTypeId}
+              rrppCode={rrppCode}
               locale={locale}
               turnstileSiteKey={turnstileSiteKey}
             />

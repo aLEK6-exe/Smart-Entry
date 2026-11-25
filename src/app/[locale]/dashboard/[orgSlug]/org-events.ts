@@ -6,6 +6,7 @@ import { groupEventsByTime } from "@/lib/event-list";
 export type OrgEvent = {
   id: string;
   title: string;
+  slug: string;
   startsAt: string;
   endsAt: string;
   /** The event's own IANA timezone: its start is shown in this one, not the viewer's. */
@@ -17,6 +18,7 @@ export type OrgEvent = {
 type EventRow = {
   id: string;
   title: string;
+  slug: string;
   starts_at: string;
   ends_at: string;
   timezone: string;
@@ -36,13 +38,14 @@ export async function loadOrgEvents(
 ): Promise<{ upcoming: OrgEvent[]; past: OrgEvent[] } | null> {
   const { data, error } = await supabase
     .from("events")
-    .select("id, title, starts_at, ends_at, timezone, status")
+    .select("id, title, slug, starts_at, ends_at, timezone, status")
     .eq("org_id", orgId);
   if (error || !Array.isArray(data)) return null;
 
   const events = (data as EventRow[]).map((row) => ({
     id: row.id,
     title: row.title,
+    slug: row.slug,
     startsAt: row.starts_at,
     endsAt: row.ends_at,
     timezone: row.timezone,

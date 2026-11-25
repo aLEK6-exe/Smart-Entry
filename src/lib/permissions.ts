@@ -21,6 +21,7 @@ export type Capability =
   | "view_analytics"
   | "resolve_alerts" // acknowledge / resolve over-admission alerts
   | "view_own_sales" // RRPP: own attributed orders
+  | "reassign_order_attribution"
   | "scan_tickets"
   | "manual_admit" // manual admission
   | "undo_admission" // SCN-14: supervisor-only admission reversal
@@ -44,6 +45,7 @@ const ROLES_BY_CAPABILITY: Record<Capability, readonly OrgRole[]> = {
   view_analytics: ["owner", "manager"],
   resolve_alerts: ["owner", "manager"],
   view_own_sales: ["rrpp"],
+  reassign_order_attribution: ["owner", "manager"],
   scan_tickets: ["owner", "manager", "door_staff"],
   manual_admit: ["owner", "manager"], // door staff only when the event enables it, see can()
   undo_admission: ["owner", "manager"], // SCN-14: supervisors only

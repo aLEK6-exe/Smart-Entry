@@ -50,7 +50,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Ticket" });
   // The holder's ticket is nobody else's business: no index, and a title that names no event.
-  return { title: t("title"), robots: { index: false } };
+  return { title: t("title"), referrer: "no-referrer", robots: { index: false } };
 }
 
 export default async function TicketPage({ params }: PageProps) {

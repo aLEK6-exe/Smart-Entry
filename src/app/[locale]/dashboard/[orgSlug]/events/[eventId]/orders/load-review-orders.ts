@@ -21,7 +21,7 @@ export async function loadReviewOrders(
     .from("orders")
     .select(
       `id, reference, status, buyer_name, buyer_email, buyer_phone, created_at, expires_at,
-       reject_reason, total_minor, currency,
+       reject_reason, total_minor, currency, rrpp_membership_id,
        order_items ( ticket_type_id, quantity, unit_price_minor ),
        payment_proofs ( storage_path, file_hash, mime_type, size_bytes, uploaded_at )`,
     )

@@ -61,10 +61,16 @@ function firstValue(value: unknown): string | null {
 }
 
 /** A configured origin, or null when it is missing or is not a plain http(s) address. */
-function configuredOrigin(value: unknown): string | null {
+export function configuredOrigin(value: unknown): string | null {
   if (typeof value !== "string") return null;
   const text = value.trim();
-  if (text === "" || !CONFIGURED_SHAPE.test(text)) return null;
+  if (!CONFIGURED_SHAPE.test(text) || /[\\?#]/.test(text)) return null;
+  if (!HOST_SHAPE.test(text.split("/")[2] ?? "")) return null;
+  try {
+    new URL(text);
+  } catch {
+    return null;
+  }
   return text.replace(/\/+$/, "");
 }
 

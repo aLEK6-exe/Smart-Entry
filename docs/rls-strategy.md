@@ -1,6 +1,7 @@
 # Database & RLS strategy (schema v0)
 
-Migration: `supabase/migrations/20261110120000_schema_v0.sql`
+Baseline migration: `supabase/migrations/20261110120000_schema_v0.sql`
+Role enforcement: `supabase/migrations/20261206120000_role_enforcement.sql`
 Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
 
 ## The four rules
@@ -10,39 +11,33 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
    tickets, scans, devices and alerts so a policy never needs a join, and composite foreign
    keys (`(order_id, event_id)`, `(ticket_id, event_id)`, ...) make it impossible to point a
    row at another event's order or ticket.
-2. **`anon` can read nothing.** The anon key is public, so any table it could read is readable
-   by anyone. Public pages (event page, agenda, checkout, buyer order page, ticket page) are
-   rendered by the Next.js server with the secret key, and the server decides what to show
-   (for example, only events with `listed_publicly` for the agenda).
-3. **`authenticated` reads by role; the browser writes only plain CRUD.**
-   The browser may edit team members and alert notes, and read
-   everything else its role allows. Some things that look like plain CRUD are not: creating an
-   event goes through `create_event` (decision 7), changing organization settings goes
-   through `update_organization` (decision 6), moving an event's status goes through
-   `publish_event`, `close_event_sales` and `cancel_event` (decision 11), and adding, changing or
-   deleting a ticket type goes through `create_ticket_type`, `update_ticket_type` and
-   `delete_ticket_type` (decision 12), not a plain table write. Orders, proofs,
-   tickets, scans, devices and the audit log are **read-only from the browser**. The server writes them
-   with the secret key (stock reservation, approval and signing, scan sync, voids).
-4. **Authorization lives in two places that must agree.** RLS decides what a user can *read*
-   and the CRUD above. Server actions that use the secret key (approve, void, issue, sync)
-   must check the caller's role themselves, using one permission table in code
-   (`src/lib/permissions.ts`, Phase 1) that mirrors requirements §3.1.
+2. **`anon` has no direct reads of tenant tables.** The public event and checkout catalog use
+   the anonymous `get_public_event` RPC and its limited projection. Buyer order and ticket pages
+   verify signed bearer links before reading private rows with the secret client.
+3. **`authenticated` reads by role and uses audited RPCs for sensitive mutations.**
+   Team changes, event creation and lifecycle, organization settings, ticket type changes,
+   payment review, comp/cash, voids and scanner sync use the signed-in client. The database
+   checks the caller on each operation. Remaining direct event and alert column grants are
+   legacy surfaces with their existing RLS policies.
+4. **Authorization lives in two places that must agree.** RLS and RPCs enforce database access.
+   Application routes and actions use `src/lib/permissions.ts` and bind the resource to the
+   authenticated user's organization and event. The service role bypasses RLS and is used for
+   buyer checkout and proofs, verified bearer reads, and authorized mail and delivery logging.
 
 ## Who sees what
 
 | Table | Owner | Manager | Reviewer | Door staff | RRPP | Platform admin |
 |---|---|---|---|---|---|---|
 | organizations | read, edit settings | read | read | read | read | read |
-| memberships | all | all (not owners) | own row | own row | own row | all |
+| memberships | org read, audited RPCs | org read, audited RPCs except ownership | own row | own row | own row | all |
 | events | CRUD | CRUD | read | **assigned events only** | read, not drafts | read, edit |
 | ticket_types | CRUD | CRUD | read | none | public + RRPP-only | read, edit |
 | orders, order_items | read | read | read | none | **none** (view below) | read |
 | payment_proofs (+ storage) | read | read | read | none | none | read |
 | tickets | read | read | none | none | none | read |
-| scan_events | read | read | none | own scans | none | read |
+| scan_events | read | read | none | own scans on assigned events | none | read |
 | over_admission_alerts | read, acknowledge | read, acknowledge | none | none | none | read |
-| devices | read | read | none | own devices | none | read |
+| devices | read | read | none | own devices on assigned events | none | read |
 | audit_log, email_log | read | read | none | none | none | read |
 | invitations (no token column) | read | read | none | none | none | read |
 
@@ -55,8 +50,66 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
   unlisting events are done by the server (`suspended_at`, `unlisted_by_admin_at` have no
   browser write grant).
 - **Creating an event** (the C in the events row) is done through `create_event`, not a plain
-  insert (decision 7). Only owners and managers can call it from the browser; an admin's right
-  to create events in the permission matrix is served by the server with the secret key.
+  insert (decision 7). Owners and managers can call it with their authenticated session.
+
+## Step 4.1 authorization checks
+
+- **Organizer actions.** Review, void and resend bind the submitted order to the event and the
+  event to the caller's active organization membership. Alert actions bind the alert to its
+  event. Report and CSV reads use the signed-in client and match the event and organization
+  before using report RPCs. The platform administrator's current database read access is
+  separate from organization membership. The administrative back office is Step 5.3.
+- **Scanner.** Pack, delta, sync and undo use the signed-in session and SQL role checks. Staff
+  reads additionally require a current assignment and active door-staff membership in the
+  event's own organization. An event assignment or historical scan cannot grant cross-tenant
+  access. Undo is limited to owners and managers.
+- **Buyer checkout and proof.** Checkout reads the published catalog, checks the configured
+  signing key against the verification ring, then invokes the service-only reservation RPC.
+  Proof upload verifies the bearer token, binds its order to the submitted event and writes a
+  private object under that order before calling `attach_payment_proof`. The RPC rechecks the
+  path and the hold. An ambiguous RPC failure keeps the object for later reconciliation so a
+  committed proof cannot lose its file.
+- **Bearer reads and delivery.** Order links carry the order ID. Ticket links carry the
+  ticket ID, event ID and original allowance. These claims constrain the privileged reads.
+  Order and ticket pages set `no-referrer` and `noindex`. Emailed buyer links use the
+  configured `NEXT_PUBLIC_SITE_URL`. Set it to the canonical HTTPS address in deployment.
+- **RRPP.** The two definer views expose an explicit projection under a security barrier and
+  independently filter on the caller's active RRPP membership of the order event's organization.
+  Other roles have no RRPP-view access on the basis of their role alone. Base-table and Storage
+  policies still deny an RRPP access to buyer contact details and payment proofs.
+- **Residual risks.** Buyer links remain valid while their signing key is trusted. Protect
+  application access logs and redact bearer paths in request monitoring. Recovery's ten-minute
+  cooldown reads successful deliveries from `email_log` before sending. Concurrent requests
+  can both pass before either send records its result, and a successful delivery with a failed
+  log write remains outside the cooldown. The Phase 6 hardening review should cover atomic
+  delivery claims or provider idempotency and ingress rate limits. Pre-existing direct alert
+  update grants remain protected by role and row policies and can bypass the app's audited
+  alert RPCs.
+
+Coverage includes the permission matrix, protected action tests, and the transactional pgTAP
+fixtures that switch database roles and JWT identities for tenant, assignment and proof Storage
+checks. Browser smoke tests exercise public routes and offline scanning.
+
+## Step 4.2 RRPP attribution
+
+- The membership trigger allocates a code when an active member joins or becomes an RRPP.
+  It preserves existing codes, including when an inactive RRPP rejoins in the same role.
+  The unique index scopes codes to the organization. Email-bound invitations use the existing
+  account email check, and the organizer can open a prefilled email draft after creating one.
+- The public link carries `r=CODE`. The service-only checkout RPC resolves it against the
+  event's own organization and an active RRPP membership in the reservation transaction.
+  An invalid, inactive or foreign code leaves the order unattributed. Promoter codes affect
+  attribution of otherwise available tickets. The visibility rules for RRPP-only types are
+  Step 4.4.
+- The signed-in `reassign_order_rrpp` RPC checks the active owner's or manager's role again
+  after locking the organization and event. It verifies the order belongs to that event and
+  accepts only an active RRPP in the same organization or null to clear it. Actual changes
+  write an audit row with the old and new membership IDs. Repeating an assignment is a
+  no-op. Reviewers can filter the orders they already read using a membership reference.
+  Owners and managers can see active promoters' email labels through the existing team RPC.
+
+Tests are in `supabase/tests/database/rrpp_attribution.test.sql`, with application regressions
+for the checkout action and the organizer queue.
 
 ## Things the database enforces that the app cannot forget
 
@@ -119,8 +172,8 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
    `organization_suspended`, `already_member`. An active member cannot use an invitation to change their
    own role. Someone removed earlier (`active = false`) comes back on their existing membership row with
    the invited role, so orders and scans keep their attribution. Their `rrpp_code` survives only if the
-   invited role is still `rrpp`; any other role clears it (check constraint). A brand-new membership never
-   gets a code (Phase 4 assigns it). Accepting is audited (`invitation.accepted`, with `reactivated`); the
+   invited role is still `rrpp`; any other role clears it (check constraint). Step 4.2 allocates codes for new
+   active RRPP memberships. Accepting is audited (`invitation.accepted`, with `reactivated`); the
    audit entry never contains the token or its hash. Tests: `supabase/tests/database/invitations.test.sql`.
 5. **Team members** (`20261111130000_members.sql`, step 1.6). The team page reads the list through
    `list_team_members(p_org)`, because the browser cannot read emails from `auth.users`. Owners, managers and
@@ -140,14 +193,13 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
    organization row (`for no key update`) before looking at the owners; without it two owners demoting each other at
    the same instant could both pass `keep_one_owner` and leave none. Tests: `supabase/tests/database/members.test.sql`
    (that race needs two connections and is not in it).
-   **Not done here, decide later:**
-   (a) The browser still holds the column-level `UPDATE` and the `DELETE` grants on `memberships` from schema v0
-   (`rls.test.sql` relies on them). A direct write works but is not audited and skips the friendly errors, so the
-   app must only use these functions. Revoking the grants is a separate change.
+   (a) Step 4.1 revoked the browser's legacy membership update and delete grants. Team
+   writes now go through the audited RPCs.
    (b) Door-staff `event_assignments` stay when someone is removed or moved away from door staff. They do nothing
    (every check also requires the `door_staff` role and an active membership) but would apply again if the person
    later returns as door staff.
-   (c) Phase 4: an RRPP link whose membership is inactive must not attribute new orders, since the code survives removal.
+   (c) Step 4.2 checks active RRPP membership at checkout, so a link whose code survives removal cannot
+   attribute new orders while the membership is inactive.
 6. **Organization settings** (`20261111140000_organizations.sql`, step 1.7). The settings page changes the name,
    default currency and bank details through `update_organization(p_org, p_name, p_default_currency,
    p_bank_details)` and nothing else: the browser's `UPDATE` grant on those three columns is revoked

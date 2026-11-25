@@ -127,6 +127,14 @@ function CreatedLink({ state }: { state: Extract<InviteState, { status: "created
       >
         {copied ? t("copied") : t("copyLink")}
       </button>
+      {state.role === "rrpp" && state.email && (
+        <a
+          href={`mailto:${encodeURIComponent(state.email)}?subject=${encodeURIComponent(t("rrppEmailSubject"))}&body=${encodeURIComponent(t("rrppEmailBody", { link: state.link }))}`}
+          className="rounded-xl border border-white/20 px-4 py-3 text-center text-sm font-semibold"
+        >
+          {t("rrppEmailAction")}
+        </a>
+      )}
       {copyFailed && <p className="text-sm text-amber-300">{t("copyFailed")}</p>}
       <p className="text-xs opacity-70">{t("onceWarning")}</p>
     </section>

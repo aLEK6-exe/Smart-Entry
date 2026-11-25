@@ -20,6 +20,7 @@ import { eventSaleState } from "@/lib/public-event";
 import { orderLinkPath, signOrderToken, verifyOrderToken } from "@/lib/order-link";
 import { orderLinkKeys, orderLinkSigner } from "@/lib/order-link-server";
 import { pageUrl } from "@/lib/page-url";
+import { readRrppCode } from "@/lib/rrpp";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { captchaEnforced, verifyCaptcha } from "@/lib/turnstile-server";
 import {
@@ -192,6 +193,7 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
     p_items: orderItemsParam(lines.lines, structures),
     // The seventh parameter (2.9 Part 3): null means "not given", and the door counts no IP.
     p_buyer_ip: buyerIp,
+    p_rrpp_code: readRrppCode(formData.get("rrppCode")),
   });
   if (error !== null) {
     // The structure words are ticket-structure.ts's; every other answer keeps its old map.
@@ -217,8 +219,7 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
 
   // 8. The order link (2.4, AUTH-05): the buyer's door back in, signed with the ticket key pair
   //    under its own context. It is built in the language the buyer is reading — the form's own
-  //    locale, never a cookie, for the same reason page-url.ts gives — and a server without a
-  //    signing key loses the link, never the order.
+  //    locale, never a cookie, using the signer verified before reserving stock.
   const localeValue = formData.get("locale");
   const locale = typeof localeValue === "string" && localeValue.trim() !== "" ? localeValue.trim() : "es";
   const token = signOrderToken(order.id, signer);

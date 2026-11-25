@@ -64,7 +64,7 @@ export function CopyRow({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p
           className={cx(
-            "font-display tabular-nums break-words",
+            "min-w-0 font-display tabular-nums break-words",
             preLine && "whitespace-pre-line",
             big ? "text-2xl font-bold" : "text-lg font-semibold",
           )}

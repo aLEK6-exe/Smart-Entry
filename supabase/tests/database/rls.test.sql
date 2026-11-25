@@ -2,7 +2,7 @@
 -- Everything happens in one transaction that is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(71);
+select plan(83);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (inserted as the postgres role, which bypasses RLS)
@@ -61,6 +61,11 @@ insert into public.payment_proofs (order_id, event_id, storage_path, file_hash, 
   ('00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000001a1/00000000-0000-0000-0000-0000000003a1/p1.jpg', repeat('a', 64), 'image/jpeg', 1000),
   ('00000000-0000-0000-0000-0000000003a2', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000001a1/00000000-0000-0000-0000-0000000003a2/p2.jpg', repeat('b', 64), 'image/jpeg', 1000);
 
+-- Object rows exercise Storage's real SELECT policy without uploading files.
+insert into storage.objects (bucket_id, name) values
+  ('payment-proofs', '00000000-0000-0000-0000-0000000001a1/00000000-0000-0000-0000-0000000003a1/pgtap-41.jpg'),
+  ('payment-proofs', '00000000-0000-0000-0000-0000000001b1/00000000-0000-0000-0000-0000000003b1/pgtap-41.jpg');
+
 insert into public.tickets (id, order_id, order_item_id, event_id, ticket_type_id, holder_name, entries, kid) values
   ('00000000-0000-0000-0000-0000000005a1', '00000000-0000-0000-0000-0000000003a1', '00000000-0000-0000-0000-0000000004a1', '00000000-0000-0000-0000-0000000001a1', '00000000-0000-0000-0000-0000000002a1', 'Buyer One', 4, 1);
 
@@ -84,6 +89,9 @@ insert into public.audit_log (actor_id, org_id, action, entity) values
 set local role anon;
 select throws_ok('select * from public.events', '42501', 'permission denied for table events', 'anon cannot read events');
 select throws_ok('select * from public.orders', '42501', 'permission denied for table orders', 'anon cannot read orders');
+select throws_ok('select * from public.rrpp_orders', '42501', 'permission denied for view rrpp_orders', 'anon cannot read attributed orders');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  0::bigint, 'anon cannot read private proof objects');
 
 -- ---------------------------------------------------------------------------
 -- Owner of org A
@@ -95,6 +103,8 @@ select is((select count(*) from public.events), 2::bigint, 'owner A sees both ev
 select is((select count(*) from public.events where org_id = '00000000-0000-0000-0000-0000000000b0'), 0::bigint, 'owner A sees nothing of org B');
 select is((select count(*) from public.orders), 2::bigint, 'owner A sees only org A orders');
 select is((select count(*) from public.payment_proofs), 2::bigint, 'owner A sees org A proofs');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  1::bigint, 'owner A can read proof objects only for their organization');
 select throws_ok(
   $$update public.organizations set suspended_at = now() where id = '00000000-0000-0000-0000-0000000000a0'$$,
   '42501', 'permission denied for table organizations', 'owner cannot suspend their own organization (column grant)');
@@ -111,6 +121,8 @@ select throws_ok($$delete from public.memberships where id = '00000000-0000-0000
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa02","role":"authenticated"}', true);
 
 select is((select count(*) from public.scan_events), 2::bigint, 'manager reads all scans of the event');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  1::bigint, 'manager sees only their organization proof objects');
 select throws_ok(
   $$update public.memberships set role = 'owner' where id = '00000000-0000-0000-0000-00000000ee04'$$,
   '42501', 'permission denied for table memberships', 'manager cannot bypass the audited role-change RPC');
@@ -133,6 +145,11 @@ set local role authenticated;
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa03","role":"authenticated"}', true);
 
 select is((select count(*) from public.payment_proofs), 2::bigint, 'reviewer sees payment proofs');
+select is((select min(name) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  '00000000-0000-0000-0000-0000000001a1/00000000-0000-0000-0000-0000000003a1/pgtap-41.jpg',
+  'reviewer can read their organization proof object');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  1::bigint, 'reviewer cannot read another organization proof object');
 select is((select count(*) from public.tickets), 0::bigint, 'reviewer does not see tickets');
 select is((select count(*) from public.scan_events), 0::bigint, 'reviewer does not see scans');
 select is((select count(*) from public.over_admission_alerts), 0::bigint, 'reviewer does not see over-admission alerts');
@@ -149,6 +166,8 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 
 select is((select count(*) from public.orders), 0::bigint, 'door staff cannot see orders');
 select is((select count(*) from public.payment_proofs), 0::bigint, 'door staff cannot see proofs');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  0::bigint, 'an event assignment does not grant proof object access');
 select is((select count(*) from public.tickets), 0::bigint, 'door staff cannot see the ticket list');
 select is((select count(*) from public.events), 1::bigint, 'door staff see only the event they are assigned to');
 select is((select count(*) from public.scan_events), 1::bigint, 'door staff see only their own scans');
@@ -160,6 +179,8 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 
 select is((select count(*) from public.orders), 0::bigint, 'RRPP cannot read the orders table');
 select is((select count(*) from public.payment_proofs), 0::bigint, 'RRPP cannot read proofs');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  0::bigint, 'order attribution does not grant proof object access');
 select is((select count(*) from public.rrpp_orders), 1::bigint, 'RRPP sees only their own attributed order through the view');
 select is((select count(*) from public.ticket_types), 1::bigint, 'RRPP sees public ticket types but not link-only ones');
 
@@ -168,8 +189,13 @@ select is((select count(*) from public.ticket_types), 1::bigint, 'RRPP sees publ
 -- ---------------------------------------------------------------------------
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000bb01","role":"authenticated"}', true);
 select is((select count(*) from public.events where org_id = '00000000-0000-0000-0000-0000000000a0'), 0::bigint, 'owner B cannot see org A events');
+select is((select min(name) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  '00000000-0000-0000-0000-0000000001b1/00000000-0000-0000-0000-0000000003b1/pgtap-41.jpg',
+  'owner B can read their organization proof object only');
 
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000cc01","role":"authenticated"}', true);
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  0::bigint, 'a signed-in nonmember cannot read proof objects');
 select lives_ok(
   $$select public.create_organization('Stranger Org', 'stranger-org')$$,
   'any signed-in user can create an organization');
@@ -265,9 +291,13 @@ select is((select count(*) from public.rrpp_orders), 0::bigint, 'suspension remo
 select is((select count(*) from public.rrpp_order_items), 0::bigint, 'suspension removes RRPP item access');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa01","role":"authenticated"}', true);
 select is((select count(*) from public.events), 0::bigint, 'suspension removes owner event access');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  0::bigint, 'suspension removes owner proof object access');
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000dd01","role":"authenticated"}', true);
 select is((select count(*) from public.scan_events where event_id = '00000000-0000-0000-0000-0000000001a1'), 2::bigint, 'platform admin retains historical scan access');
 select is((select count(*) from public.devices where event_id = '00000000-0000-0000-0000-0000000001a1'), 1::bigint, 'platform admin retains device access');
+select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
+  2::bigint, 'platform admin can read proof objects across organizations after suspension');
 reset role;
 
 select * from finish();

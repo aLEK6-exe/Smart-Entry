@@ -26,6 +26,7 @@ function row(overrides: Record<string, unknown> = {}): Record<string, unknown> {
     reject_reason: null,
     total_minor: 10000,
     currency: "PYG",
+    rrpp_membership_id: null,
     order_items: [{ ticket_type_id: TYPE, quantity: 2, unit_price_minor: 5000 }],
     payment_proofs: [
       {
@@ -151,6 +152,15 @@ describe("applyQueueFilters", () => {
     const orders = [mk("pending_payment", TYPE), mk("pending_payment", other)];
     expect(applyQueueFilters(orders, "all", TYPE)).toHaveLength(1);
     expect(applyQueueFilters(orders, "all", null)).toHaveLength(2);
+  });
+
+  it("combines RRPP attribution with status and ticket type", () => {
+    const promoter = "00000000-0000-0000-0000-000000000004";
+    const referred = readQueueOrders([row({ rrpp_membership_id: promoter })])![0]!;
+    const direct = mk("proof_submitted", TYPE);
+    expect(applyQueueFilters([direct, referred], "awaiting", TYPE, promoter)).toEqual([referred]);
+    expect(applyQueueFilters([direct, referred], "awaiting", TYPE, "none")).toEqual([direct]);
+    expect(applyQueueFilters([direct, referred], "pending_payment", TYPE, promoter)).toEqual([]);
   });
 });
 

@@ -176,6 +176,7 @@ export function CheckoutForm({
   event,
   types,
   ticketType,
+  rrppCode,
   locale,
   turnstileSiteKey,
 }: {
@@ -184,6 +185,7 @@ export function CheckoutForm({
   types: readonly PublicTicketTypeView[];
   /** The link-only type this checkout was opened on, when it was. */
   ticketType: string | null;
+  rrppCode: string | null;
   locale: string;
   /**
    * The Turnstile site key (2.9 Part 5, ORD-13), read by the page (a server component) from
@@ -422,6 +424,7 @@ export function CheckoutForm({
           locale from the form, never from a cookie, for the same reason page-url.ts gives. */}
       <input type="hidden" name="locale" value={locale} />
       {ticketType !== null && <input type="hidden" name="ticketType" value={ticketType} />}
+      {rrppCode !== null && <input type="hidden" name="rrppCode" value={rrppCode} />}
 
       {/* ORD-01, the first half: the quantities. A sold-out or closed type is not here — the
           event page tells the buyer about those; this page is for buying. */}

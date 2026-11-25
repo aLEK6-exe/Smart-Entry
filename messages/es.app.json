@@ -71,6 +71,9 @@
     "copyLink": "Copiar link",
     "copied": "Copiado",
     "copyFailed": "Tu navegador bloqueó la copia. El link quedó seleccionado: copialo a mano.",
+    "rrppEmailAction": "Abrir borrador de correo",
+    "rrppEmailSubject": "Tu invitación de RRPP a SmartEntry",
+    "rrppEmailBody": "Usá este enlace para aceptar tu invitación de RRPP.\n\n{link}",
     "onceWarning": "Copialo ahora: por seguridad no podemos mostrar este link de nuevo. Si lo perdés, cancelá la invitación y creá otra. Vale por 7 días.",
     "pendingTitle": "Invitaciones pendientes",
     "pendingEmpty": "No hay invitaciones pendientes.",
@@ -180,6 +183,7 @@
     "emptyTitle": "Todavía no hay eventos",
     "emptyBody": "Los eventos de esta organización van a aparecer acá.",
     "emptyBodyDoor": "Acá van a aparecer los eventos que te asignen.",
+    "rrppLink": "Tu enlace de RRPP",
     "emptyBodyRrpp": "Acá van a aparecer los eventos publicados.",
     "loadFailed": "No pudimos cargar los eventos. Recargá la página para intentar de nuevo.",
     "status": {
@@ -652,6 +656,21 @@
     "filterStatus": "Estado",
     "filterAwaiting": "Pendientes de revisión",
     "filterAll": "Todos",
+    "rrpp": {
+      "filter": "RRPP",
+      "none": "Sin atribución",
+      "reference": "RRPP {suffix}",
+      "current": "RRPP · {label}",
+      "change": "Asignar a",
+      "save": "Guardar atribución",
+      "saved": "Atribución guardada.",
+      "loadFailed": "No pudimos cargar el equipo de RRPP.",
+      "errors": {
+        "notAllowed": "No podés cambiar la atribución de este pedido.",
+        "unavailable": "Este RRPP ya no está disponible.",
+        "generic": "No pudimos guardar la atribución. Volvé a intentar."
+      }
+    },
     "filterType": "Tipo de entrada",
     "filterApply": "Aplicar",
     "placed": "Pedido hecho",

@@ -1,9 +1,13 @@
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
+import { CopyRow } from "@/components/copy-row";
 import { Link, redirect } from "@/i18n/navigation";
 import { isEventEditable } from "@/lib/event-edit";
 import { eventTimeZone, isEventStatus, type EventStatus } from "@/lib/event-list";
+import { pageUrl } from "@/lib/page-url";
 import { can, type OrgRole } from "@/lib/permissions";
+import { eventSaleState } from "@/lib/public-event";
+import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { createClient } from "@/lib/supabase/server";
 import { loadAwaitingCounts, loadOrgEvents, type OrgEvent } from "./org-events";
 
@@ -36,6 +40,8 @@ type EventRowProps = {
   ordersLabel: string;
   /** ORD-14's count beside the queue link: null = unknown or none, the link shows without it. */
   awaitingCount: number | null;
+  referralUrl: string | null;
+  referralLabel: string;
 };
 
 // The event's title is the link to its dashboard (3.5 Part 3); the row's other links stay where
@@ -53,6 +59,8 @@ function EventRow({
   ordersHref,
   ordersLabel,
   awaitingCount,
+  referralUrl,
+  referralLabel,
 }: EventRowProps) {
   const badge = isEventStatus(event.status) ? STATUS_BADGE[event.status] : STATUS_BADGE.draft;
   return (
@@ -98,6 +106,7 @@ function EventRow({
           </div>
         )}
       </div>
+      {referralUrl !== null && <CopyRow label={referralLabel} value={referralUrl} />}
     </li>
   );
 }
@@ -139,7 +148,7 @@ export default async function OrganizationHomePage({
   // wrong address (a removed member, or a platform admin who is not on the team).
   const { data: membership } = await supabase
     .from("memberships")
-    .select("role")
+    .select("role, rrpp_code")
     .eq("org_id", org.id)
     .eq("user_id", user.id)
     .eq("active", true)
@@ -159,6 +168,7 @@ export default async function OrganizationHomePage({
   // The event dashboard's own gate (3.5 Part 3): owner and manager — the devices read policy's
   // own set. The row's title is the link; for everyone else it stays plain text.
   const canViewEventDashboard = can({ role }, "view_event_dashboard");
+  const rrppCode = can({ role }, "view_own_sales") ? readRrppCode(membership?.rrpp_code) : null;
 
   const events = await loadOrgEvents(supabase, org.id);
 
@@ -176,7 +186,8 @@ export default async function OrganizationHomePage({
   const emptyBody =
     role === "door_staff" ? t("emptyBodyDoor") : role === "rrpp" ? t("emptyBodyRrpp") : t("emptyBody");
 
-  const renderRow = (event: OrgEvent) => {
+  const now = new Date();
+  const renderRow = async (event: OrgEvent) => {
     const timeZone = eventTimeZone(event.timezone);
     const when = format.dateTime(new Date(event.startsAt), {
       weekday: "short",
@@ -188,6 +199,9 @@ export default async function OrganizationHomePage({
       timeZone,
       timeZoneName: "short",
     });
+    const referralUrl = rrppCode !== null && eventSaleState(event.status, event.endsAt, now) === "on_sale"
+      ? await pageUrl(withRrppCode(`/e/${event.slug}`, rrppCode), locale)
+      : null;
     return (
       <EventRow
         key={event.id}
@@ -215,6 +229,8 @@ export default async function OrganizationHomePage({
         }
         ordersLabel={tOrders("link")}
         awaitingCount={awaitingCounts?.get(event.id) ?? null}
+        referralUrl={referralUrl}
+        referralLabel={t("rrppLink")}
       />
     );
   };

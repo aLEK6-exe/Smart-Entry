@@ -16,6 +16,7 @@ const MATRIX: Array<[Capability, 0 | 1, 0 | 1, 0 | 1, 0 | 1, 0 | 1, 0 | 1]> = [
   ["view_analytics", 1, 1, 1, 0, 0, 0],
   ["resolve_alerts", 0, 1, 1, 0, 0, 0],
   ["view_own_sales", 0, 0, 0, 0, 0, 1],
+  ["reassign_order_attribution", 0, 1, 1, 0, 0, 0],
   ["scan_tickets", 0, 1, 1, 0, 1, 0],
   ["manual_admit", 0, 1, 1, 0, 0, 0],
   ["undo_admission", 0, 1, 1, 0, 0, 0],
@@ -29,6 +30,7 @@ describe("permission matrix", () => {
   for (const [capability, admin, ...roleFlags] of MATRIX) {
     it(capability, () => {
       expect(can({ platformAdmin: true }, capability)).toBe(admin === 1);
+      expect(can({ role: null }, capability)).toBe(false);
       ROLE_COLUMNS.forEach((role, index) => {
         expect(can({ role }, capability), `${role} / ${capability}`).toBe(roleFlags[index] === 1);
       });

@@ -499,12 +499,14 @@
 
 ### Phase 4: Teams & RRPP (Weeks 10-11)
 
-- [~] 4.1 Role enforcement pass + authorization tests for every role
+- [x] 4.1 Role enforcement pass + authorization tests for every role
   - [x] A: database grants, tenant boundaries, active memberships, scanner assignments and RRPP views. Migration 20261206120000 applied locally without reset. Full database suite PASS: 2049 assertions across 32 files, including 39 additional authorization checks.
-  - [~] B: protected routes, server actions and privileged-client authorization audit. Order and alert resource binding implemented; 43 new authorization tests passed. Buyer proof authorization, checkout signing preflight, resend cooldown fail-closed and ticket claim binding implemented. Application suite PASS: 2067 tests across 88 files after these changes. Focused buyer regression tests and remaining privileged-client review pending.
-  - [ ] C: role-by-role regression tests, security documentation and final validation.
+  - [x] B: protected routes, server actions and privileged-client authorization audit. Order and alert mutations bind the submitted org, event and resource. Buyer proof upload requires a signed order token and matching event before touching Storage. Checkout verifies the signer before reserving stock. Resend with an unverified cooldown sends nothing, emailed bearer links use the configured site URL, and the ticket page binds all signed claims to the stored row. Focused validation passed (47 application tests in six files).
+  - [x] C: expanded role coverage to private Storage, both tenants and the anonymous RRPP view grant. Documented service-role boundaries, bearer links and resend cooldown concurrency in `docs/rls-strategy.md`. Node 26 validation passed: lint and typecheck, 2,100 application tests, 2,061 database assertions, the standard production build and 7 Playwright tests.
   - Baseline: 2024 application tests, 2010 database assertions and 7 Playwright tests passed.
-- [ ] 4.2 RRPP invite, unique code and link, order attribution
+- [x] 4.2 RRPP invite, unique code and link, order attribution
+  - [x] A: migration `20261207120000_rrpp_attribution.sql` allocates and backfills organization-scoped codes, records attribution during checkout, and restricts audited reassignment to owners and managers. Invalid, foreign and inactive codes leave the sale unattributed. Applied to local Supabase without a reset. Full database suite passed (2,086 assertions in 33 files).
+  - [x] B: email-bound RRPP invitations can open a prefilled draft in the organizer's email client. RRPP members can copy a personal link for each on-sale event. Event sharing and checkout preserve a single valid code. The review queue filters by attribution, and owners and managers can reassign or clear it. Browser checks against local Supabase verified a real referred purchase, the mobile personal-link card, owner controls and reviewer filtering without promoter email access. Final validation passed on Node 26: lint, typecheck, 2,113 application tests (94 files), 2,086 database assertions (33 files), the production build and all 7 Playwright tests.
 - [ ] 4.3 RRPP dashboard (own orders only) + WhatsApp share
 - [ ] 4.4 RRPP-only ticket types, commission rules, CSV statement
 - [ ] 4.5 Event dashboard and Analytics tab
@@ -604,6 +606,7 @@ A lightweight platform where event organizers create events, sell tickets throug
 | View event **Analytics** tab (staff stats, scan history, alerts) | ✔ | ✔ | ✔ | · | · | · |
 | Acknowledge / resolve over-admission alerts | · | ✔ | ✔ | · | · | · |
 | View **own** attributed sales | · | · | · | · | · | ✔ |
+| Reassign order attribution | · | ✔ | ✔ | · | · | · |
 | Scan tickets | · | ✔ | ✔ | · | ✔ | · |
 | Manual admit | · | ✔ | ✔ | · | ✔* | · |
 | Undo admission (SCN-14) | · | ✔ | ✔ | · | · | · |

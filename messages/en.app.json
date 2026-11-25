@@ -71,6 +71,9 @@
     "copyLink": "Copy link",
     "copied": "Copied",
     "copyFailed": "Your browser blocked copying. The link is selected: copy it by hand.",
+    "rrppEmailAction": "Open email draft",
+    "rrppEmailSubject": "Your SmartEntry RRPP invitation",
+    "rrppEmailBody": "Use this link to accept your RRPP invitation.\n\n{link}",
     "onceWarning": "Copy it now: for security we can't show this link again. If you lose it, cancel the invitation and create a new one. It works for 7 days.",
     "pendingTitle": "Pending invitations",
     "pendingEmpty": "No pending invitations.",
@@ -180,6 +183,7 @@
     "emptyTitle": "No events yet",
     "emptyBody": "The events of this organization will show up here.",
     "emptyBodyDoor": "The events you are assigned to will show up here.",
+    "rrppLink": "Your RRPP link",
     "emptyBodyRrpp": "Published events will show up here.",
     "loadFailed": "We couldn't load the events. Reload the page to try again.",
     "status": {
@@ -652,6 +656,21 @@
     "filterStatus": "Status",
     "filterAwaiting": "Awaiting review",
     "filterAll": "All",
+    "rrpp": {
+      "filter": "RRPP",
+      "none": "Unattributed",
+      "reference": "RRPP {suffix}",
+      "current": "RRPP · {label}",
+      "change": "Assign to",
+      "save": "Save attribution",
+      "saved": "Attribution saved.",
+      "loadFailed": "Could not load the RRPP team.",
+      "errors": {
+        "notAllowed": "You can’t change attribution for this order.",
+        "unavailable": "This RRPP is no longer available.",
+        "generic": "Could not save attribution. Try again."
+      }
+    },
     "filterType": "Ticket type",
     "filterApply": "Apply",
     "placed": "Order placed",
