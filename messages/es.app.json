@@ -184,6 +184,7 @@
     "emptyBody": "Los eventos de esta organización van a aparecer acá.",
     "emptyBodyDoor": "Acá van a aparecer los eventos que te asignen.",
     "rrppLink": "Tu enlace de RRPP",
+    "rrppSales": "Mis ventas",
     "emptyBodyRrpp": "Acá van a aparecer los eventos publicados.",
     "loadFailed": "No pudimos cargar los eventos. Recargá la página para intentar de nuevo.",
     "status": {
@@ -644,6 +645,14 @@
     "ticketAdmits": "Admite a {count, plural, one {# persona} other {# personas}}",
     "deadline": "Tenemos tus entradas reservadas hasta las {time}.",
     "readError": "No pudimos leer tu pedido. Refrescá la página y probá de nuevo."
+  },
+  "RrppSales": {
+    "title": "Mis ventas",
+    "entriesByStatus": "Entradas por estado del pedido",
+    "orders": "Mis pedidos",
+    "lineQuantity": "{count} × {name}",
+    "empty": "Los pedidos atribuidos a vos van a aparecer acá.",
+    "loadFailed": "No pudimos cargar tus ventas. Actualizá la página para volver a intentar."
   },
   "Orders": {
     "title": "Revisar pagos",

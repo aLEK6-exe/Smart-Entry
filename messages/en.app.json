@@ -184,6 +184,7 @@
     "emptyBody": "The events of this organization will show up here.",
     "emptyBodyDoor": "The events you are assigned to will show up here.",
     "rrppLink": "Your RRPP link",
+    "rrppSales": "My sales",
     "emptyBodyRrpp": "Published events will show up here.",
     "loadFailed": "We couldn't load the events. Reload the page to try again.",
     "status": {
@@ -644,6 +645,14 @@
     "ticketAdmits": "Admits {count, plural, one {# person} other {# people}}",
     "deadline": "We are holding your tickets until {time}.",
     "readError": "We could not read your order. Refresh the page and try again."
+  },
+  "RrppSales": {
+    "title": "My sales",
+    "entriesByStatus": "Entries by order status",
+    "orders": "My orders",
+    "lineQuantity": "{count} × {name}",
+    "empty": "Orders attributed to you will appear here.",
+    "loadFailed": "We couldn't load your sales. Refresh the page to try again."
   },
   "Orders": {
     "title": "Review payments",
