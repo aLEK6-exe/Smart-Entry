@@ -521,8 +521,9 @@
 
 ### Phase 5: Public agenda (Week 12)
 
-- [ ] 5.1 `/agenda` with filters; opt-in toggle per event
-- [ ] 5.2 Directory branding (Under Access as the example)
+- [x] 5.1 Public `/agenda` with start date, city, and category filters, event links, and localized metadata. Owners and managers can opt events in or out. The listing excludes past, unpublished, unlisted, and suspended events.
+- [x] 5.2 Directory branding (Under Access as the example). Configure the name, a logo from `public/`, and two accent colors in `.env.local` using `.env.example`. The directory has a branded social preview.
+  - Validated with 2,171 application tests, 2,205 database assertions, a Webpack production build, and all seven Playwright tests. Mobile Chromium against local Supabase verified opt-in, opt-out, localized filters, event links, custom branding, and the social image. The cloud build used local font files and the installed Chromium.
 - [ ] 5.3 Platform-admin back-office: unlist events, suspend organizers
 
 ### Phase 6: Hardening & pilot (Weeks 13-15)

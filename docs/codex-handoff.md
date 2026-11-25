@@ -9,9 +9,11 @@ Continue SmartEntry from the existing Git working history. Read AGENTS.md, requi
 - Step 4.1 validation on Node 26 passed: 2,100 application tests (93 files), 2,061 database assertions (32 files), standard production build and 7 Playwright tests.
 - Step 4.2 complete: migration `20261207120000_rrpp_attribution.sql` applied to local Supabase. Email-bound invitation drafts, personal event links, checkout attribution, review-queue filtering and organizer reassignment are implemented. Final validation passed on Node 26 with 2,113 application tests, 2,086 database assertions, the standard production build and 7 Playwright tests. Local Chromium also verified a real attributed purchase and the role-gated screens with temporary fixtures.
 
-## Next tasks
-1. Continue Step 4.3 (RRPP own-sales dashboard and WhatsApp share). Use the explicit `rrpp_orders` and `rrpp_order_items` projections under the signed-in session. Reuse the personal event links from Step 4.2. Count entries from item quantities and leave commission rules and RRPP-only ticket types to Step 4.4.
-2. Validate the application and database, then update `requirements.md` after each completed milestone.
+- Steps 4.3–4.5 complete. See the tracker for RRPP sales, commissions, and event analytics.
+- Steps 5.1–5.2 complete. Migration `20261213120000_public_agenda.sql` adds the public agenda projection and organizer opt-in. Directory branding is configured in `.env.example`.
+
+## Next task
+Continue Step 5.3 (platform-admin unlisting and organizer suspension). The public agenda already checks `unlisted_by_admin_at` and `suspended_at`. Validate the administrative workflow and update `requirements.md` after the milestone.
 
 ## Environment
 Use npm ci. CI uses Node 26; inspect package.json and .github/workflows/ci.yml. Use .env.example as the configuration template. Never commit real credentials or signing keys. Generate fresh development signing keys with npm run keys:gen. Configure an isolated development/test Supabase environment; cloud Codex does not inherit the Windows database, .env files or running services. Do not connect to or reset the existing Windows or production database. Local Supabase/Docker availability in cloud must be verified; report blocked DB/browser checks explicitly.

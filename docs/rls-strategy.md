@@ -12,7 +12,10 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
    keys (`(order_id, event_id)`, `(ticket_id, event_id)`, ...) make it impossible to point a
    row at another event's order or ticket.
 2. **`anon` has no direct reads of tenant tables.** The public event and checkout catalog use
-   the anonymous `get_public_event` RPC and its limited projection. Buyer order and ticket pages
+   the anonymous `get_public_event` RPC and its limited projection. The agenda uses the anonymous
+   `get_public_agenda` RPC, which returns public card fields for opted-in, published, non-past events
+   that have not been unlisted and belong to a non-suspended organization. Owners and managers
+   change the opt-in preference through the audited `set_event_agenda_listing` RPC. Buyer order and ticket pages
    verify signed bearer links before reading private rows with the secret client.
 3. **`authenticated` reads by role and uses audited RPCs for sensitive mutations.**
    Team changes, event creation and lifecycle, organization settings, ticket type changes,

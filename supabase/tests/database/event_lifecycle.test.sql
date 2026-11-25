@@ -386,7 +386,7 @@ select is((select status::text from public.events where id = current_setting('lc
 
 -- ---------------------------------------------------------------------------
 -- The revoked UPDATE grant: status, slug and currency can no longer be changed by hand. What was not
--- revoked (listed_publicly, capacity, door_manual_admit) still works, and so does the DELETE of a draft.
+-- revoked (capacity, door_manual_admit) still works, and so does the DELETE of a draft.
 -- ---------------------------------------------------------------------------
 select ok(not has_column_privilege('authenticated', 'public.events', 'status', 'update'),
   'authenticated has no UPDATE privilege on events.status');
@@ -394,8 +394,8 @@ select ok(not has_column_privilege('authenticated', 'public.events', 'slug', 'up
   'authenticated has no UPDATE privilege on events.slug');
 select ok(not has_column_privilege('authenticated', 'public.events', 'currency', 'update'),
   'authenticated has no UPDATE privilege on events.currency');
-select ok(has_column_privilege('authenticated', 'public.events', 'listed_publicly', 'update'),
-  'authenticated still has UPDATE privilege on events.listed_publicly (it belongs to a later step)');
+select ok(not has_column_privilege('authenticated', 'public.events', 'listed_publicly', 'update'),
+  'authenticated changes the agenda preference through the dedicated RPC');
 select ok(has_column_privilege('authenticated', 'public.events', 'capacity', 'update'),
   'authenticated still has UPDATE privilege on events.capacity (it belongs to a later step)');
 select ok(has_column_privilege('authenticated', 'public.events', 'door_manual_admit', 'update'),
@@ -410,8 +410,8 @@ select throws_ok($$update public.events set slug = 'pgtap-lc-renamed' where id =
   'the browser cannot UPDATE the slug directly (the link may already be shared)');
 select throws_ok($$update public.events set currency = 'EUR' where id = current_setting('lc.pub4')::uuid$$, '42501', null,
   'the browser cannot UPDATE the currency directly');
-select lives_ok($$update public.events set capacity = 300, listed_publicly = true, door_manual_admit = true where id = current_setting('lc.pub4')::uuid$$,
-  'the browser can still UPDATE capacity, listed_publicly and door_manual_admit');
+select lives_ok($$update public.events set capacity = 300, door_manual_admit = true where id = current_setting('lc.pub4')::uuid$$,
+  'the browser can still UPDATE capacity and door_manual_admit');
 select lives_ok($$delete from public.events where id = current_setting('lc.draft5')::uuid$$,
   'an owner can still delete a draft directly (decision (d) of the migration: nothing in the app does it yet)');
 select lives_ok($$delete from public.events where id = current_setting('lc.pub4')::uuid$$,
@@ -419,8 +419,8 @@ select lives_ok($$delete from public.events where id = current_setting('lc.pub4'
 reset role;
 select is((select count(*) from public.events where id = current_setting('lc.draft5')::uuid), 0::bigint, 'the draft is gone');
 select is((select status::text || '/' || slug || '/' || currency || '/' || capacity::text || '/' || listed_publicly::text || '/' || door_manual_admit::text
-             from public.events where id = current_setting('lc.pub4')::uuid), 'published/pgtap-lc-pub4/USD/300/true/true',
-  'the published event is still there, with the three allowed changes and without the three refused ones');
+             from public.events where id = current_setting('lc.pub4')::uuid), 'published/pgtap-lc-pub4/USD/300/false/true',
+  'the published event is still there, with the two allowed changes and without the refused ones');
 
 -- ---------------------------------------------------------------------------
 -- The private functions are not callable by the browser: only the three wrappers reach them.

@@ -3,6 +3,7 @@
     "description": "Vendé entradas y controlá el acceso, aunque se caiga la señal."
   },
   "Home": {
+    "agenda": "Ver eventos",
     "tagline": "Vendé entradas y controlá el acceso, aunque se caiga la señal."
   }
 }

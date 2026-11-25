@@ -3,6 +3,7 @@
     "description": "Sell tickets and control entry, even when the signal drops."
   },
   "Home": {
+    "agenda": "Browse events",
     "tagline": "Sell tickets and control entry, even when the signal drops."
   }
 }
