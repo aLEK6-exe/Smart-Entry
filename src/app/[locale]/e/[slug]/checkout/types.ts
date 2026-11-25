@@ -8,12 +8,10 @@ export type PlacedOrderState = PlacedOrder & {
    * null when neither is set — the order stands, the confirmation says the instructions will come.
    */
   bank: BankDetails | null;
-  /**
-   * The absolute address of the order-status page, signed with the ticket key pair under its own
-   * context (AUTH-05). null when the server has no signing key (a build misconfiguration, not a
-   * buyer's problem): the confirmation then shows no link block, and the order stands regardless.
-   */
-  statusUrl: string | null;
+  /** The signed order-status page address (AUTH-05). */
+  statusUrl: string;
+  /** Signed buyer credential required for proof uploads. */
+  orderToken: string;
 };
 
 /**

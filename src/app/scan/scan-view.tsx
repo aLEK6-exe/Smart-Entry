@@ -24,10 +24,12 @@
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createDecoder, nativeDecoderAvailable, type Decoder, type DecoderChoice } from "@/lib/qr-decode";
-import { addScan, clearScans, countScans, recentScans, scansForTicket, unsyncedScans } from "@/lib/scan-db";
+import { addScan, addScans, clearScans, countScans, recentScans, scansForTicket, scansSince, undoLocalAdmission, unsyncedScans } from "@/lib/scan-db";
+import { canUndoOffline, decideUndo, UNDO_WINDOW_MS } from "@/lib/scan-undo";
 import {
   admitFromSheet,
   decideLookupTicket,
+  decideOrderAdmissions,
   decideScan,
   toScanRecord,
   usedBelief,
@@ -181,7 +183,7 @@ const OUTCOME_LABEL: Record<ScanRecord["outcome"], string> = {
   wrong_event: "Wrong event",
 };
 
-export function ScanView({ ctx }: { ctx: ScanCtx }) {
+export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoAdmission: (row: ScanRecord) => Promise<import("@/lib/event-pack").EventPack>; undoBusy: boolean }) {
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const decoderRef = useRef<Decoder | null>(null);
@@ -212,6 +214,20 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   const [sheet, setSheet] = useState<OpenSheet | null>(null);
   const sheetRef = useRef<OpenSheet | null>(null);
 
+  // SCN-26: the green result owns one explicit, event-bound order admission offer.
+  type OrderOffer = { source: ScanRecord; ticketIds: string[] };
+  const [orderOffer, setOrderOffer] = useState<OrderOffer | null>(null);
+  const orderOfferRef = useRef<OrderOffer | null>(null);
+  const orderResultActiveRef = useRef(false);
+  const [orderRunning, setOrderRunning] = useState(false);
+  const [orderNote, setOrderNote] = useState<string | null>(null);
+
+  function updateOrderOffer(offer: OrderOffer | null) {
+    if (offer !== null) orderResultActiveRef.current = true;
+    orderOfferRef.current = offer;
+    setOrderOffer(offer);
+  }
+
   // The manual lookup (3.5, SCN-09): the Scan tab's second mode, over the pack, offline. The
   // camera STOPS while it is open (the lookup's world is the pack, not the lens) and restarts
   // on Close if staff had it running — the QR that will not read is why anyone opens this.
@@ -219,6 +235,13 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   const [lookupRows, setLookupRows] = useState<LookupRow[]>([]);
   const [lookupNote, setLookupNote] = useState<string | null>(null);
   const lookupResumeRef = useRef(false);
+
+  // SCN-14: eligibility is derived from recent admissions and the reversal ledger.
+  const [undoRows, setUndoRows] = useState<ScanRecord[]>([]);
+  const [undoNow, setUndoNow] = useState(0);
+  const [undoNote, setUndoNote] = useState<string | null>(null);
+  const [undoRunning, setUndoRunning] = useState(false);
+  const undoHistoryGeneration = useRef(0);
 
   // The counters strip's belief (3.5, DECISION 4): the pack's scans + this device's unsynced
   // rows, the ladder's own truth. Null before the first read or without a pack.
@@ -251,7 +274,36 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
     );
   }, []);
 
+  const refreshUndoHistory = useCallback(async () => {
+    const generation = ++undoHistoryGeneration.current;
+    try {
+      const rows = await scansSince(Math.max(0, Date.now() - UNDO_WINDOW_MS));
+      if (generation !== undoHistoryGeneration.current) return;
+      setUndoRows(rows);
+      setUndoNow(Date.now());
+    } catch {
+      if (generation === undoHistoryGeneration.current) setUndoRows([]);
+    }
+  }, []);
+
+  useEffect(() => {
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (active) return refreshUndoHistory();
+    });
+    return () => {
+      active = false;
+      undoHistoryGeneration.current += 1;
+    };
+  }, [ctx.eventId, ctx.deviceId, ctx.sync.lastSync, refreshUndoHistory]);
+
+  useEffect(() => {
+    const timer = window.setInterval(() => setUndoNow(Date.now()), 250);
+    return () => window.clearInterval(timer);
+  }, []);
+
   const refreshLog = useCallback(async () => {
+    void refreshUndoHistory();
     try {
       const [count, rows, unsynced] = await Promise.all([countScans(), recentScans(6), unsyncedScans()]);
       setTotal(count);
@@ -260,7 +312,7 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
     } catch {
       setTotal(null);
     }
-  }, [applyCounters]);
+  }, [applyCounters, refreshUndoHistory]);
 
   // Load the stored scans on open. State is only set inside the promise callbacks,
   // which is what the react-hooks lint rule requires.
@@ -325,10 +377,97 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
     return () => window.clearInterval(id);
   }, [scanning]);
 
-  function showResult(outcome: Shown) {
+  const undoOnline = useSyncExternalStore(
+    useCallback((notify: () => void) => {
+      window.addEventListener("online", notify);
+      window.addEventListener("offline", notify);
+      return () => {
+        window.removeEventListener("online", notify);
+        window.removeEventListener("offline", notify);
+      };
+    }, []),
+    () => navigator.onLine,
+    () => false,
+  );
+
+  // The server-provided capability is the UI gate, not an authorization grant.
+  // The RPC independently checks the actual user's organization role.
+  const undoCandidate = ctx.eventId !== null && ctx.deviceId !== "" && ctx.email !== null && ctx.undoEventIds?.includes(ctx.eventId) && ctx.pack.kind === "ok" && ctx.pack.parsed.version === 2
+    ? decideUndo(undoRows, {
+        actor: { role: "manager" },
+        eventId: ctx.eventId,
+        deviceId: ctx.deviceId,
+        now: undoNow,
+        undoneIds: new Set(ctx.pack.parsed.reversals?.map((row) => row.scanId) ?? []),
+      })
+    : null;
+  const undoDecision = undoCandidate?.ok && !undoOnline && (ctx.pack.kind !== "ok" || !canUndoOffline(undoCandidate.admission, ctx.email, ctx.pack.parsed)) ? null : undoCandidate;
+
+  async function undoTap(expectedId: string) {
+    const current = ctxRef.current;
+    if (busyRef.current || orderResultActiveRef.current || undoBusy || current.sync.busy || sheetRef.current !== null || lookup || current.eventId === null || current.deviceId === "" || current.email === null || !current.undoEventIds?.includes(current.eventId) || current.pack.kind !== "ok" || current.pack.parsed.version !== 2) return;
+    busyRef.current = true;
+    setUndoRunning(true);
+    setUndoNote(null);
+    // A QR still held in front of the lens must not immediately re-admit
+    // the group after undo. Resuming the camera requires a deliberate tap.
+    wantedRef.current = false;
+    stopCamera();
+    try {
+      const rows = await scansSince(Math.max(0, Date.now() - UNDO_WINDOW_MS));
+      const latest = ctxRef.current;
+      if (latest.eventId !== current.eventId || latest.deviceId !== current.deviceId || latest.email !== current.email || latest.pack.kind !== "ok" || !latest.undoEventIds?.includes(current.eventId)) {
+        throw new Error("Scanner context changed. Try again.");
+      }
+      const decision = decideUndo(rows, {
+        actor: { role: "manager" },
+        eventId: current.eventId,
+        deviceId: current.deviceId,
+        now: Date.now(),
+        undoneIds: new Set(latest.pack.parsed.reversals?.map((row) => row.scanId) ?? []),
+      });
+      if (!decision.ok || decision.admission.id !== expectedId) {
+        throw new Error("The selected admission is no longer eligible for undo.");
+      }
+      if (!navigator.onLine) {
+        if (!canUndoOffline(decision.admission, current.email, latest.pack.parsed)) throw new Error("Reconnect to undo this admission.");
+        await undoLocalAdmission({ scanId: expectedId, eventId: current.eventId, deviceId: current.deviceId, staff: current.email });
+        setShown(null);
+        setUndoNote(`Admission undone offline. ${decision.entries} ${decision.entries === 1 ? "entry" : "entries"} restored locally. Awaiting synchronization.`);
+        return;
+      }
+      const pack = await undoAdmission(decision.admission);
+      const reconciled = ctxRef.current;
+      if (reconciled.eventId === current.eventId && reconciled.pack.kind === "ok") {
+        ctxRef.current = { ...reconciled, pack: { ...reconciled.pack, parsed: pack } };
+      }
+      setShown(null);
+      setUndoNote(`Admission undone. ${decision.entries} ${decision.entries === 1 ? "entry" : "entries"} restored.`);
+    } catch (error) {
+      setUndoNote(error instanceof Error ? error.message : "Undo could not be confirmed. Check synchronization.");
+    } finally {
+      await refreshLog();
+      busyRef.current = false;
+      setUndoRunning(false);
+    }
+  }
+
+  function dismissResult() {
+    if (busyRef.current) return;
+    orderResultActiveRef.current = false;
+    updateOrderOffer(null);
+    setOrderNote(null);
+    setShown(null);
+    if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
+    hideTimerRef.current = null;
+  }
+
+  function showResult(outcome: Shown, offer: OrderOffer | null = null) {
+    updateOrderOffer(offer);
+    setOrderNote(null);
     setShown(outcome);
     if (hideTimerRef.current !== null) window.clearTimeout(hideTimerRef.current);
-    hideTimerRef.current = window.setTimeout(() => setShown(null), RESULT_VISIBLE_MS);
+    hideTimerRef.current = offer === null ? window.setTimeout(() => setShown(null), RESULT_VISIBLE_MS) : null;
     const tone = resultView(outcome).tone;
     beep(audioRef.current, tone === "warn" ? "amber" : tone);
     // Amber vibrates like bad (DECISION 9): it is the one colour that asks for attention.
@@ -349,25 +488,103 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   async function resolveScan(outcome: ResolvedScan, times: { decodedAt: number; verifiedAt: number } | null, manual = false) {
     const current = ctxRef.current;
     try {
-      await addScan(
-        toScanRecord(outcome, {
-          id: crypto.randomUUID(),
-          scannedAt: Date.now(),
-          gate: current.gate.trim() !== "" ? current.gate : null,
-          staff: current.email,
-          deviceId: current.deviceId !== "" ? current.deviceId : null,
-          manual,
-        }),
-      );
+      const record = toScanRecord(outcome, {
+        id: crypto.randomUUID(),
+        scannedAt: Date.now(),
+        gate: current.gate.trim() !== "" ? current.gate : null,
+        staff: current.email,
+        deviceId: current.deviceId !== "" ? current.deviceId : null,
+        manual,
+      });
+      await addScan(record);
       if (times !== null) {
         const storedAt = performance.now();
         setTiming({ verifyMs: times.verifiedAt - times.decodedAt, storeMs: storedAt - times.verifiedAt, totalMs: storedAt - times.decodedAt });
       }
-      showResult(outcome);
+      let offer: OrderOffer | null = null;
+      if (!manual && outcome.kind === "admitted" && !outcome.notInPack && outcome.allowance === 1 && current.pack.kind === "ok") {
+        const source = current.pack.parsed.tickets.find((ticket) => ticket.id === outcome.ticketId);
+        if (source && current.pack.parsed.tickets.some((ticket) => ticket.id !== source.id && ticket.order === source.order && ticket.entries === 1 && !ticket.voided)) {
+          try {
+            const rows = await unsyncedScans();
+            const latest = ctxRef.current;
+            if (latest.pack.kind === "ok" && latest.eventId === current.eventId && latest.deviceId === current.deviceId && latest.email === current.email) {
+              const admissions = decideOrderAdmissions(latest.pack.parsed, outcome.ticketId, rows);
+              if (admissions.length > 0) offer = { source: record, ticketIds: admissions.map((admission) => admission.ticketId) };
+            }
+          } catch {
+            // Optional order eligibility must never turn a saved admission into a storage error.
+          }
+        }
+      }
+      showResult(outcome, offer);
     } catch {
       showResult({ kind: "storage_error" });
     }
     void refreshLog();
+  }
+
+  async function admitOrderTap() {
+    const offer = orderOfferRef.current;
+    const current = ctxRef.current;
+    if (offer === null || busyRef.current || undoBusy || current.sync.busy || sheetRef.current !== null) return;
+    busyRef.current = true;
+    setOrderRunning(true);
+    setOrderNote(null);
+    try {
+      const source = offer.source;
+      const ticketId = source.ticketId;
+      const rows = await unsyncedScans();
+      const latest = ctxRef.current;
+      if (ticketId === null || latest.pack.kind !== "ok" || latest.eventId !== source.eventId || latest.pack.parsed.event.id !== source.eventId || latest.deviceId !== source.deviceId || latest.email !== source.staff || (latest.gate.trim() !== "" ? latest.gate : null) !== source.gate || latest.sync.busy || orderOfferRef.current !== offer) {
+        throw new Error("Scanner context changed. Dismiss this result and check the remaining tickets individually.");
+      }
+      const pack = latest.pack.parsed;
+      if (rows.some((row) => row.id === source.id && row.localUndo !== undefined) || pack.reversals?.some((reversal) => reversal.scanId === source.id)) {
+        updateOrderOffer(null);
+        setOrderNote("The original admission was undone. No additional tickets admitted.");
+        return;
+      }
+      if (pack.version === 2 && !rows.some((row) => row.id === source.id && row.ticketId === ticketId && row.entries === 1) && !pack.scans.some((row) => row.id === source.id && row.ticket === ticketId && row.entries === 1)) {
+        throw new Error("The original admission could not be verified. No additional tickets admitted.");
+      }
+      const admissions = decideOrderAdmissions(pack, ticketId, rows);
+      const ids = admissions.map((admission) => admission.ticketId);
+      if (ids.length === 0) {
+        updateOrderOffer(null);
+        setOrderNote("No eligible tickets remain in this order.");
+        return;
+      }
+      const expected = new Set(offer.ticketIds);
+      if (ids.length !== expected.size || ids.some((id) => !expected.has(id))) {
+        updateOrderOffer({ source, ticketIds: ids });
+        setOrderNote("Ticket availability changed. Confirm the updated count to continue.");
+        return;
+      }
+      const scannedAt = Date.now();
+      const records = admissions.map((admission) => toScanRecord(admission, {
+        id: crypto.randomUUID(),
+        scannedAt,
+        gate: source.gate,
+        staff: source.staff,
+        deviceId: source.deviceId,
+        manual: false,
+      }));
+      await addScans(records);
+      updateOrderOffer(null);
+      setOrderNote(`${records.length} additional ${records.length === 1 ? "ticket admitted" : "tickets admitted"}.`);
+      beep(audioRef.current, "good");
+      navigator.vibrate?.(60);
+    } catch {
+      setOrderNote("Additional admissions could not be confirmed. Check the stored scans before trying again.");
+    } finally {
+      try {
+        await refreshLog();
+      } finally {
+        busyRef.current = false;
+        setOrderRunning(false);
+      }
+    }
   }
 
   async function handleRaw(raw: string, decodedAt: number) {
@@ -395,7 +612,15 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
     const code = ticketCodeOf(query);
     const verified = verifyWithPack(code, pack);
     if (isTokenShaped(verified)) {
-      await handleRaw(code, performance.now());
+      if (busyRef.current || sheetRef.current !== null || orderOfferRef.current !== null) return;
+      busyRef.current = true;
+      try {
+        await handleRaw(code, performance.now());
+      } catch {
+        showResult({ kind: "storage_error" });
+      } finally {
+        busyRef.current = false;
+      }
       return;
     }
     const matches = lookupMatches(pack, query);
@@ -431,18 +656,26 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
    *  every admission (a 1-left match admits on the sheet's own tap), a voided or fully-used
    *  match answers its own red. */
   async function handleLookupPick(ticketId: string) {
-    if (ctxRef.current.pack.kind !== "ok") return;
-    const pack = ctxRef.current.pack.parsed;
-    const own = await scansForTicket(ticketId).catch(() => [] as ScanRecord[]);
-    const outcome = decideLookupTicket(pack, ticketId, own);
-    if (outcome.kind === "entry_sheet") {
-      openSheet(outcome, true);
-      return;
+    if (busyRef.current || sheetRef.current !== null || orderOfferRef.current !== null || ctxRef.current.pack.kind !== "ok") return;
+    busyRef.current = true;
+    try {
+      const pack = ctxRef.current.pack.parsed;
+      const own = await scansForTicket(ticketId);
+      const outcome = decideLookupTicket(pack, ticketId, own);
+      if (outcome.kind === "entry_sheet") {
+        openSheet(outcome, true);
+        return;
+      }
+      await resolveScan(outcome, null);
+    } catch {
+      showResult({ kind: "storage_error" });
+    } finally {
+      busyRef.current = false;
     }
-    await resolveScan(outcome, null);
   }
 
   function openLookup() {
+    if (busyRef.current || sheetRef.current !== null) return;
     // The QR will not read — that is why anyone opens this. The camera stops (the lookup's
     // world is the pack, not the lens), and Close restarts it if staff had it running.
     lookupResumeRef.current = wantedRef.current;
@@ -464,27 +697,37 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
    * opened carries the manual word (3.5 decision 2). */
   async function admitTap(count: number) {
     const open = sheetRef.current;
-    if (open === null) return;
-    sheetRef.current = null;
-    setSheet(null);
-    await resolveScan(admitFromSheet(open.outcome, count), null, open.manual);
+    if (open === null || busyRef.current) return;
+    busyRef.current = true;
+    try {
+      sheetRef.current = null;
+      setSheet(null);
+      await resolveScan(admitFromSheet(open.outcome, count), null, open.manual);
+    } finally {
+      busyRef.current = false;
+    }
   }
 
   /** The sheet's Cancel tap: nobody was admitted, and the cancelled read is still logged
    * (SCN-25 — the scan history stays complete). */
   async function cancelTap() {
     const open = sheetRef.current;
-    if (open === null) return;
-    const outcome = open.outcome;
-    const cancelled: CancelledScan = {
-      kind: "cancelled",
-      ticketId: outcome.ticketId,
-      eventId: outcome.eventId,
-      allowance: outcome.allowance,
-    };
-    sheetRef.current = null;
-    setSheet(null);
-    await resolveScan(cancelled, null);
+    if (open === null || busyRef.current) return;
+    busyRef.current = true;
+    try {
+      const outcome = open.outcome;
+      const cancelled: CancelledScan = {
+        kind: "cancelled",
+        ticketId: outcome.ticketId,
+        eventId: outcome.eventId,
+        allowance: outcome.allowance,
+      };
+      sheetRef.current = null;
+      setSheet(null);
+      await resolveScan(cancelled, null);
+    } finally {
+      busyRef.current = false;
+    }
   }
 
   const loop = useCallback(async (runId: number) => {
@@ -494,7 +737,7 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
 
     while (runRef.current === runId) {
       await nextFrame();
-      if (document.hidden || video.readyState < 2 || busyRef.current) continue;
+      if (document.hidden || video.readyState < 2 || busyRef.current || orderResultActiveRef.current) continue;
 
       const startedAt = performance.now();
       let raw: string | null;
@@ -508,7 +751,9 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
       const decodedAt = performance.now();
       frameStatsRef.current.frames += 1;
       frameStatsRef.current.decodeMs += decodedAt - startedAt;
-      if (raw === null) continue;
+      // Recheck after asynchronous decoding: undo or another admission may
+      // have acquired the processing lock while the decoder was running.
+      if (raw === null || busyRef.current || orderResultActiveRef.current || runRef.current !== runId) continue;
 
       // Holding the phone on one code must not re-scan it every frame.
       const last = lastSeenRef.current;
@@ -531,6 +776,8 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   }, [stopCamera]);
 
   async function start() {
+    // SCN-14: camera startup must not interrupt an admission reversal.
+    if (busyRef.current) return;
     // DECISION 5: the pack IS the event — without one there is nothing to verify against.
     if (ctxRef.current.pack.kind !== "ok") return;
     setError(null);
@@ -639,6 +886,7 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
   }
 
   async function clearLog() {
+    if (busyRef.current || undoRunning || undoBusy || ctx.sync.busy || sheetRef.current !== null) return;
     // SCN-20: warn while rows are pending — deleting an unsynced row loses it forever,
     // because the server never held it. The synced rows are (test) history either way.
     const pending = ctx.sync.pending ?? 0;
@@ -646,9 +894,16 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
       pending > 0
         ? `${pending} scan${pending === 1 ? "" : "s"} not synced yet — deleting loses them forever. Delete anyway?`
         : "Delete all scans stored on this phone? (test data only)";
-    if (!window.confirm(warning)) return;
-    await clearScans();
-    await refreshLog();
+    if (!window.confirm(warning) || busyRef.current) return;
+    busyRef.current = true;
+    try {
+      await clearScans();
+      await refreshLog();
+    } catch {
+      setError("Local scan history could not be cleared.");
+    } finally {
+      busyRef.current = false;
+    }
   }
 
   const pack = ctx.pack.kind === "ok" ? ctx.pack.parsed : null;
@@ -672,6 +927,26 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
             Event: {pack.event.title}
             {ctx.gate.trim() !== "" && <> · Gate: {ctx.gate}</>}
           </p>
+
+          {/* SCN-14: the undo control survives the transient admission result. */}
+          {(undoDecision?.ok || undoRunning || undoBusy) && (
+            <section aria-label="Undo admission" className="flex flex-col gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3">
+              {undoDecision?.ok && (
+                <p className="text-sm">Last admission: {undoDecision.entries} {undoDecision.entries === 1 ? "entry" : "entries"} · {Math.max(0, Math.ceil((undoDecision.expiresAt - undoNow) / 1000))}s remaining</p>
+              )}
+              <button
+                type="button"
+                disabled={!undoDecision?.ok || undoRunning || undoBusy || ctx.sync.busy || sheet !== null || lookup}
+                onClick={() => { if (undoDecision?.ok) void undoTap(undoDecision.admission.id); }}
+                className="min-h-12 rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-black disabled:opacity-50"
+              >
+                {undoRunning || undoBusy ? "Undoing admission…" : undoOnline ? "Undo last admission" : "Undo last admission offline"}
+              </button>
+            </section>
+          )}
+          {undoNote !== null && (
+            <p role="status" className="rounded-lg border border-white/20 p-3 text-sm">{undoNote}</p>
+          )}
 
           {/* DECISION 4 (3.5, SCN-10): the phone's honest belief in entries — the same truth
              the ladder uses, refreshed after every scan, sync and tab switch. */}
@@ -815,7 +1090,15 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
         <ul className="mt-2 divide-y divide-white/10">
           {recent.map((row) => (
             <li key={row.id} className="flex justify-between gap-3 py-1">
-              <span>{OUTCOME_LABEL[row.outcome]}</span>
+              <span>
+                {OUTCOME_LABEL[row.outcome]}
+                {row.localUndo !== undefined && row.syncedAt == null && (
+                  <span className="ml-2 rounded bg-amber-400/15 px-2 py-0.5 text-xs text-amber-300">Undo pending sync</span>
+                )}
+                {((row.localUndo !== undefined && row.syncedAt != null) || (pack?.event.id === row.eventId && pack.reversals?.some((reversal) => reversal.scanId === row.id))) && (
+                  <span className="ml-2 rounded bg-amber-400/15 px-2 py-0.5 text-xs text-amber-300">Undone</span>
+                )}
+              </span>
               <span className="opacity-60">
                 {row.ticketId == null ? "—" : row.ticketId.slice(0, 8)} · {new Date(row.scannedAt).toLocaleTimeString()}
               </span>
@@ -828,16 +1111,43 @@ export function ScanView({ ctx }: { ctx: ScanCtx }) {
       {sheet !== null && <EntrySheet outcome={sheet.outcome} onAdmit={(count) => void admitTap(count)} onCancel={() => void cancelTap()} />}
 
       {/* The result screens (DECISION 9): full-screen colour, tap to dismiss. */}
-      {view !== null && (
+      {view !== null && (orderOffer !== null || orderNote !== null ? (
+        <div
+          className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 overflow-y-auto p-6 ${TONE_BG[view.tone]}`}
+          role="dialog"
+          aria-modal="true"
+          aria-label="Order admission result"
+        >
+          <div aria-live="assertive">
+            <ScanResultCard view={view} />
+          </div>
+          {orderNote !== null && (
+            <p role="status" className="max-w-sm rounded-xl bg-black/20 p-4 text-center font-semibold">{orderNote}</p>
+          )}
+          {orderOffer !== null && (
+            <button
+              type="button"
+              disabled={orderRunning || undoBusy || ctx.sync.busy}
+              onClick={() => void admitOrderTap()}
+              className="w-full max-w-sm rounded-xl bg-white px-5 py-4 text-lg font-bold text-green-900 disabled:opacity-50"
+            >
+              {orderRunning ? "Saving admissions…" : ctx.sync.busy ? "Synchronizing…" : `Admit ${orderOffer.ticketIds.length} other ${orderOffer.ticketIds.length === 1 ? "ticket" : "tickets"} in this order`}
+            </button>
+          )}
+          <button type="button" disabled={orderRunning} onClick={dismissResult} className="w-full max-w-sm rounded-xl border border-white/60 px-5 py-3 font-semibold disabled:opacity-50">
+            {orderOffer !== null ? "Dismiss — scan next ticket" : "Continue scanning"}
+          </button>
+        </div>
+      ) : (
         <button
           type="button"
-          onClick={() => setShown(null)}
+          onClick={dismissResult}
           className={`fixed inset-0 z-50 flex items-center justify-center p-6 ${TONE_BG[view.tone]}`}
           aria-live="assertive"
         >
           <ScanResultCard view={view} />
         </button>
-      )}
+      ))}
     </div>
   );
 }

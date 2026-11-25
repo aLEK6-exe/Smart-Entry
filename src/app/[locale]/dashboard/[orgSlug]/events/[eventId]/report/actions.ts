@@ -73,7 +73,25 @@ async function alertAction(
   const note = cleanAlertNote(formData.get("note"));
   if (note === null) return { status: "error", error: "note_invalid" };
 
-  return call(supabase, alertId, note);
+  // A valid role in one organization cannot authorize an unrelated alert.
+  const { data: event, error: eventError } = await supabase
+    .from("events")
+    .select("id, organizations!inner(id)")
+    .eq("id", eventId)
+    .eq("org_id", orgId)
+    .is("organizations.suspended_at", null)
+    .maybeSingle();
+  if (eventError || !event) return { status: "error", error: "not_allowed" };
+
+  const { data: alert, error: alertError } = await supabase
+    .from("over_admission_alerts")
+    .select("id")
+    .eq("id", alertId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (alertError || !alert) return { status: "error", error: "not_allowed" };
+
+  return call(supabase, alert.id, note);
 }
 
 export async function acknowledgeAlert(

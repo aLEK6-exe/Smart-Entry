@@ -64,7 +64,7 @@ export async function loadReport(
 ): Promise<LoadedReport> {
   const [reportCall, historyCall, alertsCall, membersCall] = await Promise.all([
     supabase.rpc("get_scan_report", { p_event: eventId }),
-    supabase.rpc("list_scan_history", {
+    supabase.rpc("list_scan_history_v2", {
       p_event: eventId,
       p_query: filters.query,
       p_result: filters.result,

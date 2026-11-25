@@ -92,7 +92,26 @@ async function doorAction<T>(
   const role = (membership?.role ?? null) as OrgRole | null;
   if (!can({ role }, capability)) return fail("notAllowed");
 
-  return call(supabase, orderId);
+  // Bind every submitted identifier to the same authorized tenant. In particular,
+  // resendTicketsEmail invokes a privileged sender without an intervening review RPC.
+  const { data: event, error: eventError } = await supabase
+    .from("events")
+    .select("id, organizations!inner(id)")
+    .eq("id", eventId)
+    .eq("org_id", orgId)
+    .is("organizations.suspended_at", null)
+    .maybeSingle();
+  if (eventError || !event) return fail("notAllowed");
+
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("id", orderId)
+    .eq("event_id", eventId)
+    .maybeSingle();
+  if (orderError || !order) return fail("notAllowed");
+
+  return call(supabase, order.id);
 }
 
 export async function approveOrder(

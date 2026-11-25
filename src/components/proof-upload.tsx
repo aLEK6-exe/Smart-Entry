@@ -74,10 +74,12 @@ async function compressProofImage(file: File): Promise<Blob | null> {
 export function ProofUpload({
   orderId,
   eventId,
+  orderToken,
   refreshOnUpload = false,
 }: {
   orderId: string;
   eventId: string;
+  orderToken: string;
   refreshOnUpload?: boolean;
 }) {
   const t = useTranslations("Checkout");
@@ -138,6 +140,7 @@ export function ProofUpload({
     const formData = new FormData();
     formData.set("orderId", orderId);
     formData.set("eventId", eventId);
+    formData.set("orderToken", orderToken);
     formData.set("file", chosen);
     setState(IDLE);
     startTransition(async () => {

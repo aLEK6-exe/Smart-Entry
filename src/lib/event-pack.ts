@@ -75,6 +75,14 @@ export type EventPackEvent = {
   timezone: string;
 };
 
+// SCN-14: a reversal references the original admission; its entry count is
+// derived from that admission, never trusted as a separate input.
+export type EventPackReversal = {
+  id: string;
+  scanId: string;
+  at: string;
+};
+
 export type EventPack = {
   version: number;
   /** The pack's clock: server time of the download. */
@@ -84,6 +92,8 @@ export type EventPack = {
   types: EventPackType[];
   tickets: EventPackTicket[];
   scans: EventPackScan[];
+  /** SCN-14: required in version 2 packs; absent on legacy version 1 packs. */
+  reversals?: EventPackReversal[];
 };
 
 // The same shape every skeptical reader in this project uses for ids.
@@ -219,6 +229,37 @@ export function readScan(row: unknown): EventPackScan | null {
   return id === undefined ? { ticket, entries, at, gate, staff } : { ticket, entries, at, gate, staff, id };
 }
 
+/** SCN-14: reads one reversal in the server's wire format. */
+export function readReversal(row: unknown): EventPackReversal | null {
+  if (typeof row !== "object" || row === null || Array.isArray(row)) return null;
+  const record = row as Record<string, unknown>;
+  const id = readUuid(record.id);
+  const scanId = readUuid(record.scan_id);
+  const at = readInstant(record.at);
+  if (id === null || scanId === null || at === null) return null;
+  if (id !== id.toLowerCase() || scanId !== scanId.toLowerCase() || id === scanId) return null;
+  return { id, scanId, at };
+}
+
+/** Version 2 requires unique admission ids and exactly one reversal per admission. */
+export function validReversalLedger(scans: readonly EventPackScan[], reversals: readonly EventPackReversal[]): boolean {
+  const admissions = new Map<string, EventPackScan>();
+  for (const scan of scans) {
+    if (scan.id === undefined || readUuid(scan.id) === null || scan.id !== scan.id.toLowerCase() || admissions.has(scan.id)) return false;
+    admissions.set(scan.id, scan);
+  }
+  const reversalIds = new Set<string>();
+  const reversedAdmissions = new Set<string>();
+  for (const reversal of reversals) {
+    const admission = admissions.get(reversal.scanId);
+    if (admission === undefined || admission.ticket === null) return false;
+    if (admissions.has(reversal.id) || reversalIds.has(reversal.id) || reversedAdmissions.has(reversal.scanId)) return false;
+    reversalIds.add(reversal.id);
+    reversedAdmissions.add(reversal.scanId);
+  }
+  return true;
+}
+
 function readEvent(row: unknown): EventPackEvent | null {
   if (typeof row !== "object" || row === null) return null;
   const record = row as Record<string, unknown>;
@@ -269,7 +310,9 @@ export function readEventPack(text: string): EventPack | null {
   if (typeof body !== "object" || body === null || Array.isArray(body)) return null;
   const record = body as Record<string, unknown>;
 
-  if (record.version !== EVENT_PACK_VERSION) return null;
+  if (record.version !== EVENT_PACK_VERSION && record.version !== 2) return null;
+  const version = record.version;
+  if (version === 1 && record.reversals !== undefined) return null;
   const createdAt = readInstant(record.created_at);
   const event = readEvent(record.event);
   const keys = readList(record.keys, readKey);
@@ -286,7 +329,16 @@ export function readEventPack(text: string): EventPack | null {
   ) {
     return null;
   }
-  return { version: EVENT_PACK_VERSION, createdAt, event, keys, types, tickets, scans };
+  if (version === 1) {
+    return { version, createdAt, event, keys, types, tickets, scans };
+  }
+
+  const reversals = readList(record.reversals, readReversal);
+  if (reversals === null || !validReversalLedger(scans, reversals)) {
+    return null;
+  }
+
+  return { version, createdAt, event, keys, types, tickets, scans, reversals };
 }
 
 /**
@@ -301,6 +353,13 @@ export function readEventPack(text: string): EventPack | null {
 export function writeEventPack(pack: EventPack): string {
   return JSON.stringify({
     version: pack.version,
+    ...(pack.version === 2 ? {
+      reversals: pack.reversals?.map((reversal) => ({
+        id: reversal.id,
+        scan_id: reversal.scanId,
+        at: reversal.at,
+      })),
+    } : {}),
     created_at: pack.createdAt,
     event: {
       id: pack.event.id,

@@ -149,49 +149,49 @@ select throws_ok(
 );
 
 -- ---------------------------------------------------------------------------
--- The delta at a cursor 30 minutes ago: the new ticket, the new void, the new scan — no more
+-- SCN-14: version 2 replays the complete authoritative ledger even with a cursor.
+-- Assert membership by identity instead of depending on array position.
 
 create temporary table delta on commit drop as
   select public.get_scan_delta('00000000-0000-0000-0000-00000000e201'::uuid, now() - interval '30 minutes') as body;
 
 select is(
   (select jsonb_array_length(body -> 'tickets') from delta),
-  1,
-  'only the ticket issued after the cursor rides the delta'
+  4,
+  'complete reconciliation includes every event ticket despite the cursor'
 );
 
 select is(
-  (select body -> 'tickets' -> 0 ->> 'holder' from delta),
-  'Nueva SD',
-  'the new ticket arrives in the pack''s own shape'
+  (select count(*) from delta d cross join lateral jsonb_array_elements(d.body -> 'tickets') t(value) where t.value ->> 'holder' = 'Nueva SD'),
+  1::bigint,
+  'the new ticket arrives exactly once in the authoritative snapshot'
 );
 
 select is(
   (select jsonb_array_length(body -> 'voided') from delta),
-  1,
-  'only the void after the cursor rides the delta (the old one is already in the pack)'
+  2,
+  'complete reconciliation includes both old and new voids'
 );
 
-select is(
-  (select body -> 'voided' ->> 0 from delta),
-  '00000000-0000-0000-0000-00000000e603',
-  'the new void is the ticket id the merge flags'
+select ok(
+  (select (body -> 'voided') ? '00000000-0000-0000-0000-00000000e603' from delta),
+  'the new void is identified by its ticket UUID'
 );
 
 select is(
   (select jsonb_array_length(body -> 'scans') from delta),
-  1,
-  'only the scan received after the cursor rides the delta'
+  2,
+  'complete reconciliation includes both historical admissions'
 );
 
 select is(
-  (select (body -> 'scans' -> 0 ->> 'id') from delta),
-  '00000000-0000-0000-0000-00000000e702',
-  'a scan carries its own id (the phone''s merge dedupes exactly)'
+  (select count(*) from delta d cross join lateral jsonb_array_elements(d.body -> 'scans') s(value) where s.value ->> 'id' = '00000000-0000-0000-0000-00000000e702'),
+  1::bigint,
+  'each admission retains its unique scan identity for deduplication'
 );
 
 select is(
-  (select body -> 'scans' -> 0 ->> 'staff' from delta),
+  (select s.value ->> 'staff' from delta d cross join lateral jsonb_array_elements(d.body -> 'scans') s(value) where s.value ->> 'id' = '00000000-0000-0000-0000-00000000e702'),
   'door-a-sd@test.dev',
   'the staff e-mail is joined at read time (the pack''s own rule)'
 );

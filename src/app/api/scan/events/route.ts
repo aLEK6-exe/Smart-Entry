@@ -25,6 +25,8 @@ export type ScanEvent = {
   orgName: string | null;
   /** The caller's assigned gate (door staff); null for owner/manager, who type their own. */
   gate: string | null;
+  /** SCN-14: the caller has an active owner or manager membership for this event. */
+  canUndo?: boolean;
 };
 
 export type ScanEventsResponse = {
@@ -89,10 +91,14 @@ export async function GET(): Promise<Response> {
   }
 
   const rows = new Map<string, EventRow>();
+  const supervisorEventIds = new Set<string>();
   if (managerOrgIds.length > 0) {
     const { data, error } = await supabase.from("events").select(EVENT_SELECT).in("org_id", managerOrgIds);
     if (error) return Response.json({ error: "read_failed" }, { status: 500 });
-    for (const row of (data ?? []) as unknown as EventRow[]) rows.set(row.id, row);
+    for (const row of (data ?? []) as unknown as EventRow[]) {
+      rows.set(row.id, row);
+      supervisorEventIds.add(row.id);
+    }
   }
   const assignedIds = [...gateByEvent.keys()];
   if (assignedIds.length > 0) {
@@ -109,6 +115,7 @@ export async function GET(): Promise<Response> {
       timezone: row.timezone,
       orgName: row.organizations?.name ?? null,
       gate: gateByEvent.get(row.id) ?? null,
+      canUndo: supervisorEventIds.has(row.id),
     }))
     .sort((a, b) => a.startsAt.localeCompare(b.startsAt));
 

@@ -90,11 +90,15 @@ insert into public.order_items (order_id, event_id, ticket_type_id, quantity, un
   ('00000000-0000-0000-0000-00000000c501', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c1a1', 1, 1000),
   ('00000000-0000-0000-0000-00000000c502', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c1a1', 1, 1000);
 
--- The baselines: the fixtures were inserted directly, so nothing has written anything yet.
+-- Capture baselines with the same owner visibility as the subsequent assertions.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca01","role":"authenticated"}', true);
 select set_config('cc.orders_before', (select count(*)::text from public.orders), false);
 select set_config('cc.audit_before', (select count(*)::text from public.audit_log), false);
 select set_config('cc.email_before', (select count(*)::text from public.email_log), false);
 select set_config('cc.tickets_before', (select count(*)::text from public.tickets), false);
+reset role;
+select set_config('request.jwt.claims', '{}', true);
 
 -- ---------------------------------------------------------------------------
 -- Grants: the organizer's browser client may call the door, nobody else

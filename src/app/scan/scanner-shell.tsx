@@ -18,7 +18,9 @@
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import Link from "next/link";
 import { readEventPack, type EventPack } from "@/lib/event-pack";
-import { markSynced, readPack, savePack, unsyncedScans, type StoredPack } from "@/lib/scan-db";
+import { readUndoAnswer, UNDO_WINDOW_MS } from "@/lib/scan-undo";
+import type { ScanRecord } from "@/lib/scan-decision";
+import { markSynced, prepareUpload, readPack, savePack, unsyncedScans, type StoredPack } from "@/lib/scan-db";
 import { mergeConflicts, resolveConflicts, runSyncCycle, SYNC_INTERVAL_MS, type ConflictTicket } from "@/lib/scan-sync";
 import { SCAN_GUIDE, installSteps, type GuideLang } from "@/lib/scan-guide";
 import type { ScanEvent, ScanEventsResponse } from "@/app/api/scan/events/route";
@@ -128,6 +130,8 @@ export type ScanCtx = {
   pack: PackState;
   /** 3.4's sync surface — see SyncState. Scan reads it; the shell writes it. */
   sync: SyncState;
+  /** SCN-14: server-confirmed supervisor event IDs for this session only. Missing means denied. */
+  undoEventIds?: readonly string[];
 };
 
 type SetupProps = {
@@ -171,6 +175,7 @@ function readScanEventsBody(body: unknown): ScanEventsResponse | null {
       timezone: item.timezone,
       orgName: item.orgName,
       gate: item.gate,
+      canUndo: item.canUndo === true,
     });
   }
   return { account: { email }, events };
@@ -332,6 +337,7 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
         if (!active) return;
         if (response.status === 401) {
           setAccount({ kind: "signed_out" });
+          update({ email: null, undoEventIds: [] });
           // The stored identity belongs to a session that is gone: forget it, so an offline
           // reload of THIS phone claims nobody (the row's honest "no e-mail", SCN-02's world).
           storageRemove(ACCOUNT_KEY);
@@ -339,15 +345,20 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
         }
         if (!response.ok) {
           setAccount({ kind: "error" });
+          update({ undoEventIds: [] });
           return;
         }
         const parsed = readScanEventsBody(await response.json());
         if (parsed === null) {
           setAccount({ kind: "error" });
+          update({ undoEventIds: [] });
           return;
         }
         setAccount({ kind: "ok", email: parsed.account.email, events: parsed.events });
-        update({ email: parsed.account.email });
+        update({
+          email: parsed.account.email,
+          undoEventIds: parsed.events.filter((event) => event.canUndo === true).map((event) => event.id),
+        });
         storageSet(ACCOUNT_KEY, parsed.account.email);
         // The assignment's gate prefills ONLY a gate the staff member never typed. The
         // remembered event is read from storage (this effect's closure is older than the
@@ -371,7 +382,7 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
         // staff attribution (the door's e-mail resolution and the counters' own count both
         // read it), and the next online fetch re-states or corrects it.
         const believed = storageGet(ACCOUNT_KEY);
-        if (believed !== null) update({ email: believed });
+        update({ email: believed, undoEventIds: [] });
       });
 
     return () => {
@@ -745,12 +756,16 @@ export function ScannerShell() {
   // kick all funnel through here, and a second entry while one runs would race the marks.
   const syncBusyRef = useRef(false);
 
+  // SCN-14: undo owns synchronization exclusively until reconciliation finishes.
+  const undoBusyRef = useRef(false);
+  const [undoBusy, setUndoBusy] = useState(false);
+
   /** One sync cycle (DECISION 7): upload first, then the delta, then the merge, through the
    * engine's injected ports. The fetches reject on any HTTP failure (the door's 401/403/500
    * words included), and the engine leaves the queue untouched on every one of them. */
-  const runSync = useCallback(async (): Promise<void> => {
+  const runSync = useCallback(async (forUndo = false): Promise<void> => {
     const current = ctxRef.current;
-    if (syncBusyRef.current) return;
+    if (syncBusyRef.current || (undoBusyRef.current && !forUndo)) return;
     // Nothing to send without an identity: the door would only answer not authenticated,
     // every 15 s, for nothing. The pending badge still counts what waits.
     if (current.deviceId === "" || current.email === null) return;
@@ -763,6 +778,7 @@ export function ScannerShell() {
         gateOf: (event) =>
           event === ctxRef.current.eventId ? ctxRef.current.gate : storageGet(gateKey(event)) ?? "",
         unsynced: () => unsyncedScans(),
+        prepareUpload: (ids) => prepareUpload(ids),
         upload: async (event, gate, rows, pending) => {
           const response = await fetch("/api/scan/sync", {
             method: "POST",
@@ -782,6 +798,11 @@ export function ScannerShell() {
           return response.text();
         },
         packText: async (event) => (await readPack(event))?.text ?? null,
+        refreshPack: async (event) => {
+          const response = await fetch(`/api/scan/pack?event=${encodeURIComponent(event)}`, { cache: "no-store" });
+          if (!response.ok) throw new Error("event pack refresh failed");
+          return response.text();
+        },
         savePack: (event, text) => savePack(event, text),
         markSynced: (ids, at) => markSynced(ids, at),
       });
@@ -811,6 +832,68 @@ export function ScannerShell() {
       updateSync({ busy: false });
     }
   }, [updateSync, refreshPack]);
+
+  // SCN-14: synchronize the original admission before requesting its reversal.
+  // The server owns authorization and timing; the client never restores entries
+  // optimistically or edits the original scan record.
+  const undoAdmission = useCallback(async (row: ScanRecord): Promise<EventPack> => {
+    const current = ctxRef.current;
+    const event = current.eventId;
+    const device = current.deviceId;
+    const age = Date.now() - row.scannedAt;
+    if (!navigator.onLine || event === null || device === "" || current.email === null || !current.undoEventIds?.includes(event)) {
+      throw new Error("Undo requires an online supervisor session.");
+    }
+    if (row.eventId !== event || row.deviceId !== device || row.ticketId === null || row.entries <= 0 || (row.outcome !== "admitted" && row.outcome !== "manual_admitted") || !Number.isSafeInteger(age) || age < 0 || age >= UNDO_WINDOW_MS) {
+      throw new Error("This admission is no longer eligible for undo.");
+    }
+    if (undoBusyRef.current || syncBusyRef.current) {
+      throw new Error("Synchronization is busy. Try again before the undo window closes.");
+    }
+    undoBusyRef.current = true;
+    setUndoBusy(true);
+    let requested = false;
+    try {
+      await runSync(true);
+      const stored = await readPack(event);
+      const before = stored === null || stored === undefined ? null : readEventPack(stored.text);
+      if (before === null || before.version !== 2 || before.event.id !== event || !before.scans.some((scan) => scan.id === row.id && scan.ticket === row.ticketId && scan.entries === row.entries)) {
+        throw new Error("The admission has not been confirmed by synchronization.");
+      }
+      if (ctxRef.current.eventId !== event || ctxRef.current.deviceId !== device || Date.now() - row.scannedAt >= UNDO_WINDOW_MS) {
+        throw new Error("The undo window closed or the scanner context changed.");
+      }
+      requested = true;
+      const response = await fetch("/api/scan/undo", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        cache: "no-store",
+        body: JSON.stringify({ event, device, scan: row.id }),
+      });
+      if (!response.ok) throw new Error(`Undo was not confirmed (${response.status}).`);
+      const answer = readUndoAnswer(await response.json(), row.id, row.entries);
+      if (answer === null) throw new Error("Invalid undo response.");
+      const packResponse = await fetch(`/api/scan/pack?event=${encodeURIComponent(event)}`, { cache: "no-store" });
+      if (!packResponse.ok) throw new Error("Undo reconciliation failed.");
+      const text = await packResponse.text();
+      const after = readEventPack(text);
+      if (after === null || after.version !== 2 || after.event.id !== event || Date.parse(after.createdAt) < Date.parse(before.createdAt) || !after.reversals?.some((reversal) => reversal.id === answer.id && reversal.scanId === row.id && Date.parse(reversal.at) === Date.parse(answer.at)) || !after.scans.some((scan) => scan.id === row.id && scan.ticket === row.ticketId && scan.entries === row.entries)) {
+        throw new Error("The reversal is missing from the authoritative event pack.");
+      }
+      await savePack(event, text);
+      if (ctxRef.current.eventId !== event) throw new Error("Scanner event changed during undo.");
+      await refreshPack(event);
+      return after;
+    } catch (error) {
+      // A network failure after POST is ambiguous: the server may have committed.
+      // Reconcile instead of inventing a local reversal or claiming success.
+      if (requested) await runSync(true);
+      throw error;
+    } finally {
+      undoBusyRef.current = false;
+      setUndoBusy(false);
+    }
+  }, [runSync, refreshPack]);
 
   const syncRef = useRef(runSync);
   useEffect(() => {
@@ -899,6 +982,7 @@ export function ScannerShell() {
   }, [update]);
 
   function switchTab(id: "setup" | "scan") {
+    if (undoBusyRef.current) return;
     setTab(id);
     // The badge's cheap refresh on the switch: scans written on the other tab are counted
     // the moment staff look. State moves inside the promise callback, the house rule.
@@ -928,6 +1012,7 @@ export function ScannerShell() {
             type="button"
             role="tab"
             aria-selected={tab === id}
+            disabled={undoBusy}
             onClick={() => switchTab(id)}
             className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold ${tab === id ? "bg-violet-600" : "bg-white/10"}`}
           >
@@ -942,7 +1027,7 @@ export function ScannerShell() {
         <SetupPanel ctx={ctx} update={update} refreshPack={refreshPack} syncNow={syncNow} />
       </div>
       <div hidden={tab !== "scan"}>
-        <ScanView ctx={ctx} />
+        <ScanView ctx={ctx} undoAdmission={undoAdmission} undoBusy={undoBusy} />
       </div>
     </main>
   );

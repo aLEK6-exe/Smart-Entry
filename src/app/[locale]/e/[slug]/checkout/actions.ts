@@ -17,8 +17,8 @@ import {
   type OrderError,
 } from "@/lib/checkout";
 import { eventSaleState } from "@/lib/public-event";
-import { orderLinkPath } from "@/lib/order-link";
-import { orderLinkToken } from "@/lib/order-link-server";
+import { orderLinkPath, signOrderToken, verifyOrderToken } from "@/lib/order-link";
+import { orderLinkKeys, orderLinkSigner } from "@/lib/order-link-server";
 import { pageUrl } from "@/lib/page-url";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { captchaEnforced, verifyCaptcha } from "@/lib/turnstile-server";
@@ -169,6 +169,18 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
     if (!(await verifyCaptcha(token, buyerIp))) return failed("captcha_failed", null, null);
   }
 
+  // Proof upload requires a verifiable buyer credential. Refuse before reserving stock
+  // if the signer is unavailable or does not match the public key ring.
+  const signer = orderLinkSigner();
+  if (signer === null) return failed("generic", null, null);
+  try {
+    const probe = signOrderToken(event.id, signer);
+    const verified = verifyOrderToken(probe, { keys: orderLinkKeys() });
+    if (!verified.ok || verified.orderId !== event.id.toLowerCase()) return failed("generic", null, null);
+  } catch {
+    return failed("generic", null, null);
+  }
+
   // 6. create_order, through the only door that is open.
   const supabase = createSecretClient();
   const { data, error } = await supabase.rpc("create_order", {
@@ -209,8 +221,8 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
   //    signing key loses the link, never the order.
   const localeValue = formData.get("locale");
   const locale = typeof localeValue === "string" && localeValue.trim() !== "" ? localeValue.trim() : "es";
-  const token = orderLinkToken(order.id);
-  const statusUrl = token !== null ? await pageUrl(orderLinkPath(token), locale) : null;
+  const token = signOrderToken(order.id, signer);
+  const statusUrl = await pageUrl(orderLinkPath(token), locale);
 
   // DELIBERATELY NO revalidatePath here. The public pages are dynamic (they read cookies for the
   // anonymous client, so the stock they show is always fresh on the next request), and a revalidate
@@ -220,5 +232,5 @@ export async function placeOrder(_previous: CheckoutState, formData: FormData): 
   // order exists and holds its stock (found by hand: the confirmation vanished exactly when the
   // purchase left fewer entries than the type's own minimum). The confirmation belongs to the
   // buyer's own submit and must survive whatever the sale looks like afterwards.
-  return { status: "placed", order: { ...order, bank, statusUrl } };
+  return { status: "placed", order: { ...order, bank, statusUrl, orderToken: token } };
 }

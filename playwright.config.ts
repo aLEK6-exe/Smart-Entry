@@ -11,12 +11,11 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // Dev server for now. Service-worker tests (Spike B) need a production build:
-  // we will switch this to `npm run build && npm run start` at that point.
+  // Production server: builds first, then starts.
   webServer: {
-    command: "npm run dev",
+    command: "npm run build && npm run start",
     url: "http://localhost:3000",
-    reuseExistingServer: !process.env.CI,
-    timeout: 120_000,
+    reuseExistingServer: false,
+    timeout: 240000,
   },
 });

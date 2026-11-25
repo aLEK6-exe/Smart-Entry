@@ -57,13 +57,15 @@ async function orderLinksFor(email: string): Promise<readonly OrderLinkFact[]> {
   // The cooldown, read from the append-only log: which of these orders got an order_links e-mail
   // (status 'sent') inside the window?
   const cutoff = new Date(Date.now() - ORDER_LINKS_COOLDOWN_MS).toISOString();
-  const { data: logRows } = await supabase
+  const { data: logRows, error: logError } = await supabase
     .from("email_log")
     .select("order_id")
     .eq("type", "order_links")
     .eq("status", "sent")
     .gte("created_at", cutoff)
     .in("order_id", ids);
+  // A failed cooldown read cannot establish permission to send again.
+  if (logError || !Array.isArray(logRows)) return [];
   const cooled = new Set<string>();
   if (Array.isArray(logRows)) {
     for (const row of logRows) {

@@ -416,7 +416,7 @@ select is(
 );
 
 select is(
-  (select count(*) = 0 from public.over_admission_alerts),
+  (select count(*) = 0 from public.over_admission_alerts where event_id = '00000000-0000-0000-0000-00000000e201'),
   true,
   'no alert while everything is inside the allowance'
 );
@@ -494,7 +494,7 @@ select is(
 );
 
 select is(
-  (select count(*) = 0 from public.over_admission_alerts),
+  (select count(*) = 0 from public.over_admission_alerts where event_id = '00000000-0000-0000-0000-00000000e201'),
   true,
   'no alert at exactly the allowance'
 );
@@ -534,7 +534,7 @@ select is(
 );
 
 select is(
-  (select (entries, entries_admitted, status::text) from public.over_admission_alerts),
+  (select (entries, entries_admitted, status::text) from public.over_admission_alerts where event_id = '00000000-0000-0000-0000-00000000e201'),
   (4, 6, 'open'::text),
   'the alert is open with the allowance and the total (FRD-09)'
 );
@@ -553,7 +553,7 @@ select is(
 reset role;
 
 select is(
-  (select count(*) from public.over_admission_alerts),
+  (select count(*) from public.over_admission_alerts where event_id = '00000000-0000-0000-0000-00000000e201'),
   1::bigint,
   'the replay does not duplicate the alert (the one-live-row index)'
 );
@@ -572,7 +572,7 @@ select is(
 reset role;
 
 select is(
-  (select count(*) = 1 and bool_or(entries_admitted = 7) from public.over_admission_alerts),
+  (select count(*) = 1 and bool_or(entries_admitted = 7) from public.over_admission_alerts where event_id = '00000000-0000-0000-0000-00000000e201'),
   true,
   'the same live alert carries the new total (never auto-closed, never duplicated)'
 );

@@ -2,7 +2,7 @@ import { ed25519 } from "@noble/curves/ed25519.js";
 import { describe, expect, it } from "vitest";
 import { base64urlEncode } from "@/lib/encoding";
 import type { EventPack, EventPackKey, EventPackScan, EventPackTicket } from "@/lib/event-pack";
-import { admitFromSheet, decideLookupTicket, decideScan, toScanRecord, usedBelief, verifyWithPack, type ScanRecord } from "@/lib/scan-decision";
+import { admitFromSheet, decideLookupTicket, decideOrderAdmissions, decideScan, toScanRecord, usedBelief, verifyWithPack, type ScanRecord } from "@/lib/scan-decision";
 import { signTicketToken } from "@/lib/ticket-token";
 
 const EVENT = "11111111-1111-4111-8111-111111111111";
@@ -64,6 +64,81 @@ function sign(entries: number, partial: { ticketId?: string; eventId?: string; k
 function decide(token: string, pack: EventPack, own: readonly ScanRecord[] = []) {
   return decideScan(verifyWithPack(token, pack), pack, own);
 }
+
+describe("decideOrderAdmissions (SCN-26)", () => {
+  const sibling = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const third = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const source = ownRow(1, 1000);
+  const pack = () => packOf({ tickets: [ticketOf(), ticketOf({ id: sibling }), ticketOf({ id: third })] });
+
+  it("offers every unused separate ticket in the same order", () => {
+    expect(decideOrderAdmissions(pack(), TICKET, [source]).map((row) => row.ticketId)).toEqual([sibling, third]);
+  });
+
+  it("returns individual one-entry admission outcomes", () => {
+    expect(decideOrderAdmissions(pack(), TICKET, [source])[0]).toMatchObject({ kind: "admitted", ticketId: sibling, eventId: EVENT, admitted: 1, used: 1, allowance: 1, notInPack: false });
+  });
+
+  it("does not offer tickets without an active source admission", () => {
+    expect(decideOrderAdmissions(pack(), TICKET, [])).toEqual([]);
+  });
+
+  it.each([
+    { voided: true },
+    { entries: 4 },
+    { used: 1 },
+    { order: OTHER_EVENT },
+  ])("excludes an ineligible sibling: %j", (fields) => {
+    const p = packOf({ tickets: [ticketOf(), ticketOf({ id: sibling, ...fields })] });
+    expect(decideOrderAdmissions(p, TICKET, [source])).toEqual([]);
+  });
+
+  it("excludes a sibling already admitted locally", () => {
+    const admitted = { ...ownRow(1, 2000), ticketId: sibling };
+    expect(decideOrderAdmissions(pack(), TICKET, [source, admitted]).map((row) => row.ticketId)).toEqual([third]);
+  });
+
+  it("excludes a sibling already admitted in the pack", () => {
+    const p = pack();
+    p.scans.push({ ticket: sibling, entries: 1, at: "2026-11-20T12:00:00Z", gate: null, staff: null });
+    expect(decideOrderAdmissions(p, TICKET, [source]).map((row) => row.ticketId)).toEqual([third]);
+  });
+
+  it("ignores unrelated event rows", () => {
+    const unrelated = { ...ownRow(1, 2000), ticketId: sibling, eventId: OTHER_EVENT };
+    expect(decideOrderAdmissions(pack(), TICKET, [source, unrelated])).toHaveLength(2);
+    expect(decideOrderAdmissions(pack(), TICKET, [{ ...source, eventId: OTHER_EVENT }])).toEqual([]);
+  });
+
+  it("rejects unknown, voided or group-pass source tickets", () => {
+    expect(decideOrderAdmissions(pack(), OTHER_EVENT, [source])).toEqual([]);
+    for (const fields of [{ voided: true }, { entries: 4 }]) {
+      expect(decideOrderAdmissions(packOf({ tickets: [ticketOf(fields), ticketOf({ id: sibling })] }), TICKET, [source])).toEqual([]);
+    }
+  });
+
+  it("fails closed on duplicate pack ticket identities", () => {
+    const p = pack();
+    p.tickets.push(ticketOf({ id: sibling }));
+    expect(decideOrderAdmissions(p, TICKET, [source])).toEqual([]);
+  });
+
+  it("offers a sibling again after its confirmed reversal", () => {
+    const p = pack();
+    p.version = 2;
+    p.scans = [{ id: sibling, ticket: sibling, entries: 1, at: "2026-11-20T12:00:00Z", gate: null, staff: null }];
+    p.reversals = [{ id: third, scanId: sibling, at: "2026-11-20T12:00:20Z" }];
+    expect(decideOrderAdmissions(p, TICKET, [source, { ...ownRow(1, 2000), id: sibling, ticketId: sibling }])).toHaveLength(2);
+  });
+
+  it("removes order admission eligibility when the source is reversed", () => {
+    const p = pack();
+    p.version = 2;
+    p.scans = [{ id: TICKET, ticket: TICKET, entries: 1, at: "2026-11-20T12:00:00Z", gate: null, staff: null }];
+    p.reversals = [{ id: third, scanId: TICKET, at: "2026-11-20T12:00:20Z" }];
+    expect(decideOrderAdmissions(p, TICKET, [{ ...source, id: TICKET }])).toEqual([]);
+  });
+});
 
 describe("verifyWithPack (steps 1-3)", () => {
   const pack = packOf({ tickets: [ticketOf()] });

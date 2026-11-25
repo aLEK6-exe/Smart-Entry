@@ -71,6 +71,8 @@ export default async function TicketPage({ params }: PageProps) {
        orders ( reference )`,
     )
     .eq("id", verified.claims.ticketId)
+    .eq("event_id", verified.claims.eventId)
+    .eq("entries", verified.claims.entries)
     .maybeSingle();
 
   const t = await getTranslations("Ticket");

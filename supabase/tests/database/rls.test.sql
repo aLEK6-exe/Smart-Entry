@@ -2,7 +2,7 @@
 -- Everything happens in one transaction that is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(71);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (inserted as the postgres role, which bypasses RLS)
@@ -102,6 +102,9 @@ select throws_ok(
   $$update public.orders set status = 'approved' where id = '00000000-0000-0000-0000-0000000003a2'$$,
   '42501', 'permission denied for table orders', 'orders are read-only from the browser, even for the owner');
 
+select throws_ok($$update public.memberships set active = false where id = '00000000-0000-0000-0000-00000000ee04'$$, '42501', 'permission denied for table memberships', 'owner must use the audited removal RPC');
+select throws_ok($$delete from public.memberships where id = '00000000-0000-0000-0000-00000000ee04'$$, '42501', 'permission denied for table memberships', 'owner cannot directly delete membership history');
+
 -- ---------------------------------------------------------------------------
 -- Manager of org A
 -- ---------------------------------------------------------------------------
@@ -110,16 +113,16 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 select is((select count(*) from public.scan_events), 2::bigint, 'manager reads all scans of the event');
 select throws_ok(
   $$update public.memberships set role = 'owner' where id = '00000000-0000-0000-0000-00000000ee04'$$,
-  '42501', 'new row violates row-level security policy for table "memberships"', 'manager cannot promote anyone to owner');
+  '42501', 'permission denied for table memberships', 'manager cannot bypass the audited role-change RPC');
 
-update public.memberships set role = 'manager' where id = '00000000-0000-0000-0000-00000000ee01';
+select throws_ok($$update public.memberships set role = 'manager' where id = '00000000-0000-0000-0000-00000000ee01'$$, '42501', 'permission denied for table memberships', 'manager cannot directly demote the owner');
 update public.events set capacity = 45 where id = '00000000-0000-0000-0000-0000000001a1';
 update public.over_admission_alerts
    set status = 'acknowledged', acknowledged_by = '00000000-0000-0000-0000-00000000aa02', note = 'checked with staff'
  where id = '00000000-0000-0000-0000-0000000008a1';
 
 reset role;
-select is((select role::text from public.memberships where id = '00000000-0000-0000-0000-00000000ee01'), 'owner', 'manager cannot demote the owner (row not visible to the update)');
+select is((select role::text from public.memberships where id = '00000000-0000-0000-0000-00000000ee01'), 'owner', 'manager cannot demote the owner through a direct update');
 select is((select capacity from public.events where id = '00000000-0000-0000-0000-0000000001a1'), 45, 'manager can edit events (capacity keeps its direct grant; the edit-form fields and the settings go through update_event and update_event_settings)');
 select is((select status::text from public.over_admission_alerts where id = '00000000-0000-0000-0000-0000000008a1'), 'acknowledged', 'manager can acknowledge an alert');
 
@@ -183,6 +186,89 @@ select throws_ok(
 select throws_ok(
   $$update public.audit_log set action = 'tampered'$$,
   'P0001', 'audit_log is append-only', 'audit log cannot be edited');
+
+-- Step 4.1: RRPP view authorization must track current membership and tenant.
+select is(has_table_privilege('anon', 'public.rrpp_orders', 'SELECT'), false, 'anon cannot read RRPP orders');
+select is(has_table_privilege('anon', 'public.rrpp_order_items', 'SELECT'), false, 'anon cannot read RRPP order items');
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa05","role":"authenticated"}', true);
+select is((select count(*) from public.rrpp_order_items), 1::bigint, 'active RRPP reads their attributed order items');
+reset role;
+
+-- Simulate malformed historical attribution through a privileged fixture write.
+update public.orders set rrpp_membership_id = '00000000-0000-0000-0000-00000000ee05' where id = '00000000-0000-0000-0000-0000000003b1';
+insert into public.ticket_types (id,event_id,name,price_minor,quantity) values ('00000000-0000-0000-0000-0000000002b1','00000000-0000-0000-0000-0000000001b1','Foreign general',50000,100);
+insert into public.order_items (order_id,event_id,ticket_type_id,quantity,unit_price_minor) values ('00000000-0000-0000-0000-0000000003b1','00000000-0000-0000-0000-0000000001b1','00000000-0000-0000-0000-0000000002b1',1,50000);
+set local role authenticated;
+select is((select count(*) from public.rrpp_orders), 1::bigint, 'cross-organization attribution does not expose foreign orders');
+select is((select count(*) from public.rrpp_order_items), 1::bigint, 'cross-organization attribution does not expose foreign order items');
+reset role;
+update public.memberships set active = false where id = '00000000-0000-0000-0000-00000000ee05';
+set local role authenticated;
+select is((select count(*) from public.rrpp_orders), 0::bigint, 'removed RRPP loses historical order access');
+select is((select count(*) from public.rrpp_order_items), 0::bigint, 'removed RRPP loses historical order item access');
+reset role;
+update public.memberships set active = true, role = 'door_staff', rrpp_code = null where id = '00000000-0000-0000-0000-00000000ee05';
+set local role authenticated;
+select is((select count(*) from public.rrpp_orders), 0::bigint, 'a former RRPP cannot read attributed orders');
+select is((select count(*) from public.rrpp_order_items), 0::bigint, 'a former RRPP cannot read attributed order items');
+reset role;
+update public.memberships set role = 'rrpp', rrpp_code = 'ANA123' where id = '00000000-0000-0000-0000-00000000ee05';
+set local role authenticated;
+select is((select count(*) from public.rrpp_orders), 1::bigint, 'restored RRPP role restores legitimate order access');
+select is((select count(*) from public.rrpp_order_items), 1::bigint, 'restored RRPP role restores legitimate item access');
+reset role;
+
+-- Scanner authorization follows current event assignments, not historical ownership.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa04","role":"authenticated"}', true);
+select is((select count(*) from public.devices), 1::bigint, 'assigned door staff sees own device');
+select is((select count(*) from public.event_assignments), 1::bigint, 'assigned door staff sees own assignment');
+reset role;
+delete from public.event_assignments where membership_id = '00000000-0000-0000-0000-00000000ee04';
+set local role authenticated;
+select is((select count(*) from public.events), 0::bigint, 'unassigned door staff loses event access');
+select is((select count(*) from public.scan_events), 0::bigint, 'unassigned door staff loses scan access');
+select is((select count(*) from public.devices), 0::bigint, 'unassigned door staff loses device access');
+select is((select count(*) from public.event_assignments), 0::bigint, 'unassigned door staff sees no assignments');
+reset role;
+insert into public.event_assignments (event_id,membership_id) values ('00000000-0000-0000-0000-0000000001b1','00000000-0000-0000-0000-00000000ee04');
+set local role authenticated;
+select is(private.is_assigned_to_event('00000000-0000-0000-0000-0000000001b1'), false, 'malformed foreign assignment grants no authorization');
+select is((select count(*) from public.events), 0::bigint, 'foreign assignment exposes no event');
+select is((select count(*) from public.event_assignments), 0::bigint, 'foreign assignment itself is hidden');
+reset role;
+delete from public.event_assignments where membership_id = '00000000-0000-0000-0000-00000000ee04';
+insert into public.event_assignments (event_id,membership_id) values ('00000000-0000-0000-0000-0000000001a1','00000000-0000-0000-0000-00000000ee04');
+update public.memberships set active = false where id = '00000000-0000-0000-0000-00000000ee04';
+set local role authenticated;
+select is((select count(*) from public.events), 0::bigint, 'removed door staff loses event access');
+select is((select count(*) from public.scan_events), 0::bigint, 'removed door staff loses scan access');
+select is((select count(*) from public.devices), 0::bigint, 'removed door staff loses device access');
+select is((select count(*) from public.event_assignments), 0::bigint, 'removed door staff loses assignment access');
+reset role;
+update public.memberships set active = true, role = 'payment_reviewer' where id = '00000000-0000-0000-0000-00000000ee04';
+set local role authenticated;
+select is((select count(*) from public.scan_events), 0::bigint, 'former door staff cannot read historical personal scans');
+select is((select count(*) from public.devices), 0::bigint, 'former door staff cannot read historical devices');
+select is((select count(*) from public.event_assignments), 0::bigint, 'former door staff cannot read stale assignments');
+reset role;
+update public.memberships set role = 'door_staff' where id = '00000000-0000-0000-0000-00000000ee04';
+update public.organizations set suspended_at = now() where id = '00000000-0000-0000-0000-0000000000a0';
+set local role authenticated;
+select is((select count(*) from public.events), 0::bigint, 'suspension removes door event access');
+select is((select count(*) from public.scan_events), 0::bigint, 'suspension removes door scan access');
+select is((select count(*) from public.devices), 0::bigint, 'suspension removes door device access');
+select is((select count(*) from public.event_assignments), 0::bigint, 'suspension removes door assignment access');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa05","role":"authenticated"}', true);
+select is((select count(*) from public.rrpp_orders), 0::bigint, 'suspension removes RRPP order access');
+select is((select count(*) from public.rrpp_order_items), 0::bigint, 'suspension removes RRPP item access');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000aa01","role":"authenticated"}', true);
+select is((select count(*) from public.events), 0::bigint, 'suspension removes owner event access');
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000dd01","role":"authenticated"}', true);
+select is((select count(*) from public.scan_events where event_id = '00000000-0000-0000-0000-0000000001a1'), 2::bigint, 'platform admin retains historical scan access');
+select is((select count(*) from public.devices where event_id = '00000000-0000-0000-0000-0000000001a1'), 1::bigint, 'platform admin retains device access');
+reset role;
 
 select * from finish();
 rollback;

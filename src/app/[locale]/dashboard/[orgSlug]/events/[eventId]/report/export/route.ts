@@ -139,7 +139,7 @@ async function walkHistory(
   let before: string | null = null;
   let beforeId: string | null = null;
   for (let page = 0; page < HISTORY_MAX_PAGES; page += 1) {
-    const { data, error } = await supabase.rpc("list_scan_history", {
+    const { data, error } = await supabase.rpc("list_scan_history_v2", {
       p_event: eventId,
       p_query: null,
       p_result: null,
@@ -189,6 +189,10 @@ async function buildRows(
         "offline",
         "not_in_pack",
         "over_limit",
+        "reversal_id",
+        "reversed_at",
+        "entries_restored",
+        "net_entries",
       ],
       ...history.map((row) => [
         row.receivedAt,
@@ -205,6 +209,10 @@ async function buildRows(
         YES_NO(row.syncedOffline),
         YES_NO(row.notInPack),
         YES_NO(row.overLimit),
+        OR_NULL(row.reversalId ?? null),
+        OR_NULL(row.reversedAt ?? null),
+        row.reversalId === undefined ? "" : String(row.reversalId === null ? 0 : row.entries),
+        row.reversalId === undefined ? "" : String(row.reversalId === null ? row.entries : 0),
       ]),
     ];
   }

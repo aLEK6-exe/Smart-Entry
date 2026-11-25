@@ -132,10 +132,14 @@ insert into public.payment_proofs (order_id, event_id, storage_path, file_hash, 
   ('00000000-0000-0000-0000-00000000d513', '00000000-0000-0000-0000-00000000d201', 'pgtap-hd-p13', repeat('b', 64), 'image/png', 1234, now() - interval '2 hours'),
   ('00000000-0000-0000-0000-00000000d514', '00000000-0000-0000-0000-00000000d201', 'pgtap-hd-p14', repeat('c', 64), 'image/png', 1234, now() - interval '1 hour');
 
--- The baselines: every fixture row was inserted directly, so nothing has written anything yet.
+-- Capture baselines with the same owner visibility as the subsequent assertions.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000da01","role":"authenticated"}', true);
 select set_config('hd.audit_before', (select count(*)::text from public.audit_log), false);
 select set_config('hd.email_before', (select count(*)::text from public.email_log), false);
 select set_config('hd.tickets_before', (select count(*)::text from public.tickets), false);
+reset role;
+select set_config('request.jwt.claims', '{}', true);
 
 -- ---------------------------------------------------------------------------
 -- Grants: the organizer's browser client may call them, nobody else

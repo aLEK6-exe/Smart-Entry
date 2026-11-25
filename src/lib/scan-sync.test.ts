@@ -362,6 +362,52 @@ describe("resolveConflicts / mergeConflicts (DECISION 8)", () => {
   });
 });
 
+describe("durable upload preparation", () => {
+  it("uploads rejected reads without an event ID", async () => {
+    const rejected = row(R1, { eventId: null, ticketId: null, entries: 0, outcome: "forged" });
+    const { calls, ports } = harness({ queue: [rejected], currentEvent: EV1 });
+    ports.prepareUpload = async (ids) => {
+      expect(ids).toEqual([R1]);
+      return [{ ...rejected, uploadAttempted: true }];
+    };
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 0, uploaded: 1, pending: 0 });
+    expect(calls.upload[0]).toMatchObject({ event: EV1, rows: [toSyncRow(rejected)] });
+  });
+
+  it("transmits the latest prepared record", async () => {
+    const original = row(R1);
+    const updated = { ...original, gate: "Puerta B", uploadAttempted: true };
+    const { calls, ports } = harness({ queue: [original], currentEvent: EV1 });
+    ports.prepareUpload = async () => [updated];
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 0, pending: 0 });
+    expect(calls.upload[0]?.rows).toEqual([toSyncRow(updated)]);
+  });
+
+  it("does not transmit if durable preparation fails", async () => {
+    const { calls, ports } = harness({ queue: [row(R1)], currentEvent: EV1 });
+    ports.prepareUpload = async () => { throw new Error("storage unavailable"); };
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, uploaded: 0, pending: 1 });
+    expect(calls.upload).toHaveLength(0);
+    expect(calls.marks).toHaveLength(0);
+  });
+
+  it("rejects records moved to another event", async () => {
+    const { calls, ports } = harness({ queue: [row(R1)], currentEvent: EV1 });
+    ports.prepareUpload = async () => [row(R1, { eventId: EV2 })];
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, uploaded: 0, pending: 1 });
+    expect(calls.upload).toHaveLength(0);
+  });
+
+  it("rejects duplicate or substituted prepared identities", async () => {
+    for (const prepared of [[row(R1), row(R1)], [row(R1), row(R3)]]) {
+      const { calls, ports } = harness({ queue: [row(R1), row(R2)], currentEvent: EV1 });
+      ports.prepareUpload = async () => prepared;
+      expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, uploaded: 0, pending: 2 });
+      expect(calls.upload).toHaveLength(0);
+    }
+  });
+});
+
 describe("runSyncCycle", () => {
   it("runs the whole cycle per event: upload, then the delta since the pack's createdAt, then the save, then the marks", async () => {
     const r1 = row(R1);
@@ -498,6 +544,275 @@ describe("runSyncCycle", () => {
     expect(calls.saved).toEqual([]);
     expect(calls.marks.map((mark) => mark.ids)).toEqual([[R2]]);
     expect(report.merged).toEqual([]);
+  });
+});
+
+describe("SCN-14 reversal-aware synchronization", () => {
+  const START = "2026-12-02T12:00:00Z";
+  const NEXT = "2026-12-02T12:02:00Z";
+  const REV = "00000000-0000-0000-0000-0000000000d1";
+  const REV2 = "00000000-0000-0000-0000-0000000000d2";
+  const admission = { id: SCAN1, ticket: T1, entries: 1, at: START, gate: null, staff: null };
+  const reversal = { id: REV, scanId: SCAN1, at: NEXT };
+  const wireReversal = { id: REV, scan_id: SCAN1, at: NEXT };
+
+  function v2Pack(): EventPack {
+    const base = readEventPack(packText(START));
+    if (base === null) throw new Error("Invalid test fixture");
+    return { ...base, version: 2, scans: [admission], reversals: [] };
+  }
+
+  function delta(overrides: Partial<DeltaDoorAnswer> = {}): DeltaDoorAnswer {
+    return { next: NEXT, tickets: [], voided: [], scans: [], packVersion: 2, reversals: [reversal], ...overrides };
+  }
+
+  function wire(overrides: Record<string, unknown> = {}): string {
+    return JSON.stringify({ next: NEXT, tickets: [], voided: [], scans: [], pack_version: 2, reversals: [wireReversal], ...overrides });
+  }
+
+  it("reads a valid reversal delta", () => {
+    expect(readDeltaAnswer(wire())).toEqual(delta());
+  });
+
+  it.each([undefined, null, {}, "invalid"])("rejects missing or malformed reversal arrays: %s", (reversals) => {
+    expect(readDeltaAnswer(wire({ reversals }))).toBeNull();
+  });
+
+  it("rejects unsupported delta versions", () => {
+    expect(readDeltaAnswer(wire({ pack_version: 3 }))).toBeNull();
+  });
+
+  it("rejects unversioned reversal payloads", () => {
+    expect(readDeltaAnswer(wire({ pack_version: undefined }))).toBeNull();
+  });
+
+  it("rejects duplicate reversal ids", () => {
+    expect(readDeltaAnswer(wire({ reversals: [wireReversal, wireReversal] }))).toBeNull();
+  });
+
+  it("rejects two reversals targeting the same admission", () => {
+    expect(readDeltaAnswer(wire({ reversals: [wireReversal, { ...wireReversal, id: REV2 }] }))).toBeNull();
+  });
+
+  it("rejects duplicate admission ids in version 2 deltas", () => {
+    expect(readDeltaAnswer(wire({ scans: [admission, admission] }))).toBeNull();
+  });
+
+  it("refreshes a staff email without duplicating the admission", () => {
+    const pack = { ...v2Pack(), scans: [{ ...admission, staff: "old@example.test" }] };
+    const updated = { ...admission, staff: "new@example.test" };
+    const merged = mergePackDelta(pack, delta({ scans: [updated] }));
+    expect(merged.scans).toEqual([updated]);
+    expect(merged.reversals).toEqual([reversal]);
+    expect(pack.scans[0]?.staff).toBe("old@example.test");
+  });
+
+  it("allows staff email removal from a previously synchronized admission", () => {
+    const pack = { ...v2Pack(), scans: [{ ...admission, staff: "removed@example.test" }] };
+    const merged = mergePackDelta(pack, delta({ scans: [admission] }));
+    expect(merged.scans).toEqual([admission]);
+    expect(readEventPack(writeEventPack(merged))).toEqual(merged);
+  });
+
+  it.each([
+    { ticket: T2 },
+    { entries: 2 },
+    { at: NEXT },
+    { gate: "Puerta B" },
+  ])("rejects immutable admission changes even when staff metadata changes: %j", (change) => {
+    expect(() => mergePackDelta(v2Pack(), delta({
+      scans: [{ ...admission, ...change, staff: "new@example.test" }],
+    }))).toThrow("conflicting admission record");
+  });
+
+  it("merges a reversal referencing an existing admission", () => {
+    const merged = mergePackDelta(v2Pack(), delta());
+    expect(merged.reversals).toEqual([reversal]);
+    expect(merged.scans).toEqual([admission]);
+    expect(readEventPack(writeEventPack(merged))).toEqual(merged);
+  });
+
+  it("merges a new admission and its reversal together", () => {
+    const merged = mergePackDelta({ ...v2Pack(), scans: [] }, delta({ scans: [admission] }));
+    expect(merged.scans).toEqual([admission]);
+    expect(merged.reversals).toEqual([reversal]);
+  });
+
+  it("deduplicates identical admission and reversal replays", () => {
+    const d = delta({ scans: [admission] });
+    const once = mergePackDelta(v2Pack(), d);
+    expect(mergePackDelta(once, d)).toEqual(once);
+  });
+
+  it("rejects a reversal referencing an unknown admission", () => {
+    expect(() => mergePackDelta(v2Pack(), delta({ reversals: [{ ...reversal, scanId: SCAN2 }] }))).toThrow();
+  });
+
+  it("rejects a conflicting reversal replay", () => {
+    const once = mergePackDelta(v2Pack(), delta());
+    expect(() => mergePackDelta(once, delta({ reversals: [{ ...reversal, at: START }] }))).toThrow("conflicting reversal record");
+  });
+
+  it("rejects a second reversal of an already reversed admission", () => {
+    const once = mergePackDelta(v2Pack(), delta());
+    expect(() => mergePackDelta(once, delta({ reversals: [{ ...reversal, id: REV2 }] }))).toThrow();
+  });
+
+  it("rejects an attempt to change an original admission", () => {
+    expect(() => mergePackDelta(v2Pack(), delta({ scans: [{ ...admission, entries: 2 }] }))).toThrow("conflicting admission record");
+  });
+
+  it("requires a full refresh for legacy packs receiving version 2 deltas", () => {
+    const legacy = readEventPack(packText(START));
+    if (legacy === null) throw new Error("Invalid legacy fixture");
+    expect(() => mergePackDelta(legacy, delta())).toThrow("event pack refresh required");
+  });
+
+  it("refuses to downgrade a version 2 pack", () => {
+    expect(() => mergePackDelta(v2Pack(), delta({ packVersion: 1, reversals: undefined }))).toThrow();
+  });
+
+  it("refuses a stale version 2 cursor", () => {
+    expect(() => mergePackDelta(v2Pack(), delta({ next: "2026-12-02T11:59:00Z" }))).toThrow("stale delta cursor");
+  });
+
+  it("preserves prior reversals when a later delta has none", () => {
+    const once = mergePackDelta(v2Pack(), delta());
+    expect(mergePackDelta(once, delta({ reversals: [] })).reversals).toEqual([reversal]);
+  });
+
+  it.each([
+    { statuses: [] },
+    { statuses: [{ id: R2 }] },
+    { statuses: [{ id: R1 }, { id: R1 }] },
+  ])("preserves pending rows on incomplete or unexpected acknowledgements: $statuses", async ({ statuses }) => {
+    const { calls, ports } = harness({ queue: [row(R1)], currentEvent: EV1, upload: () => Promise.resolve(syncAnswer(statuses)) });
+    const report = await runSyncCycle(ports);
+    expect(report).toMatchObject({ failed: 1, pending: 1, uploaded: 0 });
+    expect(calls.marks).toEqual([]);
+    expect(calls.saved).toEqual([]);
+  });
+
+  it("saves the confirmed reversal before marking the original row synced", async () => {
+    const { calls, ports } = harness({ queue: [row(SCAN1)], currentEvent: EV1, packTexts: { [EV1]: writeEventPack(v2Pack()) }, delta: () => Promise.resolve(wire()) });
+    const mark = ports.markSynced;
+    ports.markSynced = async (ids, at) => {
+      expect(readEventPack(calls.saved[0]?.text ?? "")?.reversals).toEqual([reversal]);
+      await mark(ids, at);
+    };
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 0, pending: 0, merged: [EV1] });
+    expect(calls.marks).toHaveLength(1);
+  });
+
+  it("uploads an offline reversal and waits for its matching ledger identity", async () => {
+    const original = row(SCAN1, { localUndo: { id: REV, at: 2000, staff: "staff@hand.test" } });
+    const { calls, ports } = harness({ queue: [original], currentEvent: EV1, packTexts: { [EV1]: writeEventPack(v2Pack()) }, delta: () => Promise.resolve(wire()) });
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 0, pending: 0 });
+    expect(calls.upload[0]?.rows[0]).toMatchObject({ entries: 1, localUndo: { id: REV, at: 2000 } });
+    expect(calls.marks).toHaveLength(1);
+  });
+
+  it.each([{ reversals: [] }, { reversals: [{ id: REV2, scan_id: SCAN1, at: NEXT }] }])("preserves a pending local reversal when confirmation differs: %j", async ({ reversals }) => {
+    const original = row(SCAN1, { localUndo: { id: REV, at: 2000, staff: "staff@hand.test" } });
+    const { calls, ports } = harness({ queue: [original], currentEvent: EV1, packTexts: { [EV1]: writeEventPack(v2Pack()) }, delta: () => Promise.resolve(wire({ reversals })) });
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, pending: 1 });
+    expect(calls.marks).toHaveLength(0);
+    expect(calls.saved).toHaveLength(0);
+  });
+
+  it("does not clear a reversed admission without an authoritative pack", async () => {
+    const original = row(SCAN1, { localUndo: { id: REV, at: 2000, staff: "staff@hand.test" } });
+    const { calls, ports } = harness({ queue: [original], currentEvent: EV1 });
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, pending: 1 });
+    expect(calls.marks).toHaveLength(0);
+  });
+
+  it("rejects a local reversal attributed to a different staff member", () => {
+    expect(() => toSyncRow(row(SCAN1, { localUndo: { id: REV, at: 2000, staff: "other@hand.test" } }))).toThrow();
+  });
+
+  it("preserves pending admissions missing from the confirmed version 2 ledger", async () => {
+    const { calls, ports } = harness({
+      queue: [row(R1)],
+      currentEvent: EV1,
+      packTexts: { [EV1]: writeEventPack(v2Pack()) },
+      delta: () => Promise.resolve(wire({ reversals: [] })),
+    });
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, pending: 1 });
+    expect(calls.saved).toEqual([]);
+    expect(calls.marks).toEqual([]);
+  });
+
+  it("preserves pending rows when saving a reversal fails", async () => {
+    const { calls, ports } = harness({ queue: [row(SCAN1)], currentEvent: EV1, packTexts: { [EV1]: writeEventPack(v2Pack()) }, delta: () => Promise.resolve(wire()) });
+    ports.savePack = () => Promise.reject(new Error("storage failure"));
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, pending: 1 });
+    expect(calls.marks).toEqual([]);
+  });
+
+  it("automatically upgrades a legacy pack before clearing pending admissions", async () => {
+    const { calls, ports } = harness({
+      queue: [row(SCAN1)],
+      currentEvent: EV1,
+      packTexts: { [EV1]: packText(START) },
+      delta: () => Promise.resolve(wire()),
+    });
+    const replacement = { ...v2Pack(), createdAt: NEXT, reversals: [reversal] };
+    const requested: string[] = [];
+    ports.refreshPack = async (event) => {
+      requested.push(event);
+      return writeEventPack(replacement);
+    };
+    const report = await runSyncCycle(ports);
+    expect(requested).toEqual([EV1]);
+    expect(report).toMatchObject({ failed: 0, pending: 0, merged: [EV1] });
+    expect(readEventPack(calls.saved[0]?.text ?? "")).toEqual(replacement);
+    expect(calls.marks.map((mark) => mark.ids)).toEqual([[SCAN1]]);
+  });
+
+  it.each(["invalid", "legacy", "wrong_event", "stale", "missing_admission", "network_failure"])("preserves the legacy pack when refresh fails: %s", async (failure) => {
+    const { calls, ports } = harness({
+      queue: [row(SCAN1)],
+      currentEvent: EV1,
+      packTexts: { [EV1]: packText(START) },
+      delta: () => Promise.resolve(wire()),
+    });
+    ports.refreshPack = async () => {
+      const replacement = { ...v2Pack(), createdAt: NEXT };
+      switch (failure) {
+        case "invalid": return "not json";
+        case "legacy": return packText(NEXT);
+        case "wrong_event": return writeEventPack({ ...replacement, event: { ...replacement.event, id: EV2 } });
+        case "stale": return writeEventPack({ ...replacement, createdAt: START });
+        case "missing_admission": return writeEventPack({ ...replacement, scans: [] });
+        default: throw new Error("network failure");
+      }
+    };
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, pending: 1 });
+    expect(calls.saved).toEqual([]);
+    expect(calls.marks).toEqual([]);
+  });
+
+  it("does not download a replacement when both pack and delta already use version 2", async () => {
+    const { ports } = harness({
+      currentEvent: EV1,
+      packTexts: { [EV1]: writeEventPack(v2Pack()) },
+      delta: () => Promise.resolve(wire()),
+    });
+    let downloads = 0;
+    ports.refreshPack = async () => {
+      downloads += 1;
+      throw new Error("unexpected refresh");
+    };
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 0, merged: [EV1] });
+    expect(downloads).toBe(0);
+  });
+
+  it("preserves the legacy pack and pending queue when refresh is required", async () => {
+    const { calls, ports } = harness({ queue: [row(R1)], currentEvent: EV1, packTexts: { [EV1]: packText(START) }, delta: () => Promise.resolve(wire()) });
+    expect(await runSyncCycle(ports)).toMatchObject({ failed: 1, pending: 1 });
+    expect(calls.saved).toEqual([]);
+    expect(calls.marks).toEqual([]);
   });
 });
 

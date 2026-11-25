@@ -180,7 +180,7 @@ select is(
 );
 
 select is(
-  (select (entries, entries_admitted, status::text) from public.over_admission_alerts),
+  (select (entries, entries_admitted, status::text) from public.over_admission_alerts where event_id = '00000000-0000-0000-0000-00000000e201'),
   (4, 5, 'open'::text),
   'the alert opens on manual admissions exactly as on scanned ones (FRD-09)'
 );

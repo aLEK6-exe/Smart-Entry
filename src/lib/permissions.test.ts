@@ -18,6 +18,7 @@ const MATRIX: Array<[Capability, 0 | 1, 0 | 1, 0 | 1, 0 | 1, 0 | 1, 0 | 1]> = [
   ["view_own_sales", 0, 0, 0, 0, 0, 1],
   ["scan_tickets", 0, 1, 1, 0, 1, 0],
   ["manual_admit", 0, 1, 1, 0, 0, 0],
+  ["undo_admission", 0, 1, 1, 0, 0, 0],
   ["export_data", 0, 1, 1, 0, 0, 0],
   ["unlist_event", 1, 0, 0, 0, 0, 0],
 ];
@@ -42,6 +43,19 @@ describe("permission matrix", () => {
     expect(can({ role: "door_staff" }, "manual_admit")).toBe(false);
     expect(can({ role: "door_staff" }, "manual_admit", { doorManualAdmit: false })).toBe(false);
     expect(can({ role: "door_staff" }, "manual_admit", { doorManualAdmit: true })).toBe(true);
+  });
+
+  it("SCN-14 undo remains supervisor-only regardless of manual admission settings", () => {
+    for (const doorManualAdmit of [true, false]) {
+      const context = { doorManualAdmit };
+      expect(can({ role: "owner" }, "undo_admission", context)).toBe(true);
+      expect(can({ role: "manager" }, "undo_admission", context)).toBe(true);
+      expect(can({ role: "door_staff" }, "undo_admission", context)).toBe(false);
+      expect(can({ role: "payment_reviewer" }, "undo_admission", context)).toBe(false);
+      expect(can({ role: "rrpp" }, "undo_admission", context)).toBe(false);
+      expect(can({ platformAdmin: true }, "undo_admission", context)).toBe(false);
+      expect(can({}, "undo_admission", context)).toBe(false);
+    }
   });
 
   it("a user with no role can do nothing", () => {

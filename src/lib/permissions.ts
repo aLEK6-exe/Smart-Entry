@@ -22,7 +22,8 @@ export type Capability =
   | "resolve_alerts" // acknowledge / resolve over-admission alerts
   | "view_own_sales" // RRPP: own attributed orders
   | "scan_tickets"
-  | "manual_admit" // manual admit / undo scan
+  | "manual_admit" // manual admission
+  | "undo_admission" // SCN-14: supervisor-only admission reversal
   | "export_data"
   | "unlist_event"; // remove an event from the public agenda
 
@@ -45,6 +46,7 @@ const ROLES_BY_CAPABILITY: Record<Capability, readonly OrgRole[]> = {
   view_own_sales: ["rrpp"],
   scan_tickets: ["owner", "manager", "door_staff"],
   manual_admit: ["owner", "manager"], // door staff only when the event enables it, see can()
+  undo_admission: ["owner", "manager"], // SCN-14: supervisors only
   export_data: ["owner", "manager"],
   unlist_event: [],
 };

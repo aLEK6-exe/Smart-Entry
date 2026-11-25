@@ -876,7 +876,7 @@ function Confirmation({
       {/* The last step of paying (ORD-04): the transfer receipt, sent from the phone the buyer
           is already on. Its own ids come from the placed order, never from a hidden field a stale
           tab could have written. */}
-      <ProofUpload orderId={order.id} eventId={order.eventId} />
+      <ProofUpload orderId={order.id} eventId={order.eventId} orderToken={order.orderToken} />
     </div>
   );
 }

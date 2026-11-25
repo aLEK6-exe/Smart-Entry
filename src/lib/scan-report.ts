@@ -69,6 +69,10 @@ export type ScanRepeatReads = { reads: number; tickets: number };
 export type ScanReportTotals = {
   scans: number;
   entriesAdmitted: number;
+  /** SCN-14: historical admissions reversed by supervisors. */
+  reversedAdmissions?: number;
+  /** Total entries restored by those reversals. */
+  entriesRestored?: number;
   uniqueTickets: number;
   admitted: number;
   manualAdmitted: number;
@@ -148,7 +152,17 @@ function readTotals(value: unknown): ScanReportTotals | null {
   for (const count of Object.values(fields)) {
     if (count === null) return null;
   }
-  return { ...fields, byRejectReason, repeatReads } as ScanReportTotals;
+  // SCN-14: legacy reports may omit both reversal totals. New reports must
+  // provide both, with consistent non-negative integer counts.
+  if (value.reversed_admissions === undefined && value.entries_restored === undefined) {
+    return { ...fields, byRejectReason, repeatReads } as ScanReportTotals;
+  }
+  const reversedAdmissions = readCount(value.reversed_admissions);
+  const entriesRestored = readCount(value.entries_restored);
+  if (reversedAdmissions === null || entriesRestored === null || entriesRestored < reversedAdmissions || (reversedAdmissions === 0 && entriesRestored !== 0) || reversedAdmissions > Number(fields.admitted) + Number(fields.manualAdmitted)) {
+    return null;
+  }
+  return { ...fields, byRejectReason, repeatReads, reversedAdmissions, entriesRestored } as ScanReportTotals;
 }
 
 function readWordList(value: unknown): string[] | null {
@@ -283,6 +297,9 @@ export type ScanHistoryRow = {
   notInPack: boolean;
   /** RPT-07's highlight: a row that pushed its ticket past the allowance. */
   overLimit: boolean;
+  /** SCN-14: confirmed reversal metadata; absent on legacy history responses. */
+  reversalId?: string | null;
+  reversedAt?: string | null;
 };
 
 const RESULT_WORDS_SET = new Set<string>(SCAN_RESULT_WORDS);
@@ -340,7 +357,24 @@ export function readScanHistoryRows(value: unknown): ScanHistoryRow[] | null {
     }
     // The reason rides exactly the rejected rows, exactly the rejected rows only.
     if (result === "rejected" ? rejectReason === null : rejectReason !== null) return null;
+
+    // SCN-14: legacy rows omit both fields; reversal-aware rows carry
+    // either two nulls or a valid reversal identity and timestamp.
+    let reversal: Pick<ScanHistoryRow, "reversalId" | "reversedAt"> = {};
+    if (entry.scan_reversal_id !== undefined || entry.scan_reversed_at !== undefined) {
+      if (entry.scan_reversal_id === null && entry.scan_reversed_at === null) {
+        reversal = { reversalId: null, reversedAt: null };
+      } else {
+        const reversalId = readUuid(entry.scan_reversal_id);
+        const reversedAt = readInstant(entry.scan_reversed_at);
+        if (reversalId === null || reversedAt === null || reversalId.toLowerCase() === id.toLowerCase() || ticketId === null || entries <= 0 || (result !== "admitted" && result !== "manual_admitted") || Date.parse(reversedAt) < Date.parse(receivedAt)) {
+          return null;
+        }
+        reversal = { reversalId, reversedAt };
+      }
+    }
     rows.push({
+      ...reversal,
       id,
       receivedAt,
       scannedAt,

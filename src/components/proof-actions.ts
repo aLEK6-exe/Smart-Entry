@@ -1,6 +1,8 @@
 "use server";
 
 import { createHash } from "node:crypto";
+import { verifyOrderToken } from "@/lib/order-link";
+import { orderLinkKeys } from "@/lib/order-link-server";
 import {
   isProofPath,
   mapProofError,
@@ -20,9 +22,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const fail = (error: ProofError): ProofState => ({ status: "error", error });
 
 // uploadProof() is the proof half of the checkout confirmation (step 2.3, ORD-04). The buyer is
-// anonymous: like placeOrder, there is no auth.uid() to check, the two ids came from the server's
-// own create_order answer (read back and validated there, and shown only to the buyer who placed
-// the order), and the database function's own checks are the whole of its authority. Ours exist so
+// anonymous: possession of a valid signed order token is required. Submitted identifiers must
+// match the token and the stored order before privileged storage access. Ours exist so
 // a request that could not work never uploads a file, exactly like the cover action of 1.9c.
 //
 // THE ORDER OF THE WORK mirrors attach_payment_proof's own order of checks (the migration header of
@@ -56,6 +57,11 @@ export async function uploadProof(formData: FormData): Promise<ProofState> {
   const eventId = typeof eventIdValue === "string" ? eventIdValue.trim() : "";
   if (!UUID.test(orderId) || !UUID.test(eventId)) return fail("generic");
 
+  const token = formData.get("orderToken");
+  if (typeof token !== "string") return fail("generic");
+  const verified = verifyOrderToken(token, { keys: orderLinkKeys() });
+  if (!verified.ok || verified.orderId !== orderId.toLowerCase()) return fail("generic");
+
   const file = formData.get("file");
   if (!(file instanceof File) || file.size === 0) return fail("no_file");
   if (file.size > PROOF_MAX_BYTES) return fail("too_big");
@@ -68,6 +74,14 @@ export async function uploadProof(formData: FormData): Promise<ProofState> {
   const name = proofObjectName(eventId, orderId, kind, crypto.randomUUID());
 
   const supabase = createSecretClient();
+  const { data: order, error: orderError } = await supabase
+    .from("orders")
+    .select("id")
+    .eq("id", verified.orderId)
+    .eq("event_id", eventId.toLowerCase())
+    .maybeSingle();
+  if (orderError || !order) return fail("generic");
+
   const { error: uploadError } = await supabase.storage
     .from(PROOF_BUCKET)
     .upload(name, bytes, { contentType: PROOF_MIME[kind], upsert: false });

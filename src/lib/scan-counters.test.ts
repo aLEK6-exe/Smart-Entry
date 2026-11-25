@@ -54,6 +54,53 @@ function packOf(partial: { tickets?: EventPackTicket[]; scans?: EventPackScan[] 
   };
 }
 
+describe("countersOf reversal ledger (SCN-14)", () => {
+  const admissionId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const reversalId = "bbbbbbbb-bbbb-4bbb-8bbb-bbbbbbbbbbbb";
+  const reversal = { id: reversalId, scanId: admissionId, at: "2026-12-31T22:00:30Z" };
+  const reversedPack = (): EventPack => ({
+    ...packOf({ scans: [scan({ id: admissionId, entries: 4 })] }),
+    version: 2,
+    reversals: [reversal],
+  });
+
+  it("restores every entry of a reversed group admission", () => {
+    const result = countersOf(reversedPack(), [], "staff@hand.test");
+    expect(result).toMatchObject({ admitted: 0, total: 12, own: 0 });
+    expect(result.byType.map((type) => type.admitted)).toEqual([0, 0]);
+  });
+
+  it("does not resurrect a reversed admission still marked pending locally", () => {
+    expect(countersOf(reversedPack(), [ownRow({ id: admissionId, entries: 4 })], "staff@hand.test")).toMatchObject({ admitted: 0, own: 0 });
+  });
+
+  it("does not double count an active admission already present in a version 2 pack", () => {
+    const pack = { ...reversedPack(), reversals: [] };
+    expect(countersOf(pack, [ownRow({ id: admissionId, entries: 4 })], "staff@hand.test")).toMatchObject({ admitted: 4, own: 4 });
+  });
+
+  it("continues counting new pending admissions after a reversal", () => {
+    const result = countersOf(reversedPack(), [ownRow({ id: "new-admission", entries: 2, ticketId: T2 })], "staff@hand.test");
+    expect(result).toMatchObject({ admitted: 2, own: 2 });
+    expect(result.byType.map((type) => type.admitted)).toEqual([0, 2]);
+  });
+
+  it("excludes pending admissions belonging to another event", () => {
+    const result = countersOf(reversedPack(), [ownRow({ eventId: "99999999-9999-4999-8999-999999999999", entries: 5 })], "staff@hand.test");
+    expect(result).toMatchObject({ admitted: 0, own: 0 });
+    expect(result.byType.map((type) => type.admitted)).toEqual([0, 0]);
+  });
+
+  it("preserves unrelated active admissions and their staff attribution", () => {
+    const pack = reversedPack();
+    pack.scans.push(scan({ id: "cccccccc-cccc-4ccc-8ccc-cccccccccccc", ticket: T2, entries: 2, staff: "other@hand.test" }));
+    const result = countersOf(pack, [], "staff@hand.test");
+    expect(result).toMatchObject({ admitted: 2, own: 0 });
+    expect(result.byType.map((type) => type.admitted)).toEqual([0, 2]);
+    expect(countersOf(pack, [], "other@hand.test").own).toBe(2);
+  });
+});
+
 describe("countersOf (the phone's honest belief, SCN-10)", () => {
   it("counts the overall line from the pack's scans plus this device's unsynced rows — never a synced row twice", () => {
     const pack = packOf({ scans: [scan({ entries: 2 })] });

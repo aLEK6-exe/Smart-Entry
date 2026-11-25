@@ -55,6 +55,45 @@ function reportAnswer(): Record<string, unknown> {
   };
 }
 
+describe("SCN-14 reversal totals", () => {
+  function withTotals(fields: Record<string, unknown>) {
+    const answer = reportAnswer();
+    Object.assign(answer.totals as Record<string, unknown>, fields);
+    return answer;
+  }
+
+  it("preserves legacy reports without inventing reversal totals", () => {
+    const report = readScanReport(reportAnswer());
+    expect(report).not.toBeNull();
+    expect(report?.totals.reversedAdmissions).toBeUndefined();
+    expect(report?.totals.entriesRestored).toBeUndefined();
+  });
+
+  it("reads confirmed zero reversal totals", () => {
+    expect(readScanReport(withTotals({ reversed_admissions: 0, entries_restored: 0 }))?.totals).toMatchObject({ reversedAdmissions: 0, entriesRestored: 0 });
+  });
+
+  it("preserves group reversal counts and net attendance", () => {
+    expect(readScanReport(withTotals({ reversed_admissions: 1, entries_restored: 3 }))?.totals).toMatchObject({ reversedAdmissions: 1, entriesRestored: 3, entriesAdmitted: 6 });
+  });
+
+  it.each([
+    { reversed_admissions: 1 },
+    { entries_restored: 1 },
+    { reversed_admissions: -1, entries_restored: 2 },
+    { reversed_admissions: 1.5, entries_restored: 2 },
+    { reversed_admissions: 1, entries_restored: -1 },
+    { reversed_admissions: 1, entries_restored: 1.5 },
+    { reversed_admissions: 2, entries_restored: 1 },
+    { reversed_admissions: 0, entries_restored: 1 },
+    { reversed_admissions: 7, entries_restored: 7 },
+    { reversed_admissions: "1", entries_restored: 2 },
+    { reversed_admissions: null, entries_restored: null },
+  ])("rejects malformed or inconsistent reversal totals: %j", (fields) => {
+    expect(readScanReport(withTotals(fields))).toBeNull();
+  });
+});
+
 describe("readScanReport", () => {
   it("reads a whole answer exactly, every block", () => {
     const report = readScanReport(reportAnswer());
@@ -151,6 +190,45 @@ describe("readScanHistoryRows", () => {
       ...overrides,
     };
   }
+
+  const reversalId = "00000000-0000-0000-0000-000000a5f001";
+  const reversedAt = "2026-12-04T23:00:20+00:00";
+  const reversalFields = { scan_reversal_id: reversalId, scan_reversed_at: reversedAt };
+
+  it("preserves the original group admission beside its confirmed reversal", () => {
+    expect(readScanHistoryRows([historyRow(reversalFields)])?.[0]).toMatchObject({
+      id: SCAN, result: "admitted", entries: 3, reversalId, reversedAt,
+    });
+  });
+
+  it("supports reversed manual admissions", () => {
+    expect(readScanHistoryRows([historyRow({ ...reversalFields, scan_result: "manual_admitted" })])?.[0]).toMatchObject({ reversalId, reversedAt });
+  });
+
+  it("distinguishes confirmed active admissions from legacy rows", () => {
+    expect(readScanHistoryRows([historyRow({ scan_reversal_id: null, scan_reversed_at: null })])?.[0]).toMatchObject({ reversalId: null, reversedAt: null });
+    const legacy = readScanHistoryRows([historyRow()])?.[0];
+    expect(legacy).toBeDefined();
+    expect(legacy?.reversalId).toBeUndefined();
+    expect(legacy?.reversedAt).toBeUndefined();
+  });
+
+  it.each([
+    { scan_reversal_id: reversalId },
+    { scan_reversed_at: reversedAt },
+    { ...reversalFields, scan_reversal_id: "invalid" },
+    { ...reversalFields, scan_reversal_id: SCAN },
+    { ...reversalFields, scan_reversed_at: "invalid" },
+    { ...reversalFields, scan_reversed_at: "2026-12-04T22:59:59+00:00" },
+    { ...reversalFields, scan_reversed_at: null },
+    { ...reversalFields, scan_reversal_id: null },
+    { ...reversalFields, scan_entries: 0 },
+    { ...reversalFields, scan_ticket_id: null },
+    { ...reversalFields, scan_result: "cancelled", scan_entries: 0 },
+    { ...reversalFields, scan_result: "rejected", scan_reject_reason: "all_used", scan_entries: 0 },
+  ])("rejects the entire history page containing invalid reversal metadata: %j", (fields) => {
+    expect(readScanHistoryRows([historyRow(), historyRow(fields)])).toBeNull();
+  });
 
   it("reads a whole row exactly, the joins included", () => {
     const rows = readScanHistoryRows([historyRow()]);

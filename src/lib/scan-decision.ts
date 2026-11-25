@@ -209,6 +209,48 @@ export function decideLookupTicket(pack: EventPack, ticketId: string, ownScans: 
   return packTicketOutcome(pack, ticket, pack.event.id, ticket.entries, ownScans, false);
 }
 
+export type OrderAdmission = Extract<ScanOutcome, { kind: "admitted" }>;
+
+/** SCN-26: eligible separate tickets from the same order as a successful admission.
+ * No network dependency; the existing ladder remains the authority on available entries.
+ * Group passes keep their own entry-sheet workflow. */
+export function decideOrderAdmissions(
+  pack: EventPack,
+  sourceTicketId: string,
+  ownRows: readonly ScanRecord[],
+): OrderAdmission[] {
+  const source = pack.tickets.find((ticket) => ticket.id === sourceTicketId);
+  if (source === undefined || source.voided || source.entries !== 1) return [];
+
+  const eventRows = ownRows.filter((row) => row.eventId === pack.event.id);
+  const rowsByTicket = new Map<string, ScanRecord[]>();
+  for (const row of eventRows) {
+    if (row.ticketId === null) continue;
+    const rows = rowsByTicket.get(row.ticketId) ?? [];
+    rows.push(row);
+    rowsByTicket.set(row.ticketId, rows);
+  }
+
+  // A reversed source admission must not authorize an order-wide action.
+  if (usedBelief(pack, source.id, rowsByTicket.get(source.id) ?? []) < 1) return [];
+
+  const ids = new Set<string>();
+  for (const ticket of pack.tickets) {
+    if (ids.has(ticket.id)) return [];
+    ids.add(ticket.id);
+  }
+
+  const admissions: OrderAdmission[] = [];
+  for (const ticket of pack.tickets) {
+    if (ticket.id === source.id || ticket.order !== source.order || ticket.entries !== 1 || ticket.voided) continue;
+    const outcome = packTicketOutcome(pack, ticket, pack.event.id, ticket.entries, rowsByTicket.get(ticket.id) ?? [], true);
+    if (outcome.kind === "admitted" && outcome.admitted === 1 && outcome.used === 1 && outcome.allowance === 1) {
+      admissions.push(outcome);
+    }
+  }
+  return admissions;
+}
+
 /**
  * The used count the ladder believes: a PACK ticket counts the pack's maintained used + the
  * pack's scans + this device's own unsynced rows; a ticket the pack cannot vouch for falls to
@@ -218,7 +260,7 @@ export function decideLookupTicket(pack: EventPack, ticketId: string, ownScans: 
 export function usedBelief(pack: EventPack, ticketId: string, ownScans: readonly ScanRecord[]): number {
   const ticket = pack.tickets.find((row) => row.id === ticketId);
   if (ticket === undefined) return sumEntries(ownScans);
-  return ticket.used + sumPackScans(pack, ticketId) + sumEntries(ownUnsynced(ownScans));
+  return ticket.used + sumPackScans(pack, ticketId) + sumEntries(ownUnsynced(ownScans, pack));
 }
 
 /**
@@ -272,6 +314,15 @@ export type ScanRecord = {
    *  mean PENDING — rows written before 3.4 carry no field at all, and the ladder counts a
    *  row either from the pack (the merge absorbed it) or from the unsynced queue, never both. */
   syncedAt?: number | null;
+  /** SCN-14: false only for records durably known never to have been uploaded.
+   * Undefined is legacy/unknown and must not authorize an offline undo. */
+  uploadAttempted?: boolean;
+  /** Local reversal metadata preserves the original admission for audit and reconciliation. */
+  localUndo?: {
+    id: string;
+    at: number;
+    staff: string;
+  };
 };
 
 /** Everything a scan's record needs that the outcome does not already carry. */
@@ -351,30 +402,43 @@ function ticketInfo(pack: EventPack, ticket: EventPackTicket): TicketInfo {
 }
 
 function sumEntries(rows: readonly ScanRecord[]): number {
-  return rows.reduce((sum, row) => sum + row.entries, 0);
+  return rows.reduce((sum, row) => sum + (row.localUndo === undefined ? row.entries : 0), 0);
+}
+
+// SCN-14: original admissions remain in the pack for auditing, but confirmed
+// reversals remove their entries from the active admission ledger.
+function activePackScans(pack: EventPack) {
+  if (pack.version !== 2) return pack.scans;
+  const reversedIds = new Set((pack.reversals ?? []).map((reversal) => reversal.scanId));
+  return pack.scans.filter((scan) => scan.id === undefined || !reversedIds.has(scan.id));
 }
 
 function sumPackScans(pack: EventPack, ticketId: string): number {
-  return pack.scans.reduce((sum, scan) => sum + (scan.ticket === ticketId ? scan.entries : 0), 0);
+  return activePackScans(pack).reduce((sum, scan) => sum + (scan.ticket === ticketId ? scan.entries : 0), 0);
 }
 
 function admissionsOf(rows: readonly ScanRecord[]): Admission[] {
   return rows
-    .filter((row) => row.entries > 0)
+    .filter((row) => row.entries > 0 && row.localUndo === undefined)
     .map((row) => ({ at: row.scannedAt, gate: row.gate ?? null, staff: row.staff ?? null, entries: row.entries, own: true }))
     .sort((a, b) => b.at - a.at);
 }
 
 /** This device's UNSYNCED rows: a synced row arrives on the next pack (the door ships every
  * admission), so the ladder and the red screens' lists must not carry it twice. */
-function ownUnsynced(rows: readonly ScanRecord[]): ScanRecord[] {
-  return rows.filter((row) => row.syncedAt == null);
+function ownUnsynced(rows: readonly ScanRecord[], pack?: EventPack): ScanRecord[] {
+  // SCN-14: version 2 identifies every server admission. A local row already
+  // represented in the pack must not count again, even before markSynced runs.
+  // Include reversed admissions in this set so a pending original cannot
+  // accidentally reinstate entries that the server has already restored.
+  const knownIds = new Set(pack?.version === 2 ? pack.scans.map((scan) => scan.id) : []);
+  return rows.filter((row) => row.syncedAt == null && !knownIds.has(row.id));
 }
 
 /** The red screens' list: the pack's scans of this ticket plus this device's own UNSYNCED
  * admissions, newest first (a synced own row is the pack's to show, not ours twice). */
 function mergeAdmissions(pack: EventPack, ticketId: string, ownScans: readonly ScanRecord[]): Admission[] {
-  const fromPack = pack.scans
+  const fromPack = activePackScans(pack)
     .filter((scan) => scan.ticket === ticketId)
     .map((scan) => ({
       at: Date.parse(scan.at),
@@ -383,5 +447,5 @@ function mergeAdmissions(pack: EventPack, ticketId: string, ownScans: readonly S
       entries: scan.entries,
       own: false,
     }));
-  return [...fromPack, ...admissionsOf(ownUnsynced(ownScans))].sort((a, b) => b.at - a.at);
+  return [...fromPack, ...admissionsOf(ownUnsynced(ownScans, pack))].sort((a, b) => b.at - a.at);
 }

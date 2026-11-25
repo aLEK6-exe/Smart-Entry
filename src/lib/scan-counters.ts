@@ -42,15 +42,16 @@ export type Counters = {
 export function countersOf(pack: EventPack, ownRows: readonly ScanRecord[], staffEmail: string | null): Counters {
   // The double-count pin's own arithmetic, one ladder, one sum: a synced own row is already
   // inside the pack's scans (the door ships every admission), so it never rides both.
-  const unsynced = ownRows.filter((row) => row.syncedAt == null);
-  // Every admission the pack ships (the door ships entries > 0 only) plus every entry this
-  // device still holds unsynced.
-  const admitted = sumScans(pack.scans) + sumRows(unsynced);
+  // SCN-14: a reversal removes the original admission from active attendance,
+  // but its identity remains in the ledger to prevent pending-row double counting.
+  const reversedIds = new Set(pack.reversals?.map((row) => row.scanId) ?? []);
+  const knownIds = new Set(pack.version === 2 ? pack.scans.map((row) => row.id) : []);
+  const activeScans = pack.scans.filter((row) => row.id === undefined || !reversedIds.has(row.id));
+  const unsynced = ownRows.filter((row) => row.eventId === pack.event.id && row.syncedAt == null && row.localUndo === undefined && !knownIds.has(row.id));
+  const admitted = sumScans(activeScans) + sumRows(unsynced);
 
   const total = pack.tickets.reduce((sum, ticket) => sum + ticket.entries, 0);
 
-  // A scan maps to a type through the pack's own tickets (DECISION 4's own words); a row of
-  // this device maps the same way. What cannot map counts overall only.
   const typeOf = new Map(pack.tickets.map((ticket) => [ticket.id, ticket.type]));
   const byAdmitted = new Map<string, number>();
   const countInto = (ticketId: string | null, entries: number) => {
@@ -59,7 +60,7 @@ export function countersOf(pack: EventPack, ownRows: readonly ScanRecord[], staf
     if (typeId === undefined) return;
     byAdmitted.set(typeId, (byAdmitted.get(typeId) ?? 0) + entries);
   };
-  for (const scan of pack.scans) countInto(scan.ticket, scan.entries);
+  for (const scan of activeScans) countInto(scan.ticket, scan.entries);
   for (const row of unsynced) countInto(row.ticketId, row.entries);
 
   const byType: CountersByType[] = pack.types.map((type) => ({
@@ -69,10 +70,8 @@ export function countersOf(pack: EventPack, ownRows: readonly ScanRecord[], staf
     total: pack.tickets.reduce((sum, ticket) => (ticket.type === type.id ? sum + ticket.entries : sum), 0),
   }));
 
-  // This staff member's own count: the pack's scans signed by this e-mail (an admission this
-  // phone made and the server already holds) plus every entry still waiting on this device.
   const ownFromPack =
-    staffEmail === null ? 0 : pack.scans.reduce((sum, scan) => (scan.staff === staffEmail ? sum + scan.entries : sum), 0);
+    staffEmail === null ? 0 : activeScans.reduce((sum, scan) => (scan.staff === staffEmail ? sum + scan.entries : sum), 0);
   const own = ownFromPack + sumRows(unsynced);
 
   return { admitted, total, byType, own };

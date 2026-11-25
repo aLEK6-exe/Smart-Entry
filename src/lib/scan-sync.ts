@@ -19,7 +19,7 @@
 // No second source of truth beside the pack: the cursor is the pack's createdAt, the
 // conflict surface is the door's own over_limit answer, and the device id is the door's own.
 
-import { readEventPack, readScan, readTicket, writeEventPack, type EventPack, type EventPackScan, type EventPackTicket } from "@/lib/event-pack";
+import { readEventPack, readScan, readTicket, readReversal, validReversalLedger, writeEventPack, type EventPack, type EventPackScan, type EventPackTicket, type EventPackReversal } from "@/lib/event-pack";
 import type { ScanRecord } from "@/lib/scan-decision";
 
 /** The auto-sync interval (§6.4: "poll every ~15 s", DECISION 7). */
@@ -56,6 +56,10 @@ export type DeltaDoorAnswer = {
   tickets: EventPackTicket[];
   voided: string[];
   scans: DeltaScan[];
+  /** Absent on legacy responses; version 2 requires a reversal ledger. */
+  packVersion?: 1 | 2;
+  /** Server-confirmed admission reversals (SCN-14). */
+  reversals?: EventPackReversal[];
 };
 
 function isObject(value: unknown): value is Record<string, unknown> {
@@ -173,7 +177,34 @@ export function readDeltaAnswer(text: string): DeltaDoorAnswer | null {
     if (scan === null || scan.id === undefined) return null;
     scans.push({ ...scan, id: scan.id });
   }
-  return { next, tickets, voided, scans };
+  const version = body.pack_version;
+  if (version === undefined || version === 1) {
+    if (body.reversals !== undefined) return null;
+    return version === 1
+      ? { next, tickets, voided, scans, packVersion: 1 }
+      : { next, tickets, voided, scans };
+  }
+  if (version !== 2 || !Array.isArray(body.reversals)) return null;
+
+  const scanIds = new Set<string>();
+  for (const scan of scans) {
+    if (scan.id !== scan.id.toLowerCase() || scanIds.has(scan.id)) return null;
+    scanIds.add(scan.id);
+  }
+
+  const reversals: EventPackReversal[] = [];
+  const reversalIds = new Set<string>();
+  const reversedAdmissions = new Set<string>();
+  for (const row of body.reversals) {
+    const reversal = readReversal(row);
+    if (reversal === null) return null;
+    if (scanIds.has(reversal.id) || reversalIds.has(reversal.id) || reversedAdmissions.has(reversal.scanId)) return null;
+    reversalIds.add(reversal.id);
+    reversedAdmissions.add(reversal.scanId);
+    reversals.push(reversal);
+  }
+
+  return { next, tickets, voided, scans, packVersion: 2, reversals };
 }
 
 // ---------------------------------------------------------------------------
@@ -285,6 +316,10 @@ export function toSyncRow(row: ScanRecord): Record<string, unknown> {
   if (row.eventId !== null) out.eventId = row.eventId;
   if (row.gate !== null) out.gate = row.gate;
   if (row.staff !== null) out.staff = row.staff;
+  if (row.localUndo !== undefined) {
+    if (row.localUndo.staff !== row.staff) throw new Error("Invalid offline reversal actor");
+    out.localUndo = { id: row.localUndo.id, at: row.localUndo.at };
+  }
   return out;
 }
 
@@ -305,7 +340,67 @@ export function mergePackDelta(pack: EventPack, delta: DeltaDoorAnswer): EventPa
     pack.scans.map((scan) => scan.id).filter((id): id is string => id !== undefined),
   );
   const scans = [...pack.scans, ...delta.scans.filter((scan) => !knownScanIds.has(scan.id))];
-  return { ...pack, createdAt: delta.next, tickets, scans };
+  const deltaVersion = delta.packVersion ?? 1;
+  if (pack.version !== deltaVersion) {
+    throw new Error("event pack refresh required");
+  }
+  if (pack.version === 1) {
+    return { ...pack, createdAt: delta.next, tickets, scans };
+  }
+
+  // SCN-14: never downgrade a reversal-aware ledger or advance its cursor
+  // on an incomplete answer. Repeated delivery of an identical reversal is safe.
+  if (pack.version !== 2 || pack.reversals === undefined || delta.reversals === undefined) {
+    throw new Error("incomplete reversal ledger");
+  }
+  if (Date.parse(delta.next) < Date.parse(pack.createdAt)) {
+    throw new Error("stale delta cursor");
+  }
+
+  // Admission facts are immutable. Staff email is joined at read time and
+  // may legitimately change or become null after personal-data removal.
+  const existingScans = new Map(pack.scans.map((scan) => [scan.id, scan]));
+  const incomingScans = new Map(delta.scans.map((scan) => [scan.id, scan]));
+  for (const scan of delta.scans) {
+    const existing = existingScans.get(scan.id);
+    if (existing === undefined) continue;
+    if (
+      existing.ticket !== scan.ticket ||
+      existing.entries !== scan.entries ||
+      existing.at !== scan.at ||
+      existing.gate !== scan.gate
+    ) {
+      throw new Error("conflicting admission record");
+    }
+  }
+
+  // Refresh display metadata only after validating every immutable fact.
+  for (let index = 0; index < scans.length; index += 1) {
+    const scan = scans[index];
+    if (scan === undefined || scan.id === undefined) continue;
+    const incoming = incomingScans.get(scan.id);
+    if (incoming !== undefined && incoming.staff !== scan.staff) {
+      scans[index] = { ...scan, staff: incoming.staff };
+    }
+  }
+
+  const byId = new Map(pack.reversals.map((reversal) => [reversal.id, reversal]));
+  for (const reversal of delta.reversals) {
+    const existing = byId.get(reversal.id);
+    if (existing !== undefined) {
+      if (existing.scanId !== reversal.scanId || existing.at !== reversal.at) {
+        throw new Error("conflicting reversal record");
+      }
+      continue;
+    }
+    byId.set(reversal.id, reversal);
+  }
+  const reversals = [...byId.values()];
+  if (!validReversalLedger(scans, reversals)) {
+    throw new Error("invalid merged reversal ledger");
+  }
+
+  return { ...pack, createdAt: delta.next, tickets, scans, reversals };
 }
 
 /** A conflict the door reported, named for the banner: the holder when the pack knows the
@@ -349,6 +444,8 @@ export type SyncCyclePorts = {
   /** The phone's gate for one event (the current event's live gate; a remembered one otherwise). */
   gateOf: (event: string) => string;
   unsynced: () => Promise<ScanRecord[]>;
+  /** SCN-14: atomically mark upload attempts and return the latest durable records before transmission. */
+  prepareUpload?: (ids: readonly string[]) => Promise<ScanRecord[]>;
   /** Resolves with the door's raw answer text; rejects on any HTTP or network failure.
    *  `pending` is 3.5's report: this event's queue length at upload time (RPT-10 — the
    *  server never guesses it, the phone states it). */
@@ -357,6 +454,8 @@ export type SyncCyclePorts = {
   delta: (event: string, since: string | null) => Promise<string>;
   /** The stored pack's raw text, or null when the phone has no pack for the event. */
   packText: (event: string) => Promise<string | null>;
+  /** SCN-14: fetch a complete authenticated event pack for a format upgrade. */
+  refreshPack?: (event: string) => Promise<string>;
   savePack: (event: string, text: string) => Promise<void>;
   markSynced: (ids: string[], at: number) => Promise<void>;
 };
@@ -395,13 +494,35 @@ export async function runSyncCycle(ports: SyncCyclePorts): Promise<SyncCycleRepo
   for (const group of groups) {
     try {
       let lastAnswer: SyncDoorAnswer | null = null;
+      const localReversals = new Map<string, string>();
+      let reversalsConfirmed = false;
       for (const batch of batchesOf(group.rows)) {
         // The pending report is this EVENT's queue length at upload time, stated on every
         // call: the rows are marked only after every batch lands, so the count stays true
         // through a multi-batch upload, and a failed batch leaves it honestly unconfirmed.
-        const text = await ports.upload(group.event, ports.gateOf(group.event), batch.map(toSyncRow), group.rows.length);
+        const prepared = ports.prepareUpload === undefined ? batch : await ports.prepareUpload(batch.map((row) => row.id));
+        const batchEvents = new Map(batch.map((row) => [row.id, row.eventId]));
+        // Rejected reads without an event ID ride the current event's batch.
+        if (prepared.length !== batch.length || new Set(prepared.map((row) => row.id)).size !== batchEvents.size || prepared.some((row) => !batchEvents.has(row.id) || row.eventId !== batchEvents.get(row.id))) {
+          throw new Error("Prepared upload does not match the requested batch");
+        }
+        for (const row of prepared) {
+          if (row.localUndo !== undefined) localReversals.set(row.id, row.localUndo.id);
+        }
+        const text = await ports.upload(group.event, ports.gateOf(group.event), prepared.map(toSyncRow), group.rows.length);
         const answer = readSyncAnswer(text);
         if (answer === null) throw new Error("unreadable sync answer");
+        const expectedIds = new Set(batch.map((row) => row.id));
+        const acknowledgedIds = new Set<string>();
+        for (const status of answer.scans) {
+          if (!expectedIds.has(status.id) || acknowledgedIds.has(status.id)) {
+            throw new Error("unexpected scan acknowledgement");
+          }
+          acknowledgedIds.add(status.id);
+        }
+        if (acknowledgedIds.size !== expectedIds.size) {
+          throw new Error("incomplete scan acknowledgement");
+        }
         lastAnswer = answer;
         report.uploaded += batch.length;
         // The door's per-row over_limit is THIS phone's own batch it is judging — map the
@@ -426,13 +547,41 @@ export async function runSyncCycle(ports: SyncCyclePorts): Promise<SyncCycleRepo
           // never coexist. A pack that will not parse has nothing to merge into (the Setup tab
           // is already asking for a new download), and no pack means no ladder to double count,
           // so the marks below stay safe for both.
-          await ports.savePack(group.event, writeEventPack(mergePackDelta(pack, delta)));
+          let merged: EventPack;
+          if (pack.version === 1 && delta.packVersion === 2 && ports.refreshPack !== undefined) {
+            const refreshed = readEventPack(await ports.refreshPack(group.event));
+            if (
+              refreshed === null ||
+              refreshed.version !== 2 ||
+              refreshed.event.id !== group.event ||
+              Date.parse(refreshed.createdAt) < Date.parse(delta.next)
+            ) {
+              throw new Error("invalid replacement event pack");
+            }
+            merged = refreshed;
+          } else {
+            merged = mergePackDelta(pack, delta);
+          }
+          if (merged.version === 2) {
+            const ledgerIds = new Set(merged.scans.map((scan) => scan.id));
+            for (const row of group.rows) {
+              if (row.entries > 0 && !ledgerIds.has(row.id)) {
+                throw new Error("acknowledged admission missing from ledger");
+              }
+            }
+          }
+          if (localReversals.size > 0 && (merged.version !== 2 || [...localReversals].some(([scanId, id]) => !merged.reversals?.some((reversal) => reversal.scanId === scanId && reversal.id === id)))) {
+            throw new Error("Offline reversal missing from authoritative ledger");
+          }
+          await ports.savePack(group.event, writeEventPack(merged));
+          reversalsConfirmed = true;
           report.merged.push(group.event);
           report.lastSync = delta.next;
         }
       }
       if (report.lastSync === null && lastAnswer !== null) report.lastSync = lastAnswer.next;
 
+      if (localReversals.size > 0 && !reversalsConfirmed) throw new Error("Offline reversal requires pack reconciliation");
       if (group.rows.length > 0) {
         await ports.markSynced(
           group.rows.map((row) => row.id),

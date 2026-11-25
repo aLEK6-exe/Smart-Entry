@@ -422,7 +422,7 @@ export default async function OrderStatusPage({ params }: PageProps) {
       {/* The proof (2.3's upload, re-used): the first upload while pending, the correction while
           the review runs, the re-upload after a rejection — ORD-05's second half. The page around
           it refreshes on success, so the status the buyer just moved is the one they see. */}
-      {holding && <ProofUpload orderId={order.id} eventId={order.eventId} refreshOnUpload />}
+      {holding && <ProofUpload orderId={order.id} eventId={order.eventId} orderToken={token} refreshOnUpload />}
     </main>
   );
 }

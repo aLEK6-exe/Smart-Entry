@@ -197,7 +197,13 @@ export default async function ReportPage({
             title={t("totalsTitle")}
             lines={[
               { key: "scans", label: t("totalScans"), value: String(loaded.report.totals.scans) },
-              { key: "entries", label: t("totalEntries"), value: String(loaded.report.totals.entriesAdmitted) },
+              { key: "entries", label: t(loaded.report.totals.reversedAdmissions === undefined ? "totalEntries" : "netEntries"), value: String(loaded.report.totals.entriesAdmitted) },
+              ...(loaded.report.totals.reversedAdmissions !== undefined && loaded.report.totals.entriesRestored !== undefined
+                ? [
+                    { key: "reversed", label: t("reversedAdmissions"), value: String(loaded.report.totals.reversedAdmissions) },
+                    { key: "restored", label: t("entriesRestored"), value: String(loaded.report.totals.entriesRestored) },
+                  ]
+                : []),
               { key: "unique", label: t("totalUnique"), value: String(loaded.report.totals.uniqueTickets) },
               { key: "admitted", label: t("resultAdmitted"), value: String(loaded.report.totals.admitted) },
               { key: "manual", label: t("resultManual"), value: String(loaded.report.totals.manualAdmitted) },
@@ -439,6 +445,15 @@ export default async function ReportPage({
                 offline: row.syncedOffline,
                 notInPack: row.notInPack,
                 overLimit: row.overLimit,
+                ...(row.reversalId != null && row.reversedAt != null
+                  ? {
+                      reversalLabel: t("admissionUndone"),
+                      reversalDetail: [
+                        `${t("reversedAt")}: ${instant(row.reversedAt) ?? row.reversedAt}`,
+                        `${t("entriesRestored")}: ${row.entries}`,
+                      ].join(" · "),
+                    }
+                  : {}),
               }),
             )) ?? null}
             olderHref={olderHref(locale, reportPath, filters, loaded.history)}

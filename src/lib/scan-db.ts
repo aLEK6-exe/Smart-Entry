@@ -14,6 +14,8 @@
 // null both read as pending, which is correct — the door has never confirmed them.
 
 import type { ScanRecord } from "@/lib/scan-decision";
+import { readEventPack } from "@/lib/event-pack";
+import { canUndoOffline, decideUndo } from "@/lib/scan-undo";
 
 const DB_NAME = "smartentry-scanner";
 const DB_VERSION = 3;
@@ -76,10 +78,24 @@ function complete(tx: IDBTransaction): Promise<void> {
 }
 
 export async function addScan(record: ScanRecord): Promise<void> {
+  await addScans([record]);
+}
+
+/** SCN-26: individual admission records, persisted as one atomic batch. */
+export async function addScans(records: readonly ScanRecord[]): Promise<void> {
+  if (records.length === 0) return;
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite", { durability: "strict" });
-  tx.objectStore(STORE).add(record);
-  await complete(tx);
+  const finished = complete(tx);
+  const store = tx.objectStore(STORE);
+  try {
+    for (const record of records) store.add({ ...record, uploadAttempted: false });
+  } catch (error) {
+    tx.abort();
+    await finished.catch(() => undefined);
+    throw error;
+  }
+  await finished;
 }
 
 /** Entries already admitted for this ticket, according to this device's log. */
@@ -87,7 +103,7 @@ export async function admittedEntries(ticketId: string): Promise<number> {
   const db = await openDb();
   const tx = db.transaction(STORE, "readonly");
   const rows = (await result(tx.objectStore(STORE).index("ticketId").getAll(ticketId))) as ScanRecord[];
-  return rows.reduce((sum, row) => sum + row.entries, 0);
+  return rows.reduce((sum, row) => sum + (row.localUndo === undefined ? row.entries : 0), 0);
 }
 
 /** This device's whole log for one ticket — the decision's own-scans half (3.3): the sum is
@@ -121,6 +137,52 @@ export async function recentScans(limit: number): Promise<ScanRecord[]> {
   });
 }
 
+// SCN-14: rejected scans must not hide an otherwise eligible admission.
+// Include future timestamps so the eligibility decision can reject clock anomalies.
+export async function scansSince(since: number): Promise<ScanRecord[]> {
+  if (!Number.isSafeInteger(since) || since < 0) {
+    throw new Error("Invalid scan history boundary");
+  }
+  const db = await openDb();
+  const tx = db.transaction(STORE, "readonly");
+  return (await result(tx.objectStore(STORE).index("scannedAt").getAll(IDBKeyRange.lowerBound(since)))) as ScanRecord[];
+}
+
+/** Atomically reverse a local admission before any upload attempt. The caller
+ * must hold previously verified supervisor capability for this event. */
+export async function undoLocalAdmission(input: { scanId: string; eventId: string; deviceId: string; staff: string }): Promise<void> {
+  const db = await openDb();
+  const tx = db.transaction([STORE, PACKS], "readwrite", { durability: "strict" });
+  const finished = complete(tx);
+  const store = tx.objectStore(STORE);
+  let failure: Error | null = null;
+  const refuse = (error: unknown) => {
+    failure = error instanceof Error ? error : new Error("Offline undo failed");
+    try { tx.abort(); } catch { /* Already aborted. */ }
+  };
+  const packRequest = tx.objectStore(PACKS).get(input.eventId);
+  packRequest.onsuccess = () => {
+    try {
+      const stored = packRequest.result as StoredPack | undefined;
+      const pack = stored === undefined ? null : readEventPack(stored.text);
+      if (pack === null || pack.version !== 2 || pack.event.id !== input.eventId) throw new Error("Refresh the event pack before undoing offline.");
+      const rowsRequest = store.getAll();
+      rowsRequest.onsuccess = () => {
+        try {
+          const now = Date.now();
+          const decision = decideUndo(rowsRequest.result as ScanRecord[], {
+            actor: { role: "manager" }, eventId: input.eventId, deviceId: input.deviceId, now,
+            undoneIds: new Set(pack.reversals?.map((row) => row.scanId) ?? []),
+          });
+          if (!decision.ok || decision.admission.id !== input.scanId || !canUndoOffline(decision.admission, input.staff, pack)) throw new Error("Admission changed or may have been transmitted. Reconnect to undo.");
+          store.put({ ...decision.admission, localUndo: { id: crypto.randomUUID(), at: now, staff: input.staff } });
+        } catch (error) { refuse(error); }
+      };
+    } catch (error) { refuse(error); }
+  };
+  try { await finished; } catch (error) { throw failure ?? error; }
+}
+
 export async function clearScans(): Promise<void> {
   const db = await openDb();
   const tx = db.transaction(STORE, "readwrite");
@@ -135,6 +197,32 @@ export async function clearScans(): Promise<void> {
  *  The syncedAt index cannot answer this set honestly — a row written before 3.4 carries no
  *  field at all and therefore sits OUTSIDE the index (undefined and null both mean pending) —
  *  so the honest read is the whole log, filtered. */
+export async function prepareUpload(ids: readonly string[]): Promise<ScanRecord[]> {
+  if (ids.length === 0) return [];
+  if (new Set(ids).size !== ids.length) throw new Error("Duplicate upload identities");
+  const db = await openDb();
+  const tx = db.transaction(STORE, "readwrite", { durability: "strict" });
+  const finished = complete(tx);
+  void finished.catch(() => undefined);
+  const store = tx.objectStore(STORE);
+  try {
+    const rows = await Promise.all(ids.map((id) => result(store.get(id)))) as (ScanRecord | undefined)[];
+    const prepared: ScanRecord[] = [];
+    for (const row of rows) {
+      if (row === undefined || row.syncedAt != null) throw new Error("Upload queue changed; retry synchronization");
+      const next = { ...row, uploadAttempted: true };
+      store.put(next);
+      prepared.push(next);
+    }
+    await finished;
+    return prepared;
+  } catch (error) {
+    try { tx.abort(); } catch { /* Transaction already completed or aborted. */ }
+    await finished.catch(() => undefined);
+    throw error;
+  }
+}
+
 export async function unsyncedScans(): Promise<ScanRecord[]> {
   const db = await openDb();
   const rows = await result(db.transaction(STORE, "readonly").objectStore(STORE).getAll());

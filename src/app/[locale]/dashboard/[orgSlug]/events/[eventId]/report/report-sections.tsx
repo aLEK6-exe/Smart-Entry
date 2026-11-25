@@ -242,6 +242,9 @@ export type HistoryRowView = {
   offline: boolean;
   notInPack: boolean;
   overLimit: boolean;
+  /** SCN-14: localized reversal information, when confirmed. */
+  reversalLabel?: string;
+  reversalDetail?: string;
 };
 
 const RESULT_TONE_CLASS: Record<HistoryRowView["resultTone"], string> = {
@@ -311,6 +314,12 @@ export function HistorySection({
                   )}
                 </p>
                 <p className="opacity-70">{row.detail}</p>
+                {row.reversalLabel !== undefined && (
+                  <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 p-2 text-amber-300">
+                    <p className="font-semibold">{row.reversalLabel}</p>
+                    {row.reversalDetail !== undefined && <p className="mt-1 text-xs">{row.reversalDetail}</p>}
+                  </div>
+                )}
                 <p className="break-all font-mono text-xs opacity-70">{row.device}</p>
                 {row.reasonWord !== null && <p className="opacity-70">{row.reasonWord}</p>}
                 {row.offline && <p className="opacity-70">{texts.offlineLine}</p>}

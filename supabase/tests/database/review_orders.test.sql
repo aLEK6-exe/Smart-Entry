@@ -111,10 +111,15 @@ insert into public.order_items (order_id, event_id, ticket_type_id, quantity, un
   ('00000000-0000-0000-0000-00000000c314', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c2b1', 2, 1000, 'separate', array['Ana', 'Bo']),
   ('00000000-0000-0000-0000-00000000c314', '00000000-0000-0000-0000-00000000c201', '00000000-0000-0000-0000-00000000c2b2', 2, 2000, 'group', array['Pareja Tito']);
 
+-- Capture baselines with the same owner visibility as the subsequent assertions.
+set local role authenticated;
+select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000ca01","role":"authenticated"}', true);
 select set_config('rv.tickets_before', (select count(*)::text from public.tickets), true);
 
 select set_config('rv.audit_before', (select count(*)::text from public.audit_log), true);
 select set_config('rv.email_before', (select count(*)::text from public.email_log), true);
+reset role;
+select set_config('request.jwt.claims', '{}', true);
 select set_config('rv.c301_expires', (select expires_at::text from public.orders where id = '00000000-0000-0000-0000-00000000c301'), true);
 
 -- ---------------------------------------------------------------------------
@@ -438,7 +443,7 @@ select is(
   0::bigint,
   'no tickets exist outside the four approvals: refusals, rejections and untouched orders issue none');
 select is(((select count(*) from public.tickets) - current_setting('rv.tickets_before')::bigint)::text, '9',
-  'exactly nine tickets were issued: 3 + 1 + 2 + 3 (the database started empty of them)');
+  'exactly nine tickets were issued: 3 + 1 + 2 + 3 (the fixture organization started empty of them)');
 
 select * from finish();
 rollback;

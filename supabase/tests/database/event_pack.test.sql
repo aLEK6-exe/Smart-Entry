@@ -244,7 +244,7 @@ select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-0000000
 create temporary table pack on commit drop as
   select public.get_event_pack('00000000-0000-0000-0000-00000000e201'::uuid) as body;
 
-select is((select (body ->> 'version')::integer from pack), 1, 'version is the pack format version 1');
+select is((select (body ->> 'version')::integer from pack), 2, 'version is the reversal-aware pack format version 2');
 
 select ok((select (body -> 'created_at') is not null from pack), 'created_at rides the pack (server time)');
 
