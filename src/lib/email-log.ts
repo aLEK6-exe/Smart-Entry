@@ -19,10 +19,7 @@
 // no transport, or a cooldown refused the send). No 'pending': a send is synchronous; when the
 // webhook arrives it can only revise what 'sent' meant.
 //
-// THE COOLDOWN (DLV-03's abuse guard): a buyer may ask for their order links again, but not
-// endlessly — one 'order_links' e-mail per order per window, checked against this log, so an
-// attacker who types a victim's address into the public form cannot make the victim's inbox a
-// drum. The window is a constant the sender queries with, not a rule the reader enforces.
+// The order-link recovery RPC checks recent successful rows and claims orders before sending.
 
 export const EMAIL_TYPES = ["tickets", "order_links", "rejection", "proof_notice", "alert_notice"] as const;
 export type EmailType = (typeof EMAIL_TYPES)[number];
@@ -39,9 +36,6 @@ export function isEmailType(value: unknown): value is EmailType {
 export function isEmailStatus(value: unknown): value is EmailStatus {
   return typeof value === "string" && (EMAIL_STATUSES as readonly string[]).includes(value);
 }
-
-/** How long one order refuses a second 'order_links' e-mail (10 minutes). */
-export const ORDER_LINKS_COOLDOWN_MS = 10 * 60 * 1000;
 
 /** One row of the log as the queue's e-mail block shows it. */
 export type EmailLogEntry = {

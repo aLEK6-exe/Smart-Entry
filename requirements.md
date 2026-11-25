@@ -524,13 +524,13 @@
 - [x] 5.1 Public `/agenda` with start date, city, and category filters, event links, and localized metadata. Owners and managers can opt events in or out. The listing excludes past, unpublished, unlisted, and suspended events.
 - [x] 5.2 Directory branding (Under Access as the example). Configure the name, a logo from `public/`, and two accent colors in `.env.local` using `.env.example`. The directory has a branded social preview.
   - Validated with 2,171 application tests, 2,205 database assertions, a Webpack production build, and all seven Playwright tests. Mobile Chromium against local Supabase verified opt-in, opt-out, localized filters, event links, custom branding, and the social image. The cloud build used local font files and the installed Chromium.
-- [ ] 5.3 Platform-admin back-office: unlist events, suspend organizers
+- [x] 5.3 Platform-admin back-office. Administrators can browse organizations and their events, unlist and restore agenda eligibility, and suspend and reinstate organizations. Changes are audited. Mobile Chromium and pgTAP verified access, visibility, and suspension of new purchases.
 
 ### Phase 6: Hardening & pilot (Weeks 13-15)
 
-- [ ] 6.1 Security review, load tests, backup/restore drill
+- [~] 6.1 Security review, load tests, backup/restore drill. Alert writes now require the audited RPCs. Ticket-link recovery claims orders atomically before sending. The local drill reconciled 10,000 admissions across ten simulated scanners, one claim from ten concurrent recovery requests, and a restore of the synthetic database. Hosted backups, object storage restoration, and staging load measurements remain open. See [Pilot readiness](docs/pilot-readiness.md).
 - [ ] 6.2 Dead-zone field test and real-device matrix
-- [ ] 6.3 Terms, privacy policy, refund template (local professional review); onboarding guide and event-day checklist
+- [~] 6.3 [Organizer onboarding and event-day checklist](docs/organizer-pilot-checklist.md) and [policy drafts](docs/pilot-policy-review.md) prepared. Complete the organizer and operator details and obtain local professional review before publication.
 - [ ] 6.4 Pilot event (100-300 attendees) and fix-list sprint
 
 **M2:** pilot completed without unexplained duplicates or lost scans.

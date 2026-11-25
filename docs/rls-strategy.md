@@ -49,9 +49,12 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
   email, phone, proof or other RRPP's data.
 - **Door staff** get ticket data from the event pack the server builds, not by querying
   tables. They only read their own scans and devices directly.
-- **Platform admin** (`platform_admins`) can read everything. Suspending an organization and
-  unlisting events are done by the server (`suspended_at`, `unlisted_by_admin_at` have no
-  browser write grant).
+- **Platform admin** (`platform_admins`) can read across organizations. The back office verifies
+  the signed-in user with `is_platform_admin()` and reads through existing RLS policies.
+  The moderation RPCs enforce the platform role, lock the target row, and write an audit record
+  for each change. The organizer's agenda preference remains independent of the platform flag.
+  Provision the initial platform administrator for a verified Auth user using a privileged SQL
+  session and that user's exact ID. The client cannot write to `platform_admins`.
 - **Creating an event** (the C in the events row) is done through `create_event`, not a plain
   insert (decision 7). Owners and managers can call it with their authenticated session.
 
@@ -61,7 +64,7 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
   event to the caller's active organization membership. Alert actions bind the alert to its
   event. Report and CSV reads use the signed-in client and match the event and organization
   before using report RPCs. The platform administrator's current database read access is
-  separate from organization membership. The administrative back office is Step 5.3.
+  separate from organization membership. The platform moderation RPCs enforce this role again at write time.
 - **Scanner.** Pack, delta, sync and undo use the signed-in session and SQL role checks. Staff
   reads additionally require a current assignment and active door-staff membership in the
   event's own organization. An event assignment or historical scan cannot grant cross-tenant
@@ -81,13 +84,11 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
   Other roles have no RRPP-view access on the basis of their role alone. Base-table and Storage
   policies still deny an RRPP access to buyer contact details and payment proofs.
 - **Residual risks.** Buyer links remain valid while their signing key is trusted. Protect
-  application access logs and redact bearer paths in request monitoring. Recovery's ten-minute
-  cooldown reads successful deliveries from `email_log` before sending. Concurrent requests
-  can both pass before either send records its result, and a successful delivery with a failed
-  log write remains outside the cooldown. The Phase 6 hardening review should cover atomic
-  delivery claims or provider idempotency and ingress rate limits. Pre-existing direct alert
-  update grants remain protected by role and row policies and can bypass the app's audited
-  alert RPCs.
+  application access logs and redact bearer paths in request monitoring. Recovery uses a ten-minute
+  per-order lease before mail delivery and still checks recent successful deliveries in `email_log`.
+  A successful or interrupted attempt retains its lease even if recording the delivery fails.
+  A reported failed or skipped delivery can be retried immediately. Provider idempotency and
+  deployment-level request limits remain open. Alert writes run through the audited RPCs.
 
 Coverage includes the permission matrix, protected action tests, and the transactional pgTAP
 fixtures that switch database roles and JWT identities for tenant, assignment and proof Storage

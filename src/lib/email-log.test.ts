@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import {
   EMAIL_STATUSES,
   EMAIL_TYPES,
-  ORDER_LINKS_COOLDOWN_MS,
   isEmailStatus,
   isEmailType,
   readEmailLogRows,
@@ -37,10 +36,6 @@ describe("the enums", () => {
     expect(isEmailStatus("skipped")).toBe(true);
     expect(isEmailStatus("pending")).toBe(false);
     expect(isEmailStatus(null)).toBe(false);
-  });
-
-  it("the resend cooldown is ten minutes", () => {
-    expect(ORDER_LINKS_COOLDOWN_MS).toBe(600_000);
   });
 });
 

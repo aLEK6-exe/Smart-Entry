@@ -10,7 +10,7 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The alert lifecycle's write side (3.6 Part 2, DECISION 5): acknowledge_alert and resolve_alert
 // do the moving (the migration of Part 1, with its pgtap suite). They check that the caller is
-// an owner or manager of the alert's event (resolve_alerts — the alerts UPDATE policy's own set,
+// an owner or manager of the alert's event (resolve_alerts — the alert RPCs' own set,
 // the platform admin deliberately out), take the alert's row lock, re-check the authority under
 // it, refuse the wrong lifecycle states, and write the audit row. The same order every queue
 // door uses: the ids first (a value that is not a UUID makes Postgres throw, so it is stopped
@@ -61,9 +61,8 @@ async function alertAction(
     .eq("active", true)
     .maybeSingle();
   const role = (membership?.role ?? null) as OrgRole | null;
-  // resolve_alerts — the alerts UPDATE policy's own set (owner/manager; the platform admin is
-  // deliberately out, the policy's word). A button that would always answer not_allowed is a
-  // lie, and the page refuses to draw one — this check is the same word, one door earlier.
+  // The alert RPCs require an organizer owner or manager. Apply the same rule here before
+  // loading the event and alert for the action.
   if (!can({ role }, "resolve_alerts")) return { status: "error", error: "not_allowed" };
 
   // The note is MANDATORY and cleaned HERE, first (the table's own check: a non-open alert

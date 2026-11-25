@@ -44,7 +44,7 @@ type MemberRow = {
 //   * list_scan_history — the door, with the address's filters and cursor;
 //   * over_admission_alerts with the ticket embedded — the TABLE's own read policy (the
 //     devices-panel way: no new door for a list a policy already vouches for), the presses'
-//     UPDATE policy being exactly the resolve_alerts set the page checks before drawing them;
+//     alert RPCs enforcing the resolve_alerts set the page checks before drawing them;
 //   * list_team_members — the existing members door built for the join (the browser cannot read
 //     auth.users), a list that fails leaving the NAMES unresolved and the rows untouched.
 export async function loadReport(

@@ -2,7 +2,7 @@
 -- Everything happens in one transaction that is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(83);
+select plan(84);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (inserted as the postgres role, which bypasses RLS)
@@ -129,9 +129,11 @@ select throws_ok(
 
 select throws_ok($$update public.memberships set role = 'manager' where id = '00000000-0000-0000-0000-00000000ee01'$$, '42501', 'permission denied for table memberships', 'manager cannot directly demote the owner');
 update public.events set capacity = 45 where id = '00000000-0000-0000-0000-0000000001a1';
-update public.over_admission_alerts
-   set status = 'acknowledged', acknowledged_by = '00000000-0000-0000-0000-00000000aa02', note = 'checked with staff'
- where id = '00000000-0000-0000-0000-0000000008a1';
+select throws_ok(
+  $$update public.over_admission_alerts set status = 'acknowledged', note = 'checked with staff'
+     where id = '00000000-0000-0000-0000-0000000008a1'$$,
+  '42501', null, 'manager cannot bypass the audited alert RPC');
+select public.acknowledge_alert('00000000-0000-0000-0000-0000000008a1', 'checked with staff');
 
 reset role;
 select is((select role::text from public.memberships where id = '00000000-0000-0000-0000-00000000ee01'), 'owner', 'manager cannot demote the owner through a direct update');

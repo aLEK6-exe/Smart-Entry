@@ -5,25 +5,23 @@ import {
   getTranslations,
   setRequestLocale,
 } from "next-intl/server";
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import localFont from "next/font/local";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { APP_NAME } from "@/lib/constants";
 import "../globals.css";
 
-// Fonts of the new look (UX-02, NFR-14), step 1.13 Part 1. next/font/google downloads the files
-// at build time and serves them from our own origin, so nothing is fetched from Google by the
-// visitor. Both are variable fonts, latin subset only (it holds the Spanish accents, "ñ", "¿"
-// and "¡"). They are loaded here and nowhere else, so /scan loads neither. Only elements that
-// ask for font-display (Bricolage Grotesque) or font-body (Inter) use them; the page body keeps
-// its system font until the pages migrate to the new look (1.14 onward).
-const displayFont = Bricolage_Grotesque({
-  subsets: ["latin"],
+// Latin variable fonts, including Spanish accents. The locale layout preloads them and
+// exposes the variables to the design tokens. The independent scanner layout has no web fonts.
+const displayFont = localFont({
+  src: "../fonts/bricolage-grotesque-latin.woff2",
+  weight: "200 800",
   display: "swap",
   variable: "--font-bricolage",
 });
-const bodyFont = Inter({
-  subsets: ["latin"],
+const bodyFont = localFont({
+  src: "../fonts/inter-latin.woff2",
+  weight: "100 900",
   display: "swap",
   variable: "--font-inter",
 });
