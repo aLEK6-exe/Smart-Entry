@@ -528,7 +528,7 @@
 
 ### Phase 6: Hardening & pilot (Weeks 13-15)
 
-- [~] 6.1 Security review, load tests, backup/restore drill. Alert writes now require the audited RPCs. Ticket-link recovery claims orders atomically before sending. The local drill reconciled 10,000 admissions across ten simulated scanners, one claim from ten concurrent recovery requests, and a restore of the synthetic database. Hosted backups, object storage restoration, and staging load measurements remain open. See [Pilot readiness](docs/pilot-readiness.md).
+- [~] 6.1 Security review, load tests, backup/restore drill. Alert writes now require the audited RPCs. Ticket-link recovery claims orders atomically before sending. The local drill reconciled 10,000 admissions across ten simulated scanners, one claim from ten concurrent recovery requests, and a restore of the synthetic database. Local Storage verification restored a private proof and tested the preview-first retention job, including retry after an interrupted deletion. Hosted backup and Storage restoration, retention scheduling, and staging load measurements remain open. See [Pilot readiness](docs/pilot-readiness.md).
 - [ ] 6.2 Dead-zone field test and real-device matrix
 - [~] 6.3 [Organizer onboarding and event-day checklist](docs/organizer-pilot-checklist.md) and [policy drafts](docs/pilot-policy-review.md) prepared. Complete the organizer and operator details and obtain local professional review before publication.
 - [ ] 6.4 Pilot event (100-300 attendees) and fix-list sprint

@@ -14,6 +14,7 @@ Continue SmartEntry from the existing Git working history. Read AGENTS.md, requi
 
 - Step 5.3 complete. Migration `20261214120000_platform_moderation.sql` adds the audited admin moderation RPCs. Mobile Chromium verified unlisting, suspension, reinstatement, and restoration of agenda eligibility.
 - Step 6.1 local hardening complete. Reproduce the 10,000-admission load and synthetic restore with `bash scripts/pilot-db-drill.sh`. See [pilot readiness](pilot-readiness.md) for staging and real-device checks.
+- NFR-07 payment-proof retention is implemented. Local Supabase verified Storage deletion, interrupted-run recovery, and preservation of recent files. The scheduled job needs staging validation and operator configuration.
 - Step 6.3 has a Spanish organizer checklist and policy drafts for local review.
 
 ## Next tasks
