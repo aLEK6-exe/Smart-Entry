@@ -507,9 +507,17 @@
 - [x] 4.2 RRPP invite, unique code and link, order attribution
   - [x] A: migration `20261207120000_rrpp_attribution.sql` allocates and backfills organization-scoped codes, records attribution during checkout, and restricts audited reassignment to owners and managers. Invalid, foreign and inactive codes leave the sale unattributed. Applied to local Supabase without a reset. Full database suite passed (2,086 assertions in 33 files).
   - [x] B: email-bound RRPP invitations can open a prefilled draft in the organizer's email client. RRPP members can copy a personal link for each on-sale event. Event sharing and checkout preserve a single valid code. The review queue filters by attribution, and owners and managers can reassign or clear it. Browser checks against local Supabase verified a real referred purchase, the mobile personal-link card, owner controls and reviewer filtering without promoter email access. Final validation passed on Node 26: lint, typecheck, 2,113 application tests (94 files), 2,086 database assertions (33 files), the production build and all 7 Playwright tests.
-- [ ] 4.3 RRPP dashboard (own orders only) + WhatsApp share
-- [ ] 4.4 RRPP-only ticket types, commission rules, CSV statement
-- [ ] 4.5 Event dashboard and Analytics tab
+- [x] 4.3 RRPP dashboard (own orders only) + WhatsApp share
+  - [x] RRPP members can open their own sales for each event, see buyers and ticket quantities, and read entry totals by order status. The page reads the existing RRPP projections through the signed-in session. On-sale events can be shared via WhatsApp with the promoter's personal link.
+  - [x] Validated on Node 26 with lint, typecheck, 2,116 application tests, 2,086 database assertions, the Webpack production build and all 7 Playwright tests. Mobile Chromium against local Supabase verified personal sharing, entry totals, role and event isolation, Spanish labels and access to closed-event sales history.
+- [x] 4.4 RRPP-only ticket types, commission rules, CSV statement
+  - [x] An active promoter link unlocks RRPP-only ticket types for the event's organization. Checkout validates the referral and writes attribution with the order.
+  - [x] Owners and managers set a fixed per-entry commission in a specific currency or a percentage. Approval records the credited promoter and amount, including for staff cash sales with a selected promoter. Rule edits apply to future approvals. Statements and CSV exports show recorded commissions on currently approved orders.
+  - [x] Applied three migrations to local Supabase. Lint, typecheck, 2,160 application tests, 2,138 database assertions, the Webpack production build, and all 7 Playwright tests passed. Local Chromium verified referred ticket access, staff cash attribution, rule editing, approval snapshots, CSV precision, and promoter isolation.
+- [x] 4.5 Event dashboard and Analytics tab
+  - [x] The event dashboard shows order activity, approved revenue, ticket type and RRPP sales, and event-wide check-in progress. The Analytics tab expands this into Sales, Door, Staff, and History with visible-tab refresh, device freshness, and per-ticket alert details.
+  - [x] Date, gate, and device filters scope the Door, Staff, and History views in the event timezone. Staff and History CSVs use the same scope. Orders, attendees, the full scan report, and alerts have event-wide CSV downloads. Owners and managers can export and act on alerts. Platform admins have read-only Analytics access.
+  - [x] Applied both migrations locally. Node 26 lint and typecheck, 2,167 application tests, 2,187 database assertions, the Webpack production build, and seven Playwright tests passed. Seeded mobile Chromium verified live check-in updates, scoped exports, ticket-level alerts, and role isolation.
 
 ### Phase 5: Public agenda (Week 12)
 

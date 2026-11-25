@@ -84,7 +84,7 @@ export type ScanReportTotals = {
 };
 
 export type ScanReportGateRow = { gate: string | null; scans: number; entries: number };
-export type ScanReportDeviceRow = { device: string; scans: number; entries: number };
+export type ScanReportDeviceRow = { device: string | null; scans: number; entries: number };
 export type ScanReportStaffRow = {
   /** The staff member's user id — the row's key, the resolver of nothing by itself. */
   staff: string;
@@ -197,7 +197,7 @@ function readDeviceRows(value: unknown): ScanReportDeviceRow[] | null {
     const device = readUuid(entry.device);
     const scans = readCount(entry.scans);
     const entries = readCount(entry.entries);
-    if (device === null || scans === null || entries === null) return null;
+    if ((entry.device !== null && device === null) || scans === null || entries === null) return null;
     rows.push({ device, scans, entries });
   }
   return rows;
@@ -587,4 +587,67 @@ export function readAlertBanner(value: unknown): AlertBannerFacts | null {
     }
   }
   return { count, excess };
+}
+
+export type DoorProgress = { allowed: number; admitted: number; unused: number };
+
+type FlowBucket = { at: string; entries: number };
+type StaffDeviceRow = {
+  staff: string;
+  gate: string | null;
+  device: string | null;
+  scans: number;
+  entries: number;
+  rejected: number;
+  lastSyncAt: string | null;
+  pendingScans: number | null;
+};
+
+export type DoorAnalytics = {
+  progress: DoorProgress;
+  flow: FlowBucket[];
+  staffBreakdown: StaffDeviceRow[];
+};
+
+export function readDoorProgress(value: unknown): DoorProgress | null {
+  if (!isObject(value) || !isObject(value.progress)) return null;
+  const { allowed, admitted, unused } = value.progress;
+  const limits = readCount(allowed);
+  const entries = readCount(admitted);
+  const left = readCount(unused);
+  return limits === null || entries === null || left === null
+    ? null
+    : { allowed: limits, admitted: entries, unused: left };
+}
+
+export function readDoorAnalytics(value: unknown): DoorAnalytics | null {
+  if (!isObject(value) || !Array.isArray(value.flow) || !Array.isArray(value.staff_breakdown)) return null;
+  const progress = readDoorProgress(value);
+  if (progress === null) return null;
+  const flow: FlowBucket[] = [];
+  for (const row of value.flow) {
+    if (!isObject(row)) return null;
+    const at = readInstant(row.bucket_at);
+    const entries = readCount(row.entries);
+    if (at === null || entries === null) return null;
+    flow.push({ at, entries });
+  }
+  const staffBreakdown: StaffDeviceRow[] = [];
+  for (const row of value.staff_breakdown) {
+    if (!isObject(row)) return null;
+    const staff = readUuid(row.staff);
+    const gate = readWord(row.gate);
+    const device = readUuid(row.device);
+    const scans = readCount(row.scans);
+    const entries = readCount(row.entries);
+    const rejected = readCount(row.rejected);
+    const lastSyncAt = readInstant(row.last_sync_at);
+    const pendingScans = readCount(row.pending_scans);
+    if (staff === null || scans === null || entries === null || rejected === null
+      || (row.gate !== null && gate === null) || (row.device !== null && device === null)
+      || (row.last_sync_at !== null && lastSyncAt === null)
+      || (row.pending_scans !== null && pendingScans === null)) return null;
+    staffBreakdown.push({ staff, gate, device, scans, entries, rejected, lastSyncAt, pendingScans });
+  }
+  return { progress, flow, staffBreakdown };
 }

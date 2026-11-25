@@ -1,0 +1,82 @@
+import type { SupabaseClient } from "@supabase/supabase-js";
+import { createFormatter, createTranslator } from "next-intl";
+import { renderToStaticMarkup } from "react-dom/server";
+import { expect, it, vi } from "vitest";
+import messages from "../../../../../../../messages/en.app.json";
+import { SalesAnalytics } from "./sales-analytics";
+import { readSalesAnalytics } from "./sales-analytics-data";
+
+vi.mock("next-intl/server", () => ({
+  getFormatter: async () => createFormatter({ locale: "en" }),
+  getLocale: async () => "en",
+  getTranslations: async (namespace: "SalesAnalytics" | "Order.statuses") =>
+    createTranslator({ locale: "en", messages, namespace }),
+}));
+
+const eventId = "44444500-0000-4000-8000-000000000001";
+const sales = {
+  currency: "USD",
+  timezone: "America/Asuncion",
+  orders_by_status: {
+    approved: 3, pending_payment: 4, proof_submitted: 5, rejected: 6, expired: 7, voided: 8,
+  },
+  totals: { entries_sold: 9, qr_issued: 3, group_passes: 1, revenue_minor: "9007199254740993" },
+  by_type: [{
+    id: "55554500-0000-4000-8000-000000000001", name: "General", entries_sold: 9, capacity: 20, stock_left: 2,
+  }],
+  by_day: [{ day: "2026-12-14", orders: 3, entries_sold: 9, revenue_minor: "9007199254740993" }],
+  by_rrpp: [{
+    id: null, code: null, email: null, orders: 3, entries_sold: 9, revenue_minor: "9007199254740993",
+  }],
+};
+
+function reportClient(data: unknown, error: unknown = null) {
+  const rpc = vi.fn(async () => ({ data, error }));
+  return { rpc, supabase: { rpc } as unknown as SupabaseClient };
+}
+
+it("rejects an incomplete sales payload or a rounded minor-unit number", () => {
+  expect(readSalesAnalytics({ ...sales, orders_by_status: { ...sales.orders_by_status, approved: undefined } })).toBeNull();
+  expect(readSalesAnalytics({ ...sales, totals: { ...sales.totals, revenue_minor: 9007199254740992 } })).toBeNull();
+  expect(readSalesAnalytics(sales)).toEqual(sales);
+});
+
+it("renders the analytics figures from the event RPC", async () => {
+  const { supabase, rpc } = reportClient(sales);
+  const html = renderToStaticMarkup(await SalesAnalytics({ supabase, eventId }));
+
+  expect(rpc).toHaveBeenCalledWith("get_event_sales_analytics", { p_event: eventId });
+  expect(html).toContain('id="sales"');
+  expect(html).toContain("90,071,992,547,409.93");
+  expect(html).toContain("QR tickets issued");
+  expect(html).toContain("Group passes");
+  expect(html).toContain("Payment sent");
+  expect(html).toContain("Voided");
+  expect(html).toContain("General");
+  expect(html).toContain("9 of 20 entries sold");
+  expect(html).toContain("Stock left");
+  expect(html).toContain('dateTime="2026-12-14"');
+  expect(html).toContain("Unattributed");
+});
+
+it("shows pending orders and the ticket and promoter breakdowns on the dashboard", async () => {
+  const { supabase } = reportClient(sales);
+  const html = renderToStaticMarkup(await SalesAnalytics({ supabase, eventId, overview: true }));
+
+  expect(html).toContain('id="sales-overview"');
+  expect(html).toContain("Pending orders");
+  expect(html).toMatch(/Pending orders<\/dt><dd[^>]*>9<\/dd>/);
+  expect(html).toContain("General");
+  expect(html).toContain("Unattributed");
+  expect(html).not.toContain("QR tickets issued");
+  expect(html).not.toContain("Sales over time");
+});
+
+it("renders a load error when the sales RPC fails", async () => {
+  const { supabase } = reportClient(null, { message: "RPC unavailable" });
+  const html = renderToStaticMarkup(await SalesAnalytics({ supabase, eventId }));
+
+  expect(html).toContain('role="alert"');
+  expect(html).toContain("Refresh the page");
+  expect(html).not.toContain("Approved revenue");
+});

@@ -9,6 +9,7 @@ import { eventSaleState } from "@/lib/public-event";
 import { can, type OrgRole } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { loadPublicEvent } from "@/app/[locale]/e/[slug]/load-event";
+import { loadTeamMembers } from "../../../../team/team-members";
 import { CompForm } from "./comp-form";
 
 // The comp/cash form page (step 2.9, Part 4, ORD-11): `/dashboard/{org}/events/{event}/orders/new`,
@@ -47,6 +48,7 @@ export default async function NewOrderPage({ params }: PageProps) {
   setRequestLocale(locale);
   const t = await getTranslations("CompOrder");
   const tEvents = await getTranslations("Events");
+  const tRrpp = await getTranslations("Orders.rrpp");
   const tPublic = await getTranslations("PublicEvent");
 
   const supabase = await createClient();
@@ -131,6 +133,11 @@ export default async function NewOrderPage({ params }: PageProps) {
   const { event: publicEvent, ticketTypes } = result.page;
   const saleState = eventSaleState(publicEvent.status, publicEvent.endsAt, result.now);
   const onSaleTypes = ticketTypes.types.filter((type) => type.state === "on_sale");
+  const team = saleState === "on_sale" && onSaleTypes.length > 0
+    ? await loadTeamMembers(supabase, org.id)
+    : [];
+  const promoters = team?.filter(({ role }) => role === "rrpp")
+    .map(({ id, email }) => ({ id, label: email ?? tRrpp("reference", { suffix: id.slice(-8) }) })) ?? null;
 
   // The same banners the checkout shows, for the same reasons: the door runs create_order's
   // rules verbatim, so the banner is the honest answer before the form.
@@ -189,6 +196,7 @@ export default async function NewOrderPage({ params }: PageProps) {
               recipientNames: publicEvent.recipientNames,
             }}
             types={onSaleTypes}
+            promoters={promoters}
             locale={locale}
           />
         </>

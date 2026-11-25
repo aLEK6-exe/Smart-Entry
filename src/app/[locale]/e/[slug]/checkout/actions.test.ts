@@ -83,6 +83,12 @@ describe("checkout signing preflight", () => {
     mocks.pageUrl.mockImplementation(async (path: string) => `https://smartentry.test/en${path}`);
     const referred = form();
     referred.set("rrppCode", " promo123 ");
+    referred.set("ticketType", TYPE);
+    mocks.event.mockImplementation(async (_slug, type, referral) => ({
+      status: "ok", now, page: type === TYPE && referral === "PROMO123"
+        ? page
+        : { ...page, ticketTypes: { types: [], unreadable: 0 } },
+    }));
     const result = await placeOrder({ status: "idle" }, referred);
 
     expect(rpc).toHaveBeenCalledExactlyOnceWith(
@@ -92,5 +98,18 @@ describe("checkout signing preflight", () => {
     if (result.status !== "placed") throw new Error("Checkout refused a valid signer");
     expect(verifyOrderToken(result.order.orderToken, { keys })).toEqual({ ok: true, kid: 1, orderId: ORDER });
     expect(mocks.pageUrl).toHaveBeenCalledExactlyOnceWith(orderLinkPath(result.order.orderToken), "en");
+  });
+
+  it("refuses to reserve a private type missing from the current event projection", async () => {
+    const guessed = form();
+    guessed.set("ticketType", TYPE);
+    guessed.set("rrppCode", "UNKNOWN");
+    mocks.event.mockResolvedValue({
+      status: "ok", now, page: { ...page, ticketTypes: { types: [], unreadable: 0 } },
+    });
+    expect(await placeOrder({ status: "idle" }, guessed)).toEqual({
+      status: "error", error: "ticket_type_not_available", field: null, lineTypeId: TYPE,
+    });
+    expect(mocks.client).not.toHaveBeenCalled();
   });
 });

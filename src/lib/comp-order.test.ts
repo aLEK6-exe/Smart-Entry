@@ -26,6 +26,10 @@ describe("readCompSource", () => {
 });
 
 describe("mapCompError", () => {
+  it("reports a promoter who became unavailable before cash approval", () => {
+    expect(mapCompError({ message: "rrpp_not_available", code: "22023" })).toBe("rrpp_not_available");
+  });
+
   it("maps the door's own words", () => {
     expect(mapCompError({ message: "source_invalid" })).toBe("source_invalid");
     // kid_invalid is a server misconfiguration, never the organizer's mistake: the reviews'

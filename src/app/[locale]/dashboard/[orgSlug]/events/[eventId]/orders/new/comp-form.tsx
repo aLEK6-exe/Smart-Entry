@@ -41,6 +41,7 @@ const STALE_ERRORS: ReadonlySet<CompError> = new Set<CompError>([
   "window_not_open",
   "ticket_type_not_available",
   "comp_not_allowed",
+  "rrpp_not_available",
 ]);
 
 /** What the form needs to know about the event; the fresh read stays on the server. */
@@ -92,6 +93,7 @@ export function CompForm({
   queueHref,
   event,
   types,
+  promoters,
   locale,
 }: {
   orgId: string;
@@ -100,10 +102,12 @@ export function CompForm({
   queueHref: string;
   event: CompEventInfo;
   types: readonly PublicTicketTypeView[];
+  promoters: readonly { id: string; label: string }[] | null;
   locale: string;
 }) {
   const t = useTranslations("CompOrder");
   const tPublic = useTranslations("PublicEvent");
+  const tRrpp = useTranslations("Orders.rrpp");
   const router = useRouter();
 
   const [actionCount, setActionCount] = useState(0);
@@ -117,6 +121,7 @@ export function CompForm({
   );
 
   const [source, setSource] = useState<"comp" | "cash">("comp");
+  const [rrppMembershipId, setRrppMembershipId] = useState("");
   const [quantities, setQuantities] = useState<Record<string, number>>({});
   const [buyer, setBuyer] = useState({ name: "", email: "", phone: "", idNumber: "" });
   const structureSettings = {
@@ -243,6 +248,25 @@ export function CompForm({
           </label>
         ))}
       </fieldset>
+
+      {source === "cash" && (promoters === null ? (
+        <p role="status" className="text-sm text-fg-muted">{tRrpp("loadFailed")}</p>
+      ) : promoters.length > 0 && (
+        <Field label={t("cashPromoter")} hint={t("cashPromoterHelp")}>
+          {(control) => (
+            <Select
+              {...control}
+              key={actionCount}
+              name="rrppMembershipId"
+              value={rrppMembershipId}
+              onChange={(event) => setRrppMembershipId(event.target.value)}
+            >
+              <option key="unattributed" value="">{tRrpp("none")}</option>
+              {promoters.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+            </Select>
+          )}
+        </Field>
+      ))}
 
       {/* The quantities, the checkout's own shape: only the types on sale NOW, the select
           bounded by the sale's own numbers, the submitted value on the hidden input. */}

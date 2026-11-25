@@ -3,31 +3,22 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import {
   readAlertListRows,
+  readDoorAnalytics,
   readScanHistoryRows,
   readScanReport,
   type AlertListRow,
+  type DoorAnalytics,
   type ScanHistoryRow,
   type ScanReport,
-  type ScanResultWord,
 } from "@/lib/scan-report";
 
-/** The history view's whole state, carried in the address (a plain GET form, the orders queue's
- *  own rule: shareable, bookmarkable, reloadable). Every field is optional; the door's own
- *  readers guard the words. */
-export type HistoryFilters = {
-  query: string | null;
-  result: ScanResultWord | null;
-  gate: string | null;
-  device: string | null;
-  staff: string | null;
-  /** The cursor's pair, both halves or neither. */
-  before: string | null;
-  beforeId: string | null;
-};
+import { doorArgs, historyArgs, type HistoryFilters } from "./filters";
 
 export type LoadedReport = {
   /** get_scan_report's answer; null when the door or its reader refused. */
   report: ScanReport | null;
+  door: DoorAnalytics | null;
+  options: ScanReport | null;
   /** The history door's page for the current filters; null when it refused. */
   history: ScanHistoryRow[] | null;
   /** The alerts list under the table's own RLS; null when the read refused. */
@@ -61,19 +52,13 @@ export async function loadReport(
   eventId: string,
   orgId: string,
   filters: HistoryFilters,
+  invalidRange: boolean,
 ): Promise<LoadedReport> {
-  const [reportCall, historyCall, alertsCall, membersCall] = await Promise.all([
-    supabase.rpc("get_scan_report", { p_event: eventId }),
-    supabase.rpc("list_scan_history_v2", {
-      p_event: eventId,
-      p_query: filters.query,
-      p_result: filters.result,
-      p_gate: filters.gate,
-      p_device: filters.device,
-      p_staff: filters.staff,
-      p_before: filters.before,
-      p_before_id: filters.beforeId,
-    }),
+  const scope = invalidRange ? { ...filters, from: null, to: null, gate: null, device: null } : filters;
+  const hasScope = Boolean(scope.from || scope.to || scope.gate || scope.device);
+  const [reportCall, historyCall, alertsCall, membersCall, optionsCall] = await Promise.all([
+    supabase.rpc("get_event_door_analytics", doorArgs(eventId, scope)),
+    invalidRange ? null : supabase.rpc("list_scan_history_v3", historyArgs(eventId, filters)),
     supabase
       .from("over_admission_alerts")
       .select(
@@ -82,10 +67,14 @@ export async function loadReport(
       .eq("event_id", eventId)
       .order("first_detected_at", { ascending: false }),
     supabase.rpc("list_team_members", { p_org: orgId }),
+    hasScope ? supabase.rpc("get_scan_report", { p_event: eventId }) : null,
   ]);
 
-  const report = reportCall.error !== null ? null : readScanReport(reportCall.data);
-  const history = historyCall.error !== null ? null : readScanHistoryRows(historyCall.data);
+  const report = reportCall.error === null ? readScanReport(reportCall.data) : null;
+  const door = reportCall.error === null ? readDoorAnalytics(reportCall.data) : null;
+  const options = optionsCall === null ? report :
+    optionsCall.error === null ? readScanReport(optionsCall.data) : null;
+  const history = historyCall?.error === null ? readScanHistoryRows(historyCall.data) : null;
   const alerts = alertsCall.error !== null ? null : readAlertListRows(alertsCall.data);
 
   const resolverEmails = new Map<string, string>();
@@ -98,5 +87,5 @@ export async function loadReport(
     }
   }
 
-  return { report, history, alerts, resolverEmails };
+  return { report, door, options, history, alerts, resolverEmails };
 }

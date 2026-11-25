@@ -59,7 +59,7 @@ export function readCompSource(raw: unknown): CompSource | null {
  * zeros (the door sees a valid empty-less request; the form refuses the selection the buyer
  * door's way).
  */
-export type CompError = OrderError | "source_invalid" | "comp_not_allowed";
+export type CompError = OrderError | "source_invalid" | "comp_not_allowed" | "rrpp_not_available";
 
 type DbError = { message?: string | null; code?: string | null };
 
@@ -72,6 +72,7 @@ type DbError = { message?: string | null; code?: string | null };
 export function mapCompError(error: DbError): CompError {
   const message = error.message ?? "";
   if (message.includes("source_invalid")) return "source_invalid";
+  if (message === "rrpp_not_available") return "rrpp_not_available";
   if (message.includes("kid_invalid")) return "generic";
   // The buyer's map knows every word create_order raises; a match is the answer, and its own
   // generic (no 22023 catch-all) leaves the two authority codes below their names.
