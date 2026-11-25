@@ -1,4 +1,43 @@
 {
+  "PlatformAdmin": {
+    "title": "Platform administration",
+    "backDashboard": "Back to dashboard",
+    "organizations": "Organizations",
+    "backOrganizations": "Back to organizations",
+    "noOrganizations": "No organizations on this page.",
+    "events": "Events",
+    "noEvents": "No events on this page.",
+    "loadError": "This page could not be loaded. Refresh to try again.",
+    "pagination": "Result pages",
+    "previous": "Previous page",
+    "next": "Next page",
+    "active": "Active",
+    "suspended": "Suspended",
+    "unlisted": "Unlisted by platform",
+    "optedIn": "Opted into the agenda",
+    "optedOut": "Opted out of the agenda",
+    "action": {
+      "suspend": "Suspend organization",
+      "reinstate": "Reinstate organization",
+      "unlist": "Unlist event",
+      "relist": "Remove agenda restriction"
+    },
+    "confirm": {
+      "suspend": "Confirm suspension",
+      "reinstate": "Confirm reinstatement",
+      "unlist": "Confirm unlisting",
+      "relist": "Confirm removal"
+    },
+    "explain": {
+      "suspend": "Members will lose access to this organization. Its public events will be hidden and new purchases will stop.",
+      "reinstate": "Members will regain access. Eligible public events and sales will resume according to their existing settings.",
+      "unlist": "The event will be hidden from the agenda. Its shared event link and sales settings stay active.",
+      "relist": "The event can appear in the agenda again if it meets the listing requirements."
+    },
+    "cancel": "Cancel",
+    "saved": "Moderation updated.",
+    "saveError": "Could not save the change. Refresh and try again."
+  },
   "Agenda": {
     "metaTitle": "{brand} · Event agenda",
     "description": "Find upcoming events and get tickets.",
@@ -44,6 +83,7 @@
     }
   },
   "Dashboard": {
+    "platformAdmin": "Platform administration",
     "title": "Your dashboard",
     "signedInAs": "Signed in as {email}",
     "signOut": "Sign out",

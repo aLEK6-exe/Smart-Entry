@@ -1,4 +1,43 @@
 {
+  "PlatformAdmin": {
+    "title": "Administración de la plataforma",
+    "backDashboard": "Volver al panel",
+    "organizations": "Organizaciones",
+    "backOrganizations": "Volver a organizaciones",
+    "noOrganizations": "No hay organizaciones en esta página.",
+    "events": "Eventos",
+    "noEvents": "No hay eventos en esta página.",
+    "loadError": "No se pudo cargar la página. Recargá para volver a intentar.",
+    "pagination": "Páginas de resultados",
+    "previous": "Página anterior",
+    "next": "Página siguiente",
+    "active": "Activa",
+    "suspended": "Suspendida",
+    "unlisted": "Retirado por la plataforma",
+    "optedIn": "Habilitado para la agenda",
+    "optedOut": "Fuera de la agenda",
+    "action": {
+      "suspend": "Suspender organización",
+      "reinstate": "Reactivar organización",
+      "unlist": "Retirar evento de la agenda",
+      "relist": "Quitar restricción de agenda"
+    },
+    "confirm": {
+      "suspend": "Confirmar suspensión",
+      "reinstate": "Confirmar reactivación",
+      "unlist": "Confirmar retiro",
+      "relist": "Confirmar eliminación de restricción"
+    },
+    "explain": {
+      "suspend": "Los miembros perderán el acceso a esta organización. Sus eventos públicos se ocultarán y se detendrán las compras nuevas.",
+      "reinstate": "Los miembros recuperarán el acceso. Los eventos públicos y las ventas se reanudarán según su configuración.",
+      "unlist": "El evento se ocultará de la agenda. Se mantienen el enlace compartido y la configuración de venta.",
+      "relist": "El evento podrá volver a aparecer en la agenda si cumple los requisitos de publicación."
+    },
+    "cancel": "Cancelar",
+    "saved": "Moderación actualizada.",
+    "saveError": "No se pudo guardar el cambio. Recargá y volvé a intentar."
+  },
   "Agenda": {
     "metaTitle": "{brand} · Agenda de eventos",
     "description": "Encontrá próximos eventos y conseguí tus entradas.",
@@ -44,6 +83,7 @@
     }
   },
   "Dashboard": {
+    "platformAdmin": "Administración de la plataforma",
     "title": "Tu panel",
     "signedInAs": "Sesión iniciada como {email}",
     "signOut": "Salir",

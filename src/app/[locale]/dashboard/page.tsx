@@ -2,6 +2,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Link, redirect } from "@/i18n/navigation";
 import { loadMyMemberships } from "@/lib/my-memberships";
 import { can, type OrgRole } from "@/lib/permissions";
+import { isPlatformAdmin } from "@/lib/platform-admin";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "./actions";
 import { CreateOrgForm } from "./create-org-form";
@@ -24,7 +25,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
   // Only MY memberships. Row-level security is not enough here: owners and managers may also read
   // their teammates' rows (the team page needs that), so without the user filter every person
   // added to the team showed up on this list as another copy of the organization.
-  const memberships = await loadMyMemberships(supabase, user.id);
+  const [memberships, admin] = await Promise.all([
+    loadMyMemberships(supabase, user.id),
+    isPlatformAdmin(supabase),
+  ]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
@@ -41,6 +45,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
           </button>
         </form>
       </header>
+
+      {admin && (
+        <Link href="/admin" className="self-start underline underline-offset-4">{t("platformAdmin")}</Link>
+      )}
 
       {memberships.length > 0 && (
         <section className="flex flex-col gap-3">
