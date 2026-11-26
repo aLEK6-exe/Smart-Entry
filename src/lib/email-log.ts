@@ -20,9 +20,10 @@
 // webhook arrives it can only revise what 'sent' meant.
 //
 // THE COOLDOWN (DLV-03's abuse guard): a buyer may ask for their order links again, but not
-// endlessly — one 'order_links' e-mail per order per window, checked against this log, so an
-// attacker who types a victim's address into the public form cannot make the victim's inbox a
-// drum. The window is a constant the sender queries with, not a rule the reader enforces.
+// endlessly — one 'order_links' e-mail per order per window. The window is claimed in the
+// database (claim_order_link_sends) before the message is sent, so two requests cannot both
+// pass a read of this log. ORDER_LINKS_COOLDOWN_MS is that same ten minutes; the migration
+// is the authority, and this constant is what the tests pin it to.
 
 export const EMAIL_TYPES = ["tickets", "order_links", "rejection", "proof_notice", "alert_notice"] as const;
 export type EmailType = (typeof EMAIL_TYPES)[number];

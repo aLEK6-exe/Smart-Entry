@@ -14,7 +14,7 @@ Continue SmartEntry from the existing Git working history. Read AGENTS.md, requi
 - Step 5.3 is complete. Existing platform administrators can open the moderation back-office from the dashboard. The migration adds audited event overrides and organization suspension with reversal controls. The migration and all suites passed locally, including a seeded mobile moderation flow.
 
 ## Next tasks
-1. Finish Step 6.1 Part E. The email cooldown can admit two recoveries at once, ingress rate limits are not in place, and ten scanners uploading together have not been measured. Parts A–D are on the branch: the alert update lock, `docs/ops/signing-key-rotation.md`, `scripts/backup-restore-drill.mjs`, and `scripts/load-event-pack.sql`.
+1. Finish Step 6.1 Part F: ten scanners uploading together have not been measured. Parts A–E are done, including the order-link claim and the five-attempt address limit (`20261217120000_order_link_recovery.sql`).
 2. The Daylight UI rollout is paused. Do not continue it until the owner asks. The stopping point is `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
 3. Validate the application and database, then update `requirements.md` after each completed milestone.
 

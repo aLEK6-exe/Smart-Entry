@@ -86,6 +86,13 @@ describe("log_email and email-log.ts", () => {
     );
   });
 
+  it("the recovery claim uses the same ten minutes as ORDER_LINKS_COOLDOWN_MS, and five attempts", () => {
+    const recovery = flat(read("supabase/migrations/20261217120000_order_link_recovery.sql"));
+    expect(recovery).toContain("interval '10 minutes'");
+    expect(recovery).toContain("v_count <= 5");
+    expect(recovery).toContain("cardinality(p_orders) > 10");
+  });
+
   it("the organizer address list reads owners and managers only, active only, at most ten", () => {
     const list = flat(original);
     expect(list).toContain("m.active");

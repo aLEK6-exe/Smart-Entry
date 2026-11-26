@@ -78,14 +78,14 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
   Other roles have no RRPP-view access on the basis of their role alone. Base-table and Storage
   policies still deny an RRPP access to buyer contact details and payment proofs.
 - **Residual risks.** Buyer links remain valid while their signing key is trusted. Protect
-  application access logs and redact bearer paths in request monitoring. Recovery's ten-minute
-  cooldown reads successful deliveries from `email_log` before sending. Concurrent requests
-  can both pass before either send records its result, and a successful delivery with a failed
-  log write remains outside the cooldown. Those two still need atomic delivery claims or
-  provider idempotency, and ingress rate limits. Step 6.1 revoked the browser's direct
-  `UPDATE` on `over_admission_alerts` (`20261216120000_alert_update_lock.sql`); acknowledge
-  and resolve go through the audited doors only. The rotation procedure is
-  `docs/ops/signing-key-rotation.md`.
+  application access logs and redact bearer paths in request monitoring. Step 6.1 claims an
+  order-link send before the mail goes out (`claim_order_link_sends`) and refuses a sixth
+  recovery from the same address inside ten minutes (`allow_order_link_attempt`,
+  `20261217120000_order_link_recovery.sql`). A claim holds the window until a later
+  `failed` or `skipped` log row releases it, so a delivery whose log write never lands
+  stays inside the cooldown. It also revoked the browser's direct `UPDATE` on
+  `over_admission_alerts` (`20261216120000_alert_update_lock.sql`). The rotation procedure
+  is `docs/ops/signing-key-rotation.md`. Ten scanners uploading together has not been measured.
 
 Coverage includes the permission matrix, protected action tests, and the transactional pgTAP
 fixtures that switch database roles and JWT identities for tenant, assignment and proof Storage
