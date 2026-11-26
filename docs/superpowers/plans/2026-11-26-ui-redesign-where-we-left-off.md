@@ -1,6 +1,9 @@
 # Daylight UI redesign — where the last session stopped
 
 Date: 2026-11-26
+
+> **Paused (2026-11-26).** The owner stopped the redesign. Do not start rollout step 3 or any later visual step until they ask to resume. Product work continues from `requirements.md` section 0, at step 6.1.
+
 Read this before writing any more UI. The specs and the foundation plan are still the source of truth for how to build; this file only says what is already on `main` and what to do next.
 
 ## Saved state
@@ -31,7 +34,7 @@ The owner approved the specs ("looks good"), then asked to merge before a separa
 
 ## What to do next
 
-Start at **rollout step 3**: `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`.
+Paused. When the owner asks to resume, start at **rollout step 3**: `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`.
 
 Already landed from that spec, and nothing else:
 
