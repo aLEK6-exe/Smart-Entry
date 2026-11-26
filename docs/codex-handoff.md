@@ -14,8 +14,9 @@ Continue SmartEntry from the existing Git working history. Read AGENTS.md, requi
 - Step 5.3 is complete. Existing platform administrators can open the moderation back-office from the dashboard. The migration adds audited event overrides and organization suspension with reversal controls. The migration and all suites passed locally, including a seeded mobile moderation flow.
 
 ## Next tasks
-1. Continue Step 6.1, security review, load tests, and a backup/restore drill.
-2. Validate the application and database, then update `requirements.md` after each completed milestone.
+1. Finish Step 6.1 Part E. The email cooldown can admit two recoveries at once, ingress rate limits are not in place, and ten scanners uploading together have not been measured. Parts A–D are on the branch: the alert update lock, `docs/ops/signing-key-rotation.md`, `scripts/backup-restore-drill.mjs`, and `scripts/load-event-pack.sql`.
+2. The Daylight UI rollout is paused. Do not continue it until the owner asks. The stopping point is `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
+3. Validate the application and database, then update `requirements.md` after each completed milestone.
 
 ## Environment
 Use npm ci. CI uses Node 26; inspect package.json and .github/workflows/ci.yml. Use .env.example as the configuration template. Never commit real credentials or signing keys. Generate fresh development signing keys with npm run keys:gen. Configure an isolated development/test Supabase environment; cloud Codex does not inherit the Windows database, .env files or running services. Do not connect to or reset the existing Windows or production database. Local Supabase/Docker availability in cloud must be verified; report blocked DB/browser checks explicitly.

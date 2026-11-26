@@ -81,10 +81,11 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
   application access logs and redact bearer paths in request monitoring. Recovery's ten-minute
   cooldown reads successful deliveries from `email_log` before sending. Concurrent requests
   can both pass before either send records its result, and a successful delivery with a failed
-  log write remains outside the cooldown. The Phase 6 hardening review should cover atomic
-  delivery claims or provider idempotency and ingress rate limits. Pre-existing direct alert
-  update grants remain protected by role and row policies and can bypass the app's audited
-  alert RPCs.
+  log write remains outside the cooldown. Those two still need atomic delivery claims or
+  provider idempotency, and ingress rate limits. Step 6.1 revoked the browser's direct
+  `UPDATE` on `over_admission_alerts` (`20261216120000_alert_update_lock.sql`); acknowledge
+  and resolve go through the audited doors only. The rotation procedure is
+  `docs/ops/signing-key-rotation.md`.
 
 Coverage includes the permission matrix, protected action tests, and the transactional pgTAP
 fixtures that switch database roles and JWT identities for tenant, assignment and proof Storage

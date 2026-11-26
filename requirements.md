@@ -534,7 +534,12 @@
 
 ### Phase 6: Hardening & pilot (Weeks 13-15)
 
-- [ ] 6.1 Security review, load tests, backup/restore drill
+- [~] 6.1 Security review, load tests, backup/restore drill
+  - [x] Part A: the browser can no longer update `over_admission_alerts` directly. `20261216120000_alert_update_lock.sql` revokes that grant; acknowledge and resolve stay on the audited doors. Applied on the local stack. `rls.test.sql` is 85 checks and passed (a direct update is `42501`; `acknowledge_alert` still acknowledges).
+  - [x] Part B: the key rotation procedure is `docs/ops/signing-key-rotation.md` (retire versus revoke, what a door phone must download again).
+  - [x] Part C: `node scripts/backup-restore-drill.mjs` dumped the application schemas, restored them into a second database on the local container, and compared counts. They matched: organizations 1, events 1, orders 0, tickets 0, auth users 1. The copy and the dump were deleted. `pg_cron`, the realtime schemas, and `vault` are not part of that side-by-side copy; the script says why.
+  - [x] Part D: `scripts/load-event-pack.sql` built one event with 10,000 tickets and `get_event_pack` returned all 10,000 in 1131.5 ms on the local stack, then rolled the rows back. Oversell under 50 parallel orders stays the existing `create_order_concurrency.test.sql`; it was not re-run in this session.
+  - [ ] Part E: still open. The ten-minute email cooldown can let two recoveries through at once, and a delivery whose log write fails sits outside the cooldown (`docs/rls-strategy.md`). Ingress rate limits are not in place. Ten scanners uploading together were not measured.
 - [ ] 6.2 Dead-zone field test and real-device matrix
 - [ ] 6.3 Terms, privacy policy, refund template (local professional review); onboarding guide and event-day checklist
 - [ ] 6.4 Pilot event (100-300 attendees) and fix-list sprint

@@ -2,7 +2,7 @@
 -- Everything happens in one transaction that is rolled back at the end.
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(83);
+select plan(85);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures (inserted as the postgres role, which bypasses RLS)
@@ -129,14 +129,21 @@ select throws_ok(
 
 select throws_ok($$update public.memberships set role = 'manager' where id = '00000000-0000-0000-0000-00000000ee01'$$, '42501', 'permission denied for table memberships', 'manager cannot directly demote the owner');
 update public.events set capacity = 45 where id = '00000000-0000-0000-0000-0000000001a1';
-update public.over_admission_alerts
-   set status = 'acknowledged', acknowledged_by = '00000000-0000-0000-0000-00000000aa02', note = 'checked with staff'
- where id = '00000000-0000-0000-0000-0000000008a1';
+select throws_ok(
+  $$update public.over_admission_alerts
+       set status = 'acknowledged', acknowledged_by = '00000000-0000-0000-0000-00000000aa02', note = 'checked with staff'
+     where id = '00000000-0000-0000-0000-0000000008a1'$$,
+  '42501', 'permission denied for table over_admission_alerts',
+  'manager cannot acknowledge an alert by a direct update');
+select is(
+  (select public.acknowledge_alert('00000000-0000-0000-0000-0000000008a1', 'checked with staff')->>'status'),
+  'acknowledged',
+  'manager acknowledges an alert through the audited door');
 
 reset role;
 select is((select role::text from public.memberships where id = '00000000-0000-0000-0000-00000000ee01'), 'owner', 'manager cannot demote the owner through a direct update');
 select is((select capacity from public.events where id = '00000000-0000-0000-0000-0000000001a1'), 45, 'manager can edit events (capacity keeps its direct grant; the edit-form fields and the settings go through update_event and update_event_settings)');
-select is((select status::text from public.over_admission_alerts where id = '00000000-0000-0000-0000-0000000008a1'), 'acknowledged', 'manager can acknowledge an alert');
+select is((select status::text from public.over_admission_alerts where id = '00000000-0000-0000-0000-0000000008a1'), 'acknowledged', 'the audited door acknowledged the alert');
 
 -- ---------------------------------------------------------------------------
 -- Payment reviewer of org A
