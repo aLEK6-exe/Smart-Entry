@@ -200,7 +200,33 @@
       "generic": "We couldn't accept the invitation. Try again in a moment."
     }
   },
+  "Agenda": {
+    "title": "Event agenda",
+    "description": "Find upcoming events and get tickets through Smart Entry.",
+    "date": "Starts on",
+    "city": "City",
+    "category": "Category",
+    "apply": "Apply filters",
+    "clear": "Clear filters",
+    "empty": "No events match these filters.",
+    "error": "We couldn’t load the agenda. Try again in a moment.",
+    "pagination": "Agenda pages",
+    "previous": "Previous page",
+    "next": "Next page"
+  },
   "Events": {
+    "agenda": {
+      "title": "Public agenda",
+      "description": "Show this event in the agenda while it’s published and hasn’t ended.",
+      "moderated": "The platform has hidden this event from the agenda.",
+      "enable": "List in the agenda",
+      "disable": "Remove from the agenda",
+      "saving": "Saving…",
+      "saved": "Agenda preference saved.",
+      "notAllowed": "You don’t have permission to change this preference.",
+      "eventUnavailable": "This event can no longer be edited.",
+      "generic": "We couldn’t save the preference. Try again."
+    },
     "backToDashboard": "← Back to dashboard",
     "upcomingTitle": "Upcoming",
     "newEvent": "New event",

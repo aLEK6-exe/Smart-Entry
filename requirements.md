@@ -521,7 +521,10 @@
 
 ### Phase 5: Public agenda (Week 12)
 
-- [ ] 5.1 `/agenda` with filters; opt-in toggle per event
+- [x] 5.1 `/agenda` with filters; opt-in toggle per event
+  - [x] Spanish and English server-rendered agenda with date, city, and category filters, paging, localized metadata and Open Graph tags. The date filter uses the event's local start day. An event appears only while published, opted in, and still upcoming or in progress. Moderated events and suspended organizers are excluded.
+  - [x] Owners and managers can change the listing preference from the event edit page. The database checks the organization and event together and audits changes. Opting out leaves the direct purchase link available.
+  - [x] Applied migration `20261213120000_public_agenda.sql` to local Supabase without a reset. Node 26 lint and typecheck, 2,167 application tests, 2,207 database assertions, the Webpack production build and all seven Playwright tests passed. Mobile Chromium verified the server-rendered filters with JavaScript disabled, an owner's opt-in and opt-out, localized metadata, and the purchase link.
 - [ ] 5.2 Directory branding (Under Access as the example)
 - [ ] 5.3 Platform-admin back-office: unlist events, suspend organizers
 

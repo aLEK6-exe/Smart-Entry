@@ -200,7 +200,33 @@
       "generic": "No pudimos aceptar la invitación. Probá de nuevo en un momento."
     }
   },
+  "Agenda": {
+    "title": "Agenda de eventos",
+    "description": "Encontrá próximos eventos y conseguí tus entradas en Smart Entry.",
+    "date": "Fecha de inicio",
+    "city": "Ciudad",
+    "category": "Categoría",
+    "apply": "Aplicar filtros",
+    "clear": "Limpiar filtros",
+    "empty": "No hay eventos que coincidan con estos filtros.",
+    "error": "No pudimos cargar la agenda. Volvé a intentar en un momento.",
+    "pagination": "Páginas de la agenda",
+    "previous": "Página anterior",
+    "next": "Página siguiente"
+  },
   "Events": {
+    "agenda": {
+      "title": "Agenda pública",
+      "description": "Mostrá este evento en la agenda mientras esté publicado y no haya terminado.",
+      "moderated": "La plataforma ocultó este evento de la agenda.",
+      "enable": "Mostrar en la agenda",
+      "disable": "Quitar de la agenda",
+      "saving": "Guardando…",
+      "saved": "Se guardó la preferencia de agenda.",
+      "notAllowed": "No tenés permiso para cambiar esta preferencia.",
+      "eventUnavailable": "Este evento ya no se puede editar.",
+      "generic": "No pudimos guardar la preferencia. Volvé a intentar."
+    },
     "backToDashboard": "← Volver al panel",
     "upcomingTitle": "Próximos",
     "newEvent": "Nuevo evento",
