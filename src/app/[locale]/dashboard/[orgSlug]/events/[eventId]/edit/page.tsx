@@ -15,6 +15,7 @@ import { shareMessage, whatsappShareUrl } from "@/lib/share";
 import { isValidSlug } from "@/lib/slug";
 import { createClient } from "@/lib/supabase/server";
 import { supabaseEnv } from "@/lib/supabase/env";
+import { AgendaListingSection } from "./agenda-listing-section";
 import { CoverSection } from "./cover-section";
 import { EditEventForm } from "./edit-event-form";
 import { LifecycleSection } from "./lifecycle-section";
@@ -76,7 +77,7 @@ export default async function EditEventPage({
   const { data: event } = await supabase
     .from("events")
     .select(
-      "id, org_id, slug, title, description, starts_at, ends_at, timezone, venue_name, address, map_url, category, city, status, cover_image_path, hold_minutes, proof_required, max_entries_per_order, allow_separate, allow_group, recipient_names, bank_details_override",
+      "id, org_id, slug, title, description, starts_at, ends_at, timezone, venue_name, address, map_url, category, city, status, listed_publicly, unlisted_by_admin_at, cover_image_path, hold_minutes, proof_required, max_entries_per_order, allow_separate, allow_group, recipient_names, bank_details_override",
     )
     .eq("id", eventId)
     .eq("org_id", org.id)
@@ -217,6 +218,13 @@ export default async function EditEventPage({
       {/* The public link and the two buttons that spread it (1.15, Part 5; DLV-05), right below the
           status because publishing is what makes it real. */}
       {publicLink}
+
+      <AgendaListingSection
+        orgId={org.id}
+        eventId={event.id}
+        listed={event.listed_publicly}
+        moderated={event.unlisted_by_admin_at !== null}
+      />
 
       {/* The cover saves at once and has nothing to do with the Save button of the form below. */}
       <CoverSection orgId={org.id} eventId={event.id} coverUrl={coverUrl} />

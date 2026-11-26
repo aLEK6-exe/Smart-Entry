@@ -499,21 +499,38 @@
 
 ### Phase 4: Teams & RRPP (Weeks 10-11)
 
-- [~] 4.1 Role enforcement pass + authorization tests for every role
+- [x] 4.1 Role enforcement pass + authorization tests for every role
   - [x] A: database grants, tenant boundaries, active memberships, scanner assignments and RRPP views. Migration 20261206120000 applied locally without reset. Full database suite PASS: 2049 assertions across 32 files, including 39 additional authorization checks.
-  - [~] B: protected routes, server actions and privileged-client authorization audit. Order and alert resource binding implemented; 43 new authorization tests passed. Buyer proof authorization, checkout signing preflight, resend cooldown fail-closed and ticket claim binding implemented. Application suite PASS: 2067 tests across 88 files after these changes. Focused buyer regression tests and remaining privileged-client review pending.
-  - [ ] C: role-by-role regression tests, security documentation and final validation.
+  - [x] B: protected routes, server actions and privileged-client authorization audit. Order and alert mutations bind the submitted org, event and resource. Buyer proof upload requires a signed order token and matching event before touching Storage. Checkout verifies the signer before reserving stock. Resend with an unverified cooldown sends nothing, emailed bearer links use the configured site URL, and the ticket page binds all signed claims to the stored row. Focused validation passed (47 application tests in six files).
+  - [x] C: expanded role coverage to private Storage, both tenants and the anonymous RRPP view grant. Documented service-role boundaries, bearer links and resend cooldown concurrency in `docs/rls-strategy.md`. Node 26 validation passed: lint and typecheck, 2,100 application tests, 2,061 database assertions, the standard production build and 7 Playwright tests.
   - Baseline: 2024 application tests, 2010 database assertions and 7 Playwright tests passed.
-- [ ] 4.2 RRPP invite, unique code and link, order attribution
-- [ ] 4.3 RRPP dashboard (own orders only) + WhatsApp share
-- [ ] 4.4 RRPP-only ticket types, commission rules, CSV statement
-- [ ] 4.5 Event dashboard and Analytics tab
+- [x] 4.2 RRPP invite, unique code and link, order attribution
+  - [x] A: migration `20261207120000_rrpp_attribution.sql` allocates and backfills organization-scoped codes, records attribution during checkout, and restricts audited reassignment to owners and managers. Invalid, foreign and inactive codes leave the sale unattributed. Applied to local Supabase without a reset. Full database suite passed (2,086 assertions in 33 files).
+  - [x] B: email-bound RRPP invitations can open a prefilled draft in the organizer's email client. RRPP members can copy a personal link for each on-sale event. Event sharing and checkout preserve a single valid code. The review queue filters by attribution, and owners and managers can reassign or clear it. Browser checks against local Supabase verified a real referred purchase, the mobile personal-link card, owner controls and reviewer filtering without promoter email access. Final validation passed on Node 26: lint, typecheck, 2,113 application tests (94 files), 2,086 database assertions (33 files), the production build and all 7 Playwright tests.
+- [x] 4.3 RRPP dashboard (own orders only) + WhatsApp share
+  - [x] RRPP members can open their own sales for each event, see buyers and ticket quantities, and read entry totals by order status. The page reads the existing RRPP projections through the signed-in session. On-sale events can be shared via WhatsApp with the promoter's personal link.
+  - [x] Validated on Node 26 with lint, typecheck, 2,116 application tests, 2,086 database assertions, the Webpack production build and all 7 Playwright tests. Mobile Chromium against local Supabase verified personal sharing, entry totals, role and event isolation, Spanish labels and access to closed-event sales history.
+- [x] 4.4 RRPP-only ticket types, commission rules, CSV statement
+  - [x] An active promoter link unlocks RRPP-only ticket types for the event's organization. Checkout validates the referral and writes attribution with the order.
+  - [x] Owners and managers set a fixed per-entry commission in a specific currency or a percentage. Approval records the credited promoter and amount, including for staff cash sales with a selected promoter. Rule edits apply to future approvals. Statements and CSV exports show recorded commissions on currently approved orders.
+  - [x] Applied three migrations to local Supabase. Lint, typecheck, 2,160 application tests, 2,138 database assertions, the Webpack production build, and all 7 Playwright tests passed. Local Chromium verified referred ticket access, staff cash attribution, rule editing, approval snapshots, CSV precision, and promoter isolation.
+- [x] 4.5 Event dashboard and Analytics tab
+  - [x] The event dashboard shows order activity, approved revenue, ticket type and RRPP sales, and event-wide check-in progress. The Analytics tab expands this into Sales, Door, Staff, and History with visible-tab refresh, device freshness, and per-ticket alert details.
+  - [x] Date, gate, and device filters scope the Door, Staff, and History views in the event timezone. Staff and History CSVs use the same scope. Orders, attendees, the full scan report, and alerts have event-wide CSV downloads. Owners and managers can export and act on alerts. Platform admins have read-only Analytics access.
+  - [x] Applied both migrations locally. Node 26 lint and typecheck, 2,167 application tests, 2,187 database assertions, the Webpack production build, and seven Playwright tests passed. Seeded mobile Chromium verified live check-in updates, scoped exports, ticket-level alerts, and role isolation.
 
 ### Phase 5: Public agenda (Week 12)
 
-- [ ] 5.1 `/agenda` with filters; opt-in toggle per event
-- [ ] 5.2 Directory branding (Under Access as the example)
-- [ ] 5.3 Platform-admin back-office: unlist events, suspend organizers
+- [x] 5.1 `/agenda` with filters; opt-in toggle per event
+  - [x] Spanish and English server-rendered agenda with date, city, and category filters, paging, localized metadata and Open Graph tags. The date filter uses the event's local start day. An event appears only while published, opted in, and still upcoming or in progress. Moderated events and suspended organizers are excluded.
+  - [x] Owners and managers can change the listing preference from the event edit page. The database checks the organization and event together and audits changes. Opting out leaves the direct purchase link available.
+  - [x] Applied migration `20261213120000_public_agenda.sql` to local Supabase without a reset. Node 26 lint and typecheck, 2,167 application tests, 2,207 database assertions, the Webpack production build and all seven Playwright tests passed. Mobile Chromium verified the server-rendered filters with JavaScript disabled, an owner's opt-in and opt-out, localized metadata, and the purchase link.
+- [x] 5.2 Directory branding (Under Access as the example)
+  - [x] Deployment settings select the Smart Entry default or the Under Access example and can override the name, local logo and two accent colors. The configuration is scoped to the public agenda and its metadata. Color overrides must meet WCAG AA contrast against white.
+  - [x] Node 26 lint and typecheck, 2,174 application tests, the Webpack production build and all seven Playwright tests passed. Mobile Chromium verified the default, example and custom branding in both locales.
+- [x] 5.3 Platform-admin back-office: unlist events, suspend organizers
+  - [x] Platform admins can browse organizations and their events, apply or remove an agenda override, and suspend or reinstate an organization. Mutations are authorized and audited in the database. Reinstatement preserves event-level overrides.
+  - [x] Applied migration `20261214120000_platform_moderation.sql` to local Supabase. Node 26 lint and typecheck, 2,174 application tests, 2,231 database assertions, the Webpack production build and all seven Playwright tests passed. A seeded mobile Chromium check verified admin-only access, the four moderation actions and their effects on member access and public pages.
 
 ### Phase 6: Hardening & pilot (Weeks 13-15)
 
@@ -604,6 +621,7 @@ A lightweight platform where event organizers create events, sell tickets throug
 | View event **Analytics** tab (staff stats, scan history, alerts) | ✔ | ✔ | ✔ | · | · | · |
 | Acknowledge / resolve over-admission alerts | · | ✔ | ✔ | · | · | · |
 | View **own** attributed sales | · | · | · | · | · | ✔ |
+| Reassign order attribution | · | ✔ | ✔ | · | · | · |
 | Scan tickets | · | ✔ | ✔ | · | ✔ | · |
 | Manual admit | · | ✔ | ✔ | · | ✔* | · |
 | Undo admission (SCN-14) | · | ✔ | ✔ | · | · | · |

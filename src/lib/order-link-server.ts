@@ -9,11 +9,9 @@ import { signOrderToken, type OrderLinkSigner } from "./order-link";
 // bundle reaches the private key; the spike pages are the only other reader of SIGNING_PRIVATE_KEY
 // and they are dev-only behind SPIKE_PAGES.
 //
-// A missing or malformed key is NULL, never a thrown error: a build without keys loses the
-// confirmation's link block and 404s the status page's tokens, but the buyer's order, the payment
-// and the proof upload all stand — the link is an extra door, not a load-bearing one. parseSecretKey
-// throws on garbage, so its error is caught here and reads as "no key", the same honest degrade.
-// No error ever shows the key's value (the same rule secret.ts pins for SUPABASE_SECRET_KEY).
+// A missing or malformed private key returns null. Checkout requires a signer that matches the
+// public ring before reserving stock, and existing links verify with the public ring alone.
+// No error exposes the private key.
 
 /** The signer for order links, or null when this server has no usable key. */
 export function orderLinkSigner(): OrderLinkSigner | null {

@@ -16,7 +16,8 @@ import { isAssignableRole, mapMemberError, memberChangeError } from "@/lib/membe
 import { can, type OrgRole } from "@/lib/permissions";
 import { siteOrigin } from "@/lib/site-origin";
 import { createClient } from "@/lib/supabase/server";
-import type { CancelState, InviteState, MemberState } from "./types";
+import { parseCommissionRuleForm } from "./commission-rule";
+import type { CancelState, CommissionRuleState, InviteState, MemberState } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -208,4 +209,37 @@ export async function removeMember(
     redirect({ href: "/dashboard", locale: await getLocale() });
   }
   return { status: "idle" };
+}
+
+export async function saveCommissionRule(
+  _previous: CommissionRuleState,
+  formData: FormData,
+): Promise<CommissionRuleState> {
+  const orgId = text(formData.get("orgId"));
+  const memberId = text(formData.get("memberId"));
+  if (!UUID.test(orgId) || !UUID.test(memberId)) return { status: "error", error: "generic" };
+  const parsed = parseCommissionRuleForm(formData);
+  if (!parsed.ok) return { status: "error", error: parsed.error };
+
+  const supabase = await createClient();
+  const { data: { user } } = await supabase.auth.getUser();
+  if (!user) return { status: "error", error: "not_allowed" };
+
+  const { actorRole, target } = await loadActorAndTarget(supabase, user.id, orgId, memberId);
+  if (!can({ role: actorRole }, "manage_team")) return { status: "error", error: "not_allowed" };
+  if (!target?.active || target.role !== "rrpp") return { status: "error", error: "unavailable" };
+
+  const { rule } = parsed;
+  const { error } = await supabase.rpc("set_rrpp_commission_rule", {
+    p_membership: memberId,
+    p_kind: rule?.kind ?? null,
+    p_value: rule?.value ?? null,
+    p_currency: rule?.kind === "fixed" ? rule.currency : null,
+  });
+  if (error) {
+    return { status: "error", error: error.code === "42501" || error.code === "28000" ? "not_allowed" : "generic" };
+  }
+
+  revalidatePath("/[locale]/dashboard/[orgSlug]/team", "page");
+  return { status: "saved" };
 }

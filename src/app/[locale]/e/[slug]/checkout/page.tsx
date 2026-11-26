@@ -6,6 +6,7 @@ import { Surface } from "@/components/ui/surface";
 import { Link } from "@/i18n/navigation";
 import { eventSummaryLine } from "@/lib/event-when";
 import { eventSaleState } from "@/lib/public-event";
+import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { readTurnstileKey } from "@/lib/turnstile";
 import { loadPublicEvent } from "../load-event";
 import { CheckoutForm } from "./checkout-form";
@@ -15,7 +16,7 @@ import { CheckoutForm } from "./checkout-form";
 // here, exactly as its page showed it).
 //
 // It is a SERVER page that reads through the same anonymous door as the event page
-// (`loadPublicEvent`, wrapped in React's cache, so the metadata and the page share one call).
+// (`loadPublicEvent`). The page uses the buyer's referral when present.
 // The form it renders is the step's only client component; everything the buyer submits is
 // re-read and re-checked by the action, and then by `create_order` under its locks.
 //
@@ -34,9 +35,8 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale, slug } = await params;
-  // Shares the page's one call (the type, when there is one, is the page's business, not the
-  // title's). A draft or a wrong slug writes no title at all.
-  const result = await loadPublicEvent(slug);
+  // The checkout title is based on the public event.
+  const result = await loadPublicEvent(slug, null, null);
   if (result.status !== "ok") return {};
   // `generateMetadata` runs before the page sets the request locale.
   const t = await getTranslations({ locale, namespace: "Checkout" });
@@ -53,10 +53,11 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
   const tPublic = await getTranslations("PublicEvent");
 
   // A type id that is not a uuid is not an id: the checkout then behaves like the plain one.
-  const rawType = (await searchParams).t;
+  const { t: rawType, r } = await searchParams;
   const ticketTypeId = typeof rawType === "string" && UUID.test(rawType) ? rawType.toLowerCase() : null;
+  const rrppCode = readRrppCode(r);
 
-  const result = await loadPublicEvent(slug, ticketTypeId);
+  const result = await loadPublicEvent(slug, ticketTypeId, rrppCode);
 
   if (result.status === "error") {
     return (
@@ -102,7 +103,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
         {/* The event, one glance up from the form: the title is a plain line here (the form's
             heading is the page's one h1), and the back link is the way out of a sale gone. */}
         <header className="flex flex-col gap-1.5">
-          <Link href={`/e/${event.slug}`} className="text-sm font-medium text-fg-muted">
+          <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className="text-sm font-medium text-fg-muted">
             ← {t("back")}
           </Link>
           <p className="font-display text-xl font-bold text-balance">{event.title}</p>
@@ -149,6 +150,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
               }}
               types={onSaleTypes}
               ticketType={ticketTypeId}
+              rrppCode={rrppCode}
               locale={locale}
               turnstileSiteKey={turnstileSiteKey}
             />

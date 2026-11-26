@@ -110,6 +110,10 @@ export async function createCompCashOrder(_previous: CompState, formData: FormDa
   // 5. The source.
   const source = readCompSource(formData.get("source"));
   if (source === null) return failed("source_invalid", null, null);
+  const rrpp = formData.get("rrppMembershipId");
+  if (rrpp !== null && rrpp !== "" && (source !== "cash" || typeof rrpp !== "string" || !UUID.test(rrpp))) {
+    return failed("rrpp_not_available", null, null);
+  }
 
   // 6. The buyer fields, the lines, the structure — the buyer form's own helpers.
   const buyer = cleanBuyerForm({
@@ -168,13 +172,12 @@ export async function createCompCashOrder(_previous: CompState, formData: FormDa
     p_buyer_id_number: buyer.values.idNumber,
     p_items: orderItemsParam(lines.lines, structures),
     p_kid: signer.kid,
+    ...(typeof rrpp === "string" && rrpp !== "" ? { p_rrpp_membership: rrpp } : {}),
   });
   if (error !== null) {
     const mapped = mapCompError(error);
-    // The door's own two words belong to the whole form (the source select and the organizer's
-    // authority); every other word is a buyer word, and attributeOrderError may place it under
-    // the line that broke the rule.
-    if (mapped === "source_invalid" || mapped === "comp_not_allowed") {
+    // The organizer fields and authority errors belong to the whole form.
+    if (mapped === "source_invalid" || mapped === "comp_not_allowed" || mapped === "rrpp_not_available") {
       return failed(mapped, null, null);
     }
     const lineTypeId = attributeOrderError(mapped, lines.lines, { types: ticketTypes.types, now });

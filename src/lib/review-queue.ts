@@ -58,6 +58,7 @@ export type QueueOrder = {
   rejectReason: string | null;
   totalMinor: number;
   currency: string;
+  rrppMembershipId: string | null;
   lines: QueueLine[];
   /** The newest proof: the one the queue reviews. */
   proof: QueueProof | null;
@@ -121,6 +122,9 @@ function readOrder(raw: unknown): QueueOrder | null {
     return null;
   }
   if (typeof currency !== "string" || !/^[A-Z]{3}$/.test(currency)) return null;
+  const rrppMembershipId = row.rrpp_membership_id;
+  if (rrppMembershipId !== null &&
+      (typeof rrppMembershipId !== "string" || !UUID.test(rrppMembershipId))) return null;
 
   if (!Array.isArray(row.order_items) || row.order_items.length === 0) return null;
   const lines: QueueLine[] = [];
@@ -152,6 +156,7 @@ function readOrder(raw: unknown): QueueOrder | null {
     rejectReason: reject_reason,
     totalMinor: total_minor,
     currency,
+    rrppMembershipId,
     lines,
     proof: proofs[0] ?? null,
     proofHashes: proofs.map((proof) => proof.fileHash),
@@ -187,12 +192,13 @@ export function countAwaiting(orders: readonly QueueOrder[]): number {
 /**
  * Applies the two filters of ORD-08 as they exist at this step: the status (awaiting =
  * proof_submitted, one status, or all) and the ticket type (an order that has a line of that type).
- * The RRPP filter is 4.2's, when attribution exists to filter by.
+ * The RRPP filter can select a membership, unattributed orders, or all orders.
  */
 export function applyQueueFilters(
   orders: readonly QueueOrder[],
   statusFilter: QueueStatusFilter,
   ticketTypeId: string | null,
+  rrppFilter: string | null = null,
 ): QueueOrder[] {
   return orders.filter((order) => {
     if (statusFilter === "awaiting" ? order.status !== "proof_submitted" : statusFilter !== "all" && order.status !== statusFilter) {
@@ -201,7 +207,7 @@ export function applyQueueFilters(
     if (ticketTypeId !== null && !order.lines.some((line) => line.ticketTypeId === ticketTypeId)) {
       return false;
     }
-    return true;
+    return rrppFilter === null || order.rrppMembershipId === (rrppFilter === "none" ? null : rrppFilter);
   });
 }
 

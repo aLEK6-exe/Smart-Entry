@@ -64,7 +64,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Order" });
   // The buyer's order is nobody else's business: no index, and a title that names no order.
-  return { title: t("title"), robots: { index: false } };
+  return { title: t("title"), referrer: "no-referrer", robots: { index: false } };
 }
 
 /** One step of the timeline, walked in order: placed, proof, approved. */

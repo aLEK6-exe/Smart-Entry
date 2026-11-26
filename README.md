@@ -20,6 +20,14 @@ You can start editing the page by modifying `app/page.tsx`. The page auto-update
 
 This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
 
+## Public agenda branding
+
+The agenda uses Smart Entry branding by default. To try the Under Access example, set `AGENDA_BRAND=under-access` in `.env.local` and restart Next.js.
+
+Override the name, logo or colors independently with `AGENDA_BRAND_NAME`, `AGENDA_BRAND_LOGO`, `AGENDA_BRAND_PRIMARY` and `AGENDA_BRAND_SECONDARY`. Put logo files in `public/` and specify a root-relative path such as `/agenda/under-access.png`. Quote hex values in dotenv files, for example `AGENDA_BRAND_PRIMARY="#5b39b6"`. Colors must meet WCAG AA contrast with white button text. Invalid values fall back to the selected preset.
+
+These settings apply to the agenda and its share metadata.
+
 ## Learn More
 
 To learn more about Next.js, take a look at the following resources:

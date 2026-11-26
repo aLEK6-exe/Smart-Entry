@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOCAL_HOST, resolveSiteOrigin } from "./site-url";
+import { configuredOrigin, LOCAL_HOST, resolveSiteOrigin } from "./site-url";
 
 // The origin rule of 1.15 (b). Nothing here touches a request: `site-origin.ts` is the half that
 // reads the headers, and this file is the half that decides.
@@ -92,4 +92,12 @@ describe("resolveSiteOrigin", () => {
       expect(origin.endsWith("/")).toBe(false);
     }
   });
+});
+
+describe("configured email origin", () => {
+  it.each([undefined, "https:///app", "https://user@events.example", "https://events.example:99999",
+    "https://events.example?x=1", "https://events.example/#x", "https://events.example\\app"])(
+    "refuses the unusable configured value %s",
+    (input) => expect(configuredOrigin(input)).toBeNull(),
+  );
 });

@@ -4,8 +4,10 @@ import { Link, redirect } from "@/i18n/navigation";
 import { isEventEditable } from "@/lib/event-edit";
 import { eventTimeZone, isEventStatus, type EventStatus } from "@/lib/event-list";
 import { can, type OrgRole } from "@/lib/permissions";
+import { readRrppCode } from "@/lib/rrpp";
 import { createClient } from "@/lib/supabase/server";
 import { loadAwaitingCounts, loadOrgEvents, type OrgEvent } from "./org-events";
+import { RrppEventLink } from "./rrpp-event-link";
 
 const STATUS_BADGE: Record<EventStatus, string> = {
   draft: "bg-white/10 text-white/80",
@@ -36,6 +38,10 @@ type EventRowProps = {
   ordersLabel: string;
   /** ORD-14's count beside the queue link: null = unknown or none, the link shows without it. */
   awaitingCount: number | null;
+  salesHref: string | null;
+  salesLabel: string;
+  rrppCode: string | null;
+  locale: string;
 };
 
 // The event's title is the link to its dashboard (3.5 Part 3); the row's other links stay where
@@ -53,6 +59,10 @@ function EventRow({
   ordersHref,
   ordersLabel,
   awaitingCount,
+  salesHref,
+  salesLabel,
+  rrppCode,
+  locale,
 }: EventRowProps) {
   const badge = isEventStatus(event.status) ? STATUS_BADGE[event.status] : STATUS_BADGE.draft;
   return (
@@ -74,7 +84,7 @@ function EventRow({
           <p className="text-sm opacity-80">{when}</p>
           <p className="font-mono text-xs opacity-60">{timeZone}</p>
         </div>
-        {(editHref || ticketsHref || ordersHref) && (
+        {(editHref || ticketsHref || ordersHref || salesHref) && (
           <div className="flex shrink-0 items-center gap-3">
             {editHref && (
               <Link href={editHref} className="text-sm underline">
@@ -84,6 +94,16 @@ function EventRow({
             {ticketsHref && (
               <Link href={ticketsHref} className="text-sm underline">
                 {ticketsLabel}
+              </Link>
+            )}
+            {salesHref && (
+              <Link
+                href={salesHref}
+                prefetch={false}
+                className="inline-flex min-h-11 items-center text-sm underline"
+              >
+                {salesLabel}
+                <span className="sr-only"> · {event.title}</span>
               </Link>
             )}
             {ordersHref && (
@@ -98,6 +118,7 @@ function EventRow({
           </div>
         )}
       </div>
+      {rrppCode !== null && <RrppEventLink code={rrppCode} event={event} locale={locale} />}
     </li>
   );
 }
@@ -139,7 +160,7 @@ export default async function OrganizationHomePage({
   // wrong address (a removed member, or a platform admin who is not on the team).
   const { data: membership } = await supabase
     .from("memberships")
-    .select("role")
+    .select("role, rrpp_code")
     .eq("org_id", org.id)
     .eq("user_id", user.id)
     .eq("active", true)
@@ -159,6 +180,8 @@ export default async function OrganizationHomePage({
   // The event dashboard's own gate (3.5 Part 3): owner and manager — the devices read policy's
   // own set. The row's title is the link; for everyone else it stays plain text.
   const canViewEventDashboard = can({ role }, "view_event_dashboard");
+  const canViewOwnSales = can({ role }, "view_own_sales");
+  const rrppCode = canViewOwnSales ? readRrppCode(membership?.rrpp_code) : null;
 
   const events = await loadOrgEvents(supabase, org.id);
 
@@ -215,6 +238,14 @@ export default async function OrganizationHomePage({
         }
         ordersLabel={tOrders("link")}
         awaitingCount={awaitingCounts?.get(event.id) ?? null}
+        salesHref={
+          canViewOwnSales && event.status !== "draft"
+            ? `/dashboard/${org.slug}/events/${event.id}/sales`
+            : null
+        }
+        salesLabel={t("rrppSales")}
+        rrppCode={rrppCode}
+        locale={locale}
       />
     );
   };

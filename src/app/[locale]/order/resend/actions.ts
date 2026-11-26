@@ -27,13 +27,13 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 async function orderLinksFor(email: string): Promise<readonly OrderLinkFact[]> {
   const supabase = createSecretClient();
-  const { data: orders } = await supabase
+  const { data: orders, error: orderError } = await supabase
     .from("orders")
     .select(`id, reference, events ( title )`)
     .eq("buyer_email", email)
     .order("created_at", { ascending: false })
     .limit(10);
-  if (orders === null || !Array.isArray(orders)) return [];
+  if (orderError || !Array.isArray(orders)) return [];
 
   const facts: OrderLinkFact[] = [];
   const ids: string[] = [];
@@ -67,13 +67,9 @@ async function orderLinksFor(email: string): Promise<readonly OrderLinkFact[]> {
   // A failed cooldown read cannot establish permission to send again.
   if (logError || !Array.isArray(logRows)) return [];
   const cooled = new Set<string>();
-  if (Array.isArray(logRows)) {
-    for (const row of logRows) {
-      if (typeof row === "object" && row !== null) {
-        const orderId = (row as Record<string, unknown>).order_id;
-        if (typeof orderId === "string") cooled.add(orderId);
-      }
-    }
+  for (const row of logRows) {
+    if (typeof row !== "object" || row === null || typeof row.order_id !== "string") return [];
+    cooled.add(row.order_id);
   }
   return facts.filter((fact) => !cooled.has(fact.orderId));
 }
@@ -88,8 +84,7 @@ export async function requestOrderLinks(_previous: ResendState, formData: FormDa
   }
 
   const facts = await orderLinksFor(email);
-  // The one send, whatever the facts are: zero orders is a send of nothing (sendOrderLinksEmail
-  // answers 'skipped' without logging), and the sentence below is the same either way.
-  await sendOrderLinksEmail(email, facts);
+  // The response is the same whether or not there are eligible orders to send.
+  if (facts.length > 0) await sendOrderLinksEmail(email, facts);
   return { status: "sent" };
 }

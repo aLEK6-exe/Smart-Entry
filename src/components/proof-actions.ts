@@ -28,8 +28,7 @@ const fail = (error: ProofError): ProofState => ({ status: "error", error });
 //
 // THE ORDER OF THE WORK mirrors attach_payment_proof's own order of checks (the migration header of
 // 20261118120000_attach_payment_proof.sql is the spec; src/lib/payment-proof.ts maps its messages):
-//   1. The two ids, read out of the form: an order id that is not a UUID makes Postgres throw, so
-//      it is stopped here; anything else is the database's business.
+//   1. The signed token must name the submitted order. The order must belong to the submitted event.
 //   2. The file, by its own bytes and never by its name or the type the browser reports (a phone's
 //      in-app browser reports the file name's extension, and a screenshot without one reports
 //      nothing at all): present, within the limit, and sniffed to one of the four kinds. The KIND
@@ -43,9 +42,8 @@ const fail = (error: ProofError): ProofState => ({ status: "error", error });
 //      A fresh UUID file name every time, upsert: false, so an object is never overwritten.
 //   5. attach_payment_proof, under the order's lock. If it refuses (the hold elapsed while the
 //      buyer was picking the file, the organizer approved from another tab), the file just
-//      uploaded is deleted again — guarded by isProofPath, so the delete can only ever remove a
-//      proof of THIS order — and the mapped message goes to the buyer. So the app can leave a
-//      harmless leftover FILE, never a row without its file.
+//      uploaded is deleted after a definite refusal, and the mapped message goes to the buyer.
+//      An uncertain result keeps the object because the database might already have attached it.
 //
 // DELIBERATELY NO revalidatePath, for the same reason placeOrder has none: the confirmation
 // belongs to the buyer's own submit and must survive any router refresh, and nothing the public
@@ -95,17 +93,17 @@ export async function uploadProof(formData: FormData): Promise<ProofState> {
     p_file_hash: hash,
   });
   if (attachError !== null) {
-    // The row was refused; the file the upload just wrote goes away again, whatever the reason
-    // was (see the header). A failed delete is ignored: the worst case is one unused file in the
-    // bucket, and the buyer must see the real reason, not a housekeeping noise.
-    if (isProofPath(eventId, orderId, name)) {
+    const error = mapProofError(attachError);
+    // Remove only after a recognized database refusal. A timeout or gateway error may follow
+    // a commit, and removing its file would leave an attached proof unreadable.
+    if (error !== "generic" && isProofPath(eventId, orderId, name)) {
       try {
         await supabase.storage.from(PROOF_BUCKET).remove([name]);
       } catch {
         // ignored on purpose, see above
       }
     }
-    return fail(mapProofError(attachError));
+    return fail(error);
   }
 
   // ORD-14's e-mail half (2.7): the event's owners and managers are told a proof landed. Awaiting

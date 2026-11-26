@@ -11,6 +11,7 @@ import { eventSummaryLine } from "@/lib/event-when";
 import { EventHero } from "./event-hero";
 import { loadPublicEvent } from "./load-event";
 import { pageUrl } from "@/lib/page-url";
+import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { cardUrl, previewMetadata } from "./preview";
 import { ShareButton } from "./share-button";
 import { TicketTypeCard } from "./ticket-type-card";
@@ -32,13 +33,14 @@ import { TicketTypeCard } from "./ticket-type-card";
 // wrong slug and a draft must look identical), but `error` is NOT: telling somebody their shared link
 // does not exist because the database hiccuped would be a lie, and they would not come back.
 
-type PageProps = { params: Promise<{ locale: string; slug: string }> };
+type PageProps = {
+  params: Promise<{ locale: string; slug: string }>;
+  searchParams: Promise<{ r?: string | string[] }>;
+};
 
 export async function generateMetadata({ params }: PageProps): Promise<Metadata> {
   const { locale, slug } = await params;
-  // `loadPublicEvent` is wrapped in React's `cache`, so this shares the page's one call: the
-  // preview and the page can never describe two different events.
-  const result = await loadPublicEvent(slug);
+  const result = await loadPublicEvent(slug, null, null);
   // A wrong slug, a draft or an unreadable payload writes no tags at all: a 404 is not shareable.
   if (result.status !== "ok") return {};
   const { event } = result.page;
@@ -51,12 +53,13 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   });
 }
 
-export default async function PublicEventPage({ params }: PageProps) {
+export default async function PublicEventPage({ params, searchParams }: PageProps) {
   const { locale, slug } = await params;
+  const rrppCode = readRrppCode((await searchParams).r);
   setRequestLocale(locale);
   const t = await getTranslations("PublicEvent");
 
-  const result = await loadPublicEvent(slug);
+  const result = await loadPublicEvent(slug, null, rrppCode);
 
   if (result.status === "error") {
     return (
@@ -108,7 +111,7 @@ export default async function PublicEventPage({ params }: PageProps) {
 
         {/* Under the hero, and after the banner: a cancelled event still shares, but its notice
             comes first. */}
-        <ShareButton event={event} locale={locale} />
+        <ShareButton event={event} locale={locale} rrppCode={rrppCode} />
 
         {event.description !== null && (
           <section className="flex flex-col gap-2">
@@ -139,7 +142,7 @@ export default async function PublicEventPage({ params }: PageProps) {
                 now — a page of sold-out types gets no buy button, the same rule the card itself
                 follows about pickers. Full width: on a phone it is the thumb's button. */}
             {types.some((type) => type.state === "on_sale") && (
-              <Link href={`/e/${event.slug}/checkout`} className={buttonClasses("primary", "w-full")}>
+              <Link href={withRrppCode(`/e/${event.slug}/checkout`, rrppCode)} className={buttonClasses("primary", "w-full")}>
                 {t("buy")}
               </Link>
             )}

@@ -25,3 +25,7 @@ export type HoldActionState =
 export type VoidActionState =
   | { status: "idle"; ok?: "voided" }
   | { status: "error"; error: VoidError };
+
+export type RrppAssignmentState =
+  | { status: "idle" | "saved" }
+  | { status: "error"; error: "notAllowed" | "unavailable" | "generic" };

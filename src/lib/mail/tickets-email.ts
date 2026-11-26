@@ -7,6 +7,7 @@ import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { orderLinkToken } from "@/lib/order-link-server";
 import { orderLinkPath } from "@/lib/order-link";
 import { pageUrl } from "@/lib/page-url";
+import { configuredOrigin } from "@/lib/site-url";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { ticketQrPngBase64 } from "@/lib/ticket-qr";
 import { signTicketToken } from "@/lib/ticket-token";
@@ -129,6 +130,11 @@ export async function sendTicketsEmail(orderId: string, trigger: "approval" | "r
     await logDelivery(orderId, facts.eventId, "tickets", skipped("no_signing_key"));
     return "skipped";
   }
+  const origin = configuredOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  if (origin === null) {
+    await logDelivery(orderId, facts.eventId, "tickets", skipped("no_site_url"));
+    return "skipped";
+  }
 
   // Mint at render: the row plus the current key ring (FRD-01's design).
   let tokens: string[];
@@ -156,11 +162,11 @@ export async function sendTicketsEmail(orderId: string, trigger: "approval" | "r
       holderLine: t("ticketHolder", { name: ticket.holderName }),
       admitsLine: ticket.entries > 1 ? t("ticketAdmits", { count: ticket.entries }) : null,
       qrBase64: qrBase64s[index] ?? "",
-      url: await pageUrl(ticketPagePath(tokens[index] ?? ""), "es"),
+      url: await pageUrl(ticketPagePath(tokens[index] ?? ""), "es", origin),
     })),
   );
   const orderToken = orderLinkToken(orderId);
-  const orderUrl = orderToken === null ? null : await pageUrl(orderLinkPath(orderToken), "es");
+  const orderUrl = orderToken === null ? null : await pageUrl(orderLinkPath(orderToken), "es", origin);
 
   const email = composeTicketsEmail({
     subject: t("subject", { title: facts.eventTitle }),
@@ -203,7 +209,10 @@ export async function sendRejectionEmail(orderId: string, reason: string): Promi
 
   const t = await getTranslations({ locale: "es", namespace: "TicketEmail" });
   const orderToken = orderLinkToken(orderId);
-  const orderUrl = orderToken === null ? null : await pageUrl(orderLinkPath(orderToken), "es");
+  const origin = configuredOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  const orderUrl = orderToken === null || origin === null
+    ? null
+    : await pageUrl(orderLinkPath(orderToken), "es", origin);
 
   const email = composeSimpleEmail({
     subject: t("rejectionSubject", { reference: facts.reference }),
@@ -449,6 +458,13 @@ export type OrderLinkFact = {
  */
 export async function sendOrderLinksEmail(buyerEmail: string, orders: readonly OrderLinkFact[]): Promise<EmailOutcome> {
   if (orders.length === 0) return "skipped";
+  // Recovery can be requested anonymously. Only configuration can set the origin of
+  // emailed bearer links, regardless of the request's Host and forwarding headers.
+  const origin = configuredOrigin(process.env.NEXT_PUBLIC_SITE_URL);
+  if (origin === null) {
+    for (const order of orders) await logDelivery(order.orderId, null, "order_links", skipped("no_site_url"));
+    return "skipped";
+  }
 
   const t = await getTranslations({ locale: "es", namespace: "TicketEmail" });
   const links: { label: string; url: string }[] = [];
@@ -459,7 +475,7 @@ export async function sendOrderLinksEmail(buyerEmail: string, orders: readonly O
     logged.push({ orderId: order.orderId });
     links.push({
       label: t("linksLine", { reference: order.reference, title: order.eventTitle }),
-      url: await pageUrl(orderLinkPath(token), "es"),
+      url: await pageUrl(orderLinkPath(token), "es", origin),
     });
   }
   if (links.length === 0) return "skipped";

@@ -1,17 +1,21 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Link, redirect } from "@/i18n/navigation";
+import { getPathname, Link, redirect } from "@/i18n/navigation";
 import { DEFAULT_FORMAT_LOCALE } from "@/lib/constants";
 import { isEventEditable } from "@/lib/event-edit";
 import { isEventStatus } from "@/lib/event-lifecycle";
 import { isStaleDevice, shortDeviceId, staleDeviceCount } from "@/lib/event-devices";
 import { can, type OrgRole } from "@/lib/permissions";
-import { readAlertBanner } from "@/lib/scan-report";
+import { readAlertBanner, readDoorProgress } from "@/lib/scan-report";
 import { createClient } from "@/lib/supabase/server";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { AlertBanner } from "./alert-banner";
 import { DevicesPanel, type DeviceRowView } from "./devices-panel";
 import { loadEventDevices } from "./load-devices";
+import { CheckInProgress } from "./report/door-highlights";
+import { doorArgs, readReportFilters } from "./report/filters";
+import { LiveRefresh } from "./report/live-refresh";
+import { SalesAnalytics } from "./sales-analytics";
 
 // A value that is not a UUID makes Postgres throw when it is compared with a uuid column, so it
 // is turned away here, before any query, with the same 404 as an event that does not exist.
@@ -22,17 +26,6 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 // organizer's to tune, and event-devices-sql.test.ts pins this number against drift.
 const DEVICE_STALE_MINUTES = 30;
 
-// 3.5 Part 3: the event dashboard — `/dashboard/{org}/events/{event}`. RPT-01's totals are
-// 3.6's report and 4.5's Analytics tab; what lands here is DECISION 6's half: the DEVICES
-// PANEL (SCN-11 + RPT-10's list) and the staleness banner, so an organizer at the door can
-// see which phones are working from stale packs and how many scans they still owe the server.
-// The page is also the event's own home: the links the organization home's row already showed
-// (edit, ticket types, review payments, activity log) live here beside the panel.
-//
-// WHO MAY OPEN IT: owner and manager (view_event_dashboard — the permission written for this
-// page, the same set the devices table's own read policy admits). Everyone else, a removed
-// member and a payment_reviewer included, gets the same 404 as a wrong address, so nobody can
-// tell the page exists.
 export default async function EventDashboardPage({
   params,
 }: {
@@ -44,6 +37,8 @@ export default async function EventDashboardPage({
   const tEvents = await getTranslations("Events");
   const tTickets = await getTranslations("Tickets");
   const tOrders = await getTranslations("Orders");
+  const tCommissions = await getTranslations("RrppCommissions");
+  const tAnalytics = await getTranslations("EventAnalytics");
 
   const supabase = await createClient();
   const {
@@ -75,7 +70,7 @@ export default async function EventDashboardPage({
     .eq("active", true)
     .maybeSingle();
   const role = (membership?.role ?? null) as OrgRole | null;
-  if (!can({ role }, "view_event_dashboard")) notFound();
+  const canManageDashboard = can({ role }, "view_event_dashboard");
 
   if (!UUID_PATTERN.test(eventId)) notFound();
 
@@ -90,6 +85,10 @@ export default async function EventDashboardPage({
     .eq("org_id", org.id)
     .maybeSingle();
   if (!event) notFound();
+  if (!canManageDashboard) {
+    const { data: allowed } = await supabase.rpc("can_read_event_analytics", { p_event: event.id });
+    if (allowed !== true) notFound();
+  }
 
   // The links the organization home's event row already shows, on the page they belong to.
   const canCreateEvent = can({ role }, "manage_events");
@@ -97,7 +96,12 @@ export default async function EventDashboardPage({
   const canViewOrders = can({ role }, "view_orders");
   const canViewAudit = can({ role }, "view_audit_log");
 
-  const loaded = await loadEventDevices(supabase, event.id, org.id);
+  const { filters } = readReportFilters({}, event.timezone);
+  const [loaded, progressRead] = await Promise.all([
+    loadEventDevices(supabase, event.id, org.id),
+    supabase.rpc("get_event_door_analytics", doorArgs(event.id, filters)),
+  ]);
+  const progress = progressRead.error === null ? readDoorProgress(progressRead.data) : null;
   const devices = loaded === null ? null : loaded.devices;
 
   // RPT-09's red banner (3.6 DECISION 2): the live-alert count and the total excess, read under
@@ -140,7 +144,7 @@ export default async function EventDashboardPage({
   }));
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
+    <main className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-8 p-6">
       <header className="flex flex-col gap-2">
         <Link href={`/dashboard/${org.slug}`} className="text-sm opacity-70 underline">
           {tEvents("newBack", { name: org.name })}
@@ -193,8 +197,17 @@ export default async function EventDashboardPage({
             href={`/dashboard/${org.slug}/events/${event.id}/report`}
             className="text-sm underline"
           >
-            {t("reportLink")}
+            {tAnalytics("title")}
           </Link>
+          {canManageDashboard && (
+            <Link
+              href={`/dashboard/${org.slug}/events/${event.id}/commissions`}
+              prefetch={false}
+              className="text-sm underline"
+            >
+              {tCommissions("title")}
+            </Link>
+          )}
         </div>
       </header>
 
@@ -204,9 +217,15 @@ export default async function EventDashboardPage({
       {alertBanner !== null && alertBanner.count > 0 && (
         <AlertBanner
           sentence={t("alertBanner", { count: alertBanner.count, excess: alertBanner.excess })}
-          href={`/${locale}/dashboard/${org.slug}/events/${event.id}/report`}
+          href={getPathname({ href: `/dashboard/${org.slug}/events/${event.id}/report`, locale }) + "#alerts"}
         />
       )}
+
+      <LiveRefresh pause={tAnalytics("pause")} resume={tAnalytics("resume")} active={tAnalytics("live")} />
+      <SalesAnalytics supabase={supabase} eventId={event.id} overview />
+      {progress === null
+        ? <p role="alert" className="text-sm text-amber-300">{tAnalytics("progressFailed")}</p>
+        : <CheckInProgress progress={progress} />}
 
       {devices === null ? (
         <p role="alert" className="text-sm text-amber-300">

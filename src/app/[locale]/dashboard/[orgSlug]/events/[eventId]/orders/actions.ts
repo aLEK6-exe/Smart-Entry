@@ -15,7 +15,7 @@ import { createClient } from "@/lib/supabase/server";
 import { ticketSigner } from "@/lib/ticket-signer-server";
 import { sendRejectionEmail, sendTicketsEmail } from "@/lib/mail/tickets-email";
 import { revalidateOrganizerPages } from "./revalidate";
-import type { ReviewActionState, HoldActionState, VoidActionState } from "./types";
+import type { ReviewActionState, HoldActionState, VoidActionState, RrppAssignmentState } from "./types";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -64,7 +64,7 @@ async function doorAction<T>(
   formData: FormData,
   capability: Capability,
   fail: (stage: "badIds" | "notAllowed") => T,
-  call: (supabase: Awaited<ReturnType<typeof createClient>>, orderId: string) => Promise<T>,
+  call: (supabase: Awaited<ReturnType<typeof createClient>>, orderId: string, eventId: string) => Promise<T>,
 ): Promise<T> {
   const orgIdValue = formData.get("orgId");
   const eventIdValue = formData.get("eventId");
@@ -111,7 +111,34 @@ async function doorAction<T>(
     .maybeSingle();
   if (orderError || !order) return fail("notAllowed");
 
-  return call(supabase, order.id);
+  return call(supabase, order.id, event.id);
+}
+
+export async function reassignOrderRrpp(
+  _previous: RrppAssignmentState,
+  formData: FormData,
+): Promise<RrppAssignmentState> {
+  const membershipId = formData.get("rrppMembershipId");
+  if (typeof membershipId !== "string" || (membershipId !== "" && !UUID.test(membershipId))) {
+    return { status: "error", error: "unavailable" };
+  }
+  return doorAction(
+    formData,
+    "reassign_order_attribution",
+    (stage): RrppAssignmentState => ({
+      status: "error", error: stage === "notAllowed" ? "notAllowed" : "generic",
+    }),
+    async (supabase, orderId, eventId) => {
+      const { error } = await supabase.rpc("reassign_order_rrpp", {
+        p_event: eventId, p_order: orderId, p_membership: membershipId || null,
+      });
+      if (error?.message === "rrpp_not_available") return { status: "error", error: "unavailable" };
+      if (error?.code === "42501") return { status: "error", error: "notAllowed" };
+      if (error) return { status: "error", error: "generic" };
+      revalidateOrganizerPages();
+      return { status: "saved" };
+    },
+  );
 }
 
 export async function approveOrder(

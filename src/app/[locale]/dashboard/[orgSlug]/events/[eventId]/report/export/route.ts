@@ -1,43 +1,21 @@
 import { can, type OrgRole } from "@/lib/permissions";
+import { eventTimeZone } from "@/lib/event-list";
 import { toCsv } from "@/lib/csv";
 import {
   readAlertListRows,
   readScanHistoryRows,
   readScanReport,
-  readTicketExportRows,
   type ScanHistoryRow,
 } from "@/lib/scan-report";
 import { createClient } from "@/lib/supabase/server";
+import { doorArgs, historyArgs, readReportFilters, type HistoryFilters } from "../filters";
+import { loadOrderRows, loadTicketRows, spreadsheetText } from "./table-rows";
 
-// GET /dashboard/{org}/events/{event}/report/export?type=report|history|staff|alerts — 3.6 Part
-// 3, DECISION 7: the reconciliation's four CSV walks. A plain Next route handler on the cookie
-// session, in front of the SAME doors the view reads:
-//
-//   report   ONE ROW PER TICKET — the reconciliation core: holder, order reference, type,
-//            allowance, the ledger's entries admitted, the scan count FOLDED FROM THE HISTORY
-//            DOOR'S OWN WALK (never a second query path), over_limit, voided. The tickets are
-//            read under their own RLS (owner/manager read — exactly this route's gate).
-//   history  one row per scan, the door walked BY CURSOR to exhaustion — the same 50-row pages
-//            the view pages through, the same cursor, never a second query path.
-//   staff    the report door's byStaff block, verbatim.
-//   alerts   one row per alert, open AND closed (§6.7 rule 5 verbatim), read under the alerts
-//            table's own RLS — the same read the report page's list makes.
-//
-// WHO MAY CALL IT: owner and manager (export_data — the capability that has waited since
-// schema v0's permissions). A wrong or foreign address answers the same 404 as the pages, so
-// nobody can tell the route exists; a signed-out caller (unreachable through the UI, which
-// only draws the link on the report page) answers the scan routes' own 401.
-//
-// THE HEADERS are machine words, never translated (the audit trail's own rule: a file is what
-// HAPPENED, in the one spelling every door wrote), and the values are the doors' own words —
-// ISO instants, the enum's result and reason words, full uuids (a CSV is data, not a screen:
-// no short ids, no localized clocks). Booleans ride as yes/no, the spreadsheet's own word.
-//
-// no-store: an export is a moment in time, never an HTTP-cacheable one.
-
+// Exports share the statement's scan queries. Device, date and gate filters apply to history
+// and staff. Orders, attendees, reconciliation and alerts retain their event-wide scope.
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-const EXPORT_TYPES = ["report", "history", "staff", "alerts"] as const;
+const EXPORT_TYPES = ["report", "history", "staff", "alerts", "orders", "attendees"] as const;
 type ExportType = (typeof EXPORT_TYPES)[number];
 
 // The history door's own page size (its LIMIT, pinned by the pgtap suite) and the walk's own
@@ -54,7 +32,8 @@ export async function GET(
   context: { params: Promise<{ locale: string; orgSlug: string; eventId: string }> },
 ): Promise<Response> {
   const { orgSlug, eventId } = await context.params;
-  const type = new URL(request.url).searchParams.get("type");
+  const query = new URL(request.url).searchParams;
+  const type = query.get("type");
   if (type === null || !EXPORT_TYPES.includes(type as ExportType)) {
     return Response.json({ error: "bad_type" }, { status: 400 });
   }
@@ -104,7 +83,10 @@ export async function GET(
     return Response.json({ error: "not_found" }, { status: 404 });
   }
 
-  const rows = await buildRows(supabase, event.id, org.id, type as ExportType);
+  const scope = type === "history" || type === "staff" ? Object.fromEntries(query) : {};
+  const { filters, rangeInvalid } = readReportFilters(scope, eventTimeZone(event.timezone));
+  if (rangeInvalid) return Response.json({ error: "invalid_range" }, { status: 400 });
+  const rows = await buildRows(supabase, event.id, org.id, type as ExportType, filters);
   if (rows === null) {
     // A door that will not vouch is no export, never half of one (the all-or-nothing rule the
     // readers carry): the honest answer is a 500 and the organizer's retry, not a file that
@@ -134,34 +116,26 @@ export async function GET(
 async function walkHistory(
   supabase: Awaited<ReturnType<typeof createClient>>,
   eventId: string,
+  filters: HistoryFilters,
 ): Promise<ScanHistoryRow[] | null> {
   const rows: ScanHistoryRow[] = [];
   let before: string | null = null;
   let beforeId: string | null = null;
   for (let page = 0; page < HISTORY_MAX_PAGES; page += 1) {
-    const { data, error } = await supabase.rpc("list_scan_history_v2", {
-      p_event: eventId,
-      p_query: null,
-      p_result: null,
-      p_gate: null,
-      p_device: null,
-      p_staff: null,
-      p_before: before,
-      p_before_id: beforeId,
-    });
+    const { data, error } = await supabase.rpc("list_scan_history_v3", historyArgs(eventId, {
+      ...filters, before, beforeId,
+    }));
     if (error !== null) return null;
     const read = readScanHistoryRows(data);
     if (read === null) return null;
     rows.push(...read);
     if (read.length < HISTORY_PAGE_SIZE) return rows;
     const last = read[read.length - 1];
-    if (last === undefined) return null;
+    if (last === undefined || (last.receivedAt === before && last.id === beforeId)) return null;
     before = last.receivedAt;
     beforeId = last.id;
   }
-  // The cap itself is the honest end: NFR-03's scale doubled, and a walk that would not stop
-  // is a bug, not a download.
-  return rows;
+  return null;
 }
 
 async function buildRows(
@@ -169,9 +143,12 @@ async function buildRows(
   eventId: string,
   orgId: string,
   type: ExportType,
+  filters: HistoryFilters,
 ): Promise<readonly (readonly string[])[] | null> {
+  if (type === "orders") return loadOrderRows(supabase, eventId);
+
   if (type === "history") {
-    const history = await walkHistory(supabase, eventId);
+    const history = await walkHistory(supabase, eventId, filters);
     if (history === null) return null;
     return [
       [
@@ -197,41 +174,43 @@ async function buildRows(
       ...history.map((row) => [
         row.receivedAt,
         OR_NULL(row.scannedAt),
-        OR_NULL(row.holder),
-        OR_NULL(row.typeName),
-        OR_NULL(row.orderRef),
+        spreadsheetText(OR_NULL(row.holder)),
+        spreadsheetText(OR_NULL(row.typeName)),
+        spreadsheetText(OR_NULL(row.orderRef)),
         row.result,
         OR_NULL(row.rejectReason),
         String(row.entries),
-        OR_NULL(row.staffEmail),
+        spreadsheetText(OR_NULL(row.staffEmail)),
         OR_NULL(row.device),
-        OR_NULL(row.gate),
+        spreadsheetText(OR_NULL(row.gate)),
         YES_NO(row.syncedOffline),
         YES_NO(row.notInPack),
         YES_NO(row.overLimit),
         OR_NULL(row.reversalId ?? null),
         OR_NULL(row.reversedAt ?? null),
         row.reversalId === undefined ? "" : String(row.reversalId === null ? 0 : row.entries),
-        row.reversalId === undefined ? "" : String(row.reversalId === null ? row.entries : 0),
+        row.reversalId === undefined ? "" :
+          String(row.reversalId === null && (row.result === "admitted" || row.result === "manual_admitted")
+            ? row.entries : 0),
       ]),
     ];
   }
 
   if (type === "staff") {
-    const { data, error } = await supabase.rpc("get_scan_report", { p_event: eventId });
+    const { data, error } = await supabase.rpc("get_event_door_analytics", doorArgs(eventId, filters));
     if (error !== null) return null;
     const report = readScanReport(data);
     if (report === null) return null;
     return [
       ["email", "scans", "entries", "rejected", "first_scan", "last_scan", "gates", "devices"],
       ...report.byStaff.map((row) => [
-        OR_NULL(row.email),
+        spreadsheetText(OR_NULL(row.email)),
         String(row.scans),
         String(row.entries),
         String(row.rejected),
         OR_NULL(row.firstScan),
         OR_NULL(row.lastScan),
-        row.gates.join("; "),
+        spreadsheetText(row.gates.join("; ")),
         row.devices.join("; "),
       ]),
     ];
@@ -283,38 +262,39 @@ async function buildRows(
         "note",
       ],
       ...alerts.map((row) => [
-        OR_NULL(row.holder),
-        OR_NULL(row.orderRef),
+        spreadsheetText(OR_NULL(row.holder)),
+        spreadsheetText(OR_NULL(row.orderRef)),
         String(row.allowance),
         String(row.admitted),
         String(row.excess),
         row.status,
         OR_NULL(row.firstDetectedAt),
         OR_NULL(row.acknowledgedAt),
-        row.acknowledgedBy === null ? "" : (emails.get(row.acknowledgedBy) ?? ""),
+        spreadsheetText(row.acknowledgedBy === null ? "" : (emails.get(row.acknowledgedBy) ?? "")),
         OR_NULL(row.resolvedAt),
-        row.resolvedBy === null ? "" : (emails.get(row.resolvedBy) ?? ""),
-        OR_NULL(row.note),
+        spreadsheetText(row.resolvedBy === null ? "" : (emails.get(row.resolvedBy) ?? "")),
+        spreadsheetText(OR_NULL(row.note)),
       ]),
     ];
   }
 
-  // type === "report": ONE ROW PER TICKET. The tickets under their own RLS, the scan counts
-  // folded from the history door's own walk — never a second query path (DECISION 7's own
-  // words), so the CSV's scan column and the view's history can never disagree.
-  const [ticketsRead, history] = await Promise.all([
-    supabase
-      .from("tickets")
-      .select(
-        "id, holder_name, entries, entries_used, over_limit, status, orders ( reference ), ticket_types ( name )",
-      )
-      .eq("event_id", eventId)
-      .order("issued_at", { ascending: true }),
-    walkHistory(supabase, eventId),
+  if (type === "attendees") {
+    const tickets = await loadTicketRows(supabase, eventId);
+    if (tickets === null) return null;
+    return [
+      ["holder", "order", "type", "allowance", "voided"],
+      ...tickets.map((row) => [
+        spreadsheetText(OR_NULL(row.holder)), spreadsheetText(OR_NULL(row.orderRef)),
+        spreadsheetText(OR_NULL(row.typeName)), String(row.allowance), YES_NO(row.voided),
+      ]),
+    ];
+  }
+
+  const [tickets, history] = await Promise.all([
+    loadTicketRows(supabase, eventId),
+    walkHistory(supabase, eventId, filters),
   ]);
-  if (ticketsRead.error !== null || history === null) return null;
-  const tickets = readTicketExportRows(ticketsRead.data);
-  if (tickets === null) return null;
+  if (tickets === null || history === null) return null;
 
   const scanCounts = new Map<string, number>();
   for (const scan of history) {
@@ -325,9 +305,9 @@ async function buildRows(
   return [
     ["holder", "order", "type", "allowance", "admitted", "scans", "over_limit", "voided"],
     ...tickets.map((row) => [
-      OR_NULL(row.holder),
-      OR_NULL(row.orderRef),
-      OR_NULL(row.typeName),
+      spreadsheetText(OR_NULL(row.holder)),
+      spreadsheetText(OR_NULL(row.orderRef)),
+      spreadsheetText(OR_NULL(row.typeName)),
       String(row.allowance),
       String(row.entriesUsed),
       String(scanCounts.get(row.id) ?? 0),

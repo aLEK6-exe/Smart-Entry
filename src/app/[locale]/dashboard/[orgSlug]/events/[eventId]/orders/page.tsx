@@ -17,11 +17,13 @@ import { isReviewableStatus } from "@/lib/review";
 import { createClient } from "@/lib/supabase/server";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { formatPriceMinor } from "@/lib/ticket-types";
+import { loadTeamMembers } from "../../../team/team-members";
 import { loadReviewOrders, loadTicketTypeNames } from "./load-review-orders";
 import { ExtendHoldButton, ReopenExpiredButton } from "./hold-controls";
 import { ProofPreview } from "./proof-preview";
 import { ResendTicketsButton } from "./resend-button";
 import { ReviewControls } from "./review-controls";
+import { RrppAssignment } from "./rrpp-assignment";
 import { VoidControl } from "./void-control";
 
 // A value that is not a UUID makes Postgres throw when it is compared with a uuid column, so it
@@ -46,13 +48,14 @@ export default async function OrdersPage({
   searchParams,
 }: {
   params: Promise<{ locale: string; orgSlug: string; eventId: string }>;
-  searchParams: Promise<{ status?: string | string[]; type?: string | string[] }>;
+  searchParams: Promise<{ status?: string | string[]; type?: string | string[]; rrpp?: string | string[] }>;
 }) {
   const { locale, orgSlug, eventId } = await params;
-  const { status: rawStatus, type: rawType } = await searchParams;
+  const { status: rawStatus, type: rawType, rrpp: rawRrpp } = await searchParams;
   setRequestLocale(locale);
   const t = await getTranslations("Orders");
   const tEvents = await getTranslations("Events");
+  const tRrpp = await getTranslations("Orders.rrpp");
   // The status words and the rejection label are the buyer's page's own words (order-status.ts
   // decides the tone): the buyer's page and the organizer's queue are one product, not two.
   const tOrder = await getTranslations("Order");
@@ -98,6 +101,7 @@ export default async function OrdersPage({
   // 2.9 Part 6: the audit view's link — owner/manager only (the audit read policy's own set);
   // the reviewer's queue stays exactly as it was.
   const canViewAudit = can({ role }, "view_audit_log");
+  const canReassign = can({ role }, "reassign_order_attribution");
 
   if (!UUID_PATTERN.test(eventId)) notFound();
 
@@ -113,10 +117,21 @@ export default async function OrdersPage({
     .maybeSingle();
   if (!event) notFound();
 
-  const [orders, typeNames] = await Promise.all([
+  const [orders, typeNames, team] = await Promise.all([
     loadReviewOrders(supabase, event.id),
     loadTicketTypeNames(supabase, event.id),
+    canReassign ? loadTeamMembers(supabase, org.id) : null,
   ]);
+  const promoters = (team ?? [])
+    .filter((member) => member.role === "rrpp")
+    .map(({ id, email }) => ({ id, label: email ?? tRrpp("reference", { suffix: id.slice(-8) }) }));
+  const referralLabels = new Map(promoters.map(({ id, label }) => [id, label]));
+  for (const order of orders ?? []) {
+    const id = order.rrppMembershipId;
+    if (id !== null && !referralLabels.has(id)) {
+      referralLabels.set(id, tRrpp("reference", { suffix: id.slice(-8) }));
+    }
+  }
 
   // The page's language for the amounts and the clock: Spanish uses the Paraguayan format (D16),
   // English its own. Every instant is shown in the EVENT'S timezone, read from the event row.
@@ -134,12 +149,14 @@ export default async function OrdersPage({
   const statusFilter = parseQueueStatus(typeof rawStatus === "string" ? rawStatus : undefined);
   const typeFilter =
     typeNames !== null && typeof rawType === "string" && typeNames.has(rawType) ? rawType : null;
+  const rrppFilter =
+    typeof rawRrpp === "string" && (rawRrpp === "none" || referralLabels.has(rawRrpp)) ? rawRrpp : null;
 
   // All-or-nothing (review-queue.ts): either both reads succeeded, or the page says it could not
   // load the orders — a queue an organizer may approve half of must never be a queue that quietly
   // dropped a row, and a queue whose lines it cannot name is the same refusal.
   const loadFailed = orders === null || typeNames === null;
-  const filtered = loadFailed ? [] : applyQueueFilters(orders, statusFilter, typeFilter);
+  const filtered = loadFailed ? [] : applyQueueFilters(orders, statusFilter, typeFilter, rrppFilter);
   const awaiting = orders === null ? 0 : countAwaiting(orders);
   const duplicates = orders === null ? new Set<string>() : duplicateProofHashes(orders);
 
@@ -243,8 +260,7 @@ export default async function OrdersPage({
         </p>
       ) : (
         <>
-          {/* ORD-08's filters, the two that exist at this step: status (default: awaiting
-              review) and ticket type. The RRPP filter is 4.2's, when attribution exists. */}
+          {canReassign && team === null && <p role="alert" className="text-sm text-danger">{tRrpp("loadFailed")}</p>}
           <form method="get" action={formAction} className="flex flex-col gap-3">
             <label className="flex flex-col gap-2 text-sm">
               <span className="opacity-70">{t("filterStatus")}</span>
@@ -269,6 +285,16 @@ export default async function OrdersPage({
                 ))}
               </select>
             </label>
+            {referralLabels.size > 0 && (
+              <label className="flex flex-col gap-2 text-sm">
+                <span className="opacity-70">{tRrpp("filter")}</span>
+                <select name="rrpp" defaultValue={rrppFilter ?? ""} className={input}>
+                  <option value="">{t("filterAll")}</option>
+                  <option value="none">{tRrpp("none")}</option>
+                  {[...referralLabels].map(([id, label]) => <option value={id} key={id}>{label}</option>)}
+                </select>
+              </label>
+            )}
             <button
               type="submit"
               className="self-start rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold"
@@ -298,6 +324,7 @@ export default async function OrdersPage({
                 // ORD-15: the newest proof's hash, seen on another order of this event. A warning,
                 // never a block — the same screenshot twice is what the organizer wants to SEE.
                 const duplicate = order.proof !== null && duplicates.has(order.proof.fileHash);
+                const referralLabel = referralLabels.get(order.rrppMembershipId ?? "") ?? tRrpp("none");
                 return (
                   <li key={order.id} className="flex flex-col gap-2 rounded-xl border border-white/15 p-4">
                     <div className="flex items-start justify-between gap-3">
@@ -332,6 +359,18 @@ export default async function OrdersPage({
                       <span className="opacity-70">{t("total")}: </span>
                       <span className="font-semibold">{price(order.totalMinor, order.currency)}</span>
                     </p>
+                    {canReassign && team !== null && (promoters.length > 0 || order.rrppMembershipId !== null) ? (
+                      <RrppAssignment
+                        orgId={org.id}
+                        eventId={event.id}
+                        orderId={order.id}
+                        current={order.rrppMembershipId}
+                        currentLabel={referralLabel}
+                        promoters={promoters}
+                      />
+                    ) : order.rrppMembershipId !== null && (
+                      <p className="text-sm text-fg-muted">{tRrpp("current", { label: referralLabel })}</p>
+                    )}
                     {placed !== null && (
                       <p className="text-sm opacity-70">
                         {t("placed")}: {placed}

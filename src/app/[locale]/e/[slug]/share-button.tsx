@@ -4,6 +4,7 @@ import type { PublicEventView } from "@/lib/public-event";
 import { shareMessage, whatsappShareUrl } from "@/lib/share";
 import { eventWhenText } from "@/lib/event-when";
 import { pageUrl } from "@/lib/page-url";
+import { withRrppCode } from "@/lib/rrpp";
 
 // "Share on WhatsApp" for a buyer's page (step 1.15, Part 4; DLV-05).
 //
@@ -22,8 +23,6 @@ import { pageUrl } from "@/lib/page-url";
 // English message to a Spanish page.) The link-only page shares the TYPE's address, so the person
 // who receives it lands on the same one-type page the sharer was sent.
 //
-// The RRPP code of DLV-05 is Phase 4 (decision (f)): this component takes the address from the page
-// it is on and knows nothing about referral codes, so nothing here has to change when they arrive.
 
 export type ShareButtonProps = {
   event: PublicEventView;
@@ -31,9 +30,10 @@ export type ShareButtonProps = {
   locale: string;
   /** Set on the link-only page: that type's address is what gets shared. */
   ticketTypeId?: string | null;
+  rrppCode?: string | null;
 };
 
-export async function ShareButton({ event, locale, ticketTypeId = null }: ShareButtonProps) {
+export async function ShareButton({ event, locale, ticketTypeId = null, rrppCode = null }: ShareButtonProps) {
   const path =
     ticketTypeId === null ? `/e/${event.slug}` : `/e/${event.slug}/t/${ticketTypeId}`;
 
@@ -41,7 +41,7 @@ export async function ShareButton({ event, locale, ticketTypeId = null }: ShareB
     title: event.title,
     when: await eventWhenText(event, locale),
     place: event.venueName ?? event.address,
-    url: await pageUrl(path, locale),
+    url: await pageUrl(withRrppCode(path, rrppCode), locale),
   });
   const href = whatsappShareUrl(message);
   // No message, no button: a share that sends nothing is worse than no share.

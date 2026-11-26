@@ -7,10 +7,11 @@ import { memberActions } from "@/lib/members";
 import { can, type OrgRole } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { CancelButton } from "./cancel-button";
+import { CommissionRuleForm } from "./commission-rule-form";
 import { InviteForm } from "./invite-form";
 import { RemoveControl, RoleForm } from "./member-controls";
 import { loadPendingInvitations } from "./pending";
-import { loadTeamMembers } from "./team-members";
+import { loadRrppCommissionRules, loadTeamMembers } from "./team-members";
 
 export default async function TeamPage({
   params,
@@ -37,7 +38,7 @@ export default async function TeamPage({
   // address is a plain 404 and does not reveal whether the organization exists.
   const { data: org } = await supabase
     .from("organizations")
-    .select("id, name, slug")
+    .select("id, name, slug, default_currency")
     .eq("slug", orgSlug)
     .maybeSingle();
   if (!org) notFound();
@@ -52,9 +53,10 @@ export default async function TeamPage({
   const role = (membership?.role ?? null) as OrgRole | null;
   if (!can({ role }, "manage_team")) notFound();
 
-  const [members, pending] = await Promise.all([
+  const [members, pending, commissionRules] = await Promise.all([
     loadTeamMembers(supabase, org.id),
     loadPendingInvitations(supabase, org.id),
+    loadRrppCommissionRules(supabase, org.id),
   ]);
   const roles = invitableRoles(role);
 
@@ -93,6 +95,7 @@ export default async function TeamPage({
                       ? t("lastOwnerHint")
                       : null;
               const email = member.email ?? "—";
+              const commissionRule = commissionRules?.get(member.id);
               return (
                 <li
                   key={member.id}
@@ -124,6 +127,17 @@ export default async function TeamPage({
                       roles={actions.roles}
                     />
                   )}
+                  {member.role === "rrpp" && (commissionRule === undefined ? (
+                    <p role="alert" className="text-sm text-danger">{t("commission.loadFailed")}</p>
+                  ) : (
+                    <CommissionRuleForm
+                      orgId={org.id}
+                      memberId={member.id}
+                      email={email}
+                      defaultCurrency={org.default_currency}
+                      rule={commissionRule}
+                    />
+                  ))}
                   {actions.canRemove && (
                     <RemoveControl
                       orgId={org.id}

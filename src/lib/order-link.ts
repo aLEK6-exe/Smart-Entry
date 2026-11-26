@@ -18,12 +18,9 @@
 // 83 bytes = 111 chars. No personal data is encoded: the order id alone, which reads only what
 // the status page shows — never the buyer's name, e-mail or reference.
 //
-// THE TOKEN NEVER EXPIRES, on purpose: it is not a secret that opens anything, it is a link to a
-// page that says where an order stands, and a buyer who saved it must find it working the day of
-// the event. A later step may add an age check at read time (the format has room: the reserved
-// byte, a version 2) when the e-mail flow of 2.7 can hand out fresh links. Until then there is
-// nothing to re-send, and an expiring link with no way to replace it is the buyer locked out of
-// their own order.
+// The token is a bearer credential for the buyer's order and proof upload. It has no expiration
+// so a saved link still works on event day. The database separately enforces the proof hold.
+// Removing an old signing key from the public ring invalidates links issued with that key.
 
 import { ed25519 } from "@noble/curves/ed25519.js";
 import { base64urlDecode, base64urlEncode, isUuid, uuidToBytes, bytesToUuid } from "@/lib/encoding";

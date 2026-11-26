@@ -21,8 +21,8 @@ import { siteOrigin } from "@/lib/site-origin";
 // accident.
 
 /** `https://smartentry.lat/e/x`, or `https://smartentry.lat/en/e/x` for English. */
-export async function pageUrl(path: string, locale: string): Promise<string> {
-  const origin = await siteOrigin();
+export async function pageUrl(path: string, locale: string, trustedOrigin?: string): Promise<string> {
+  const origin = trustedOrigin ?? await siteOrigin();
   const localized = hasLocale(routing.locales, locale) ? getPathname({ href: path, locale }) : path;
   return `${origin}${localized.startsWith("/") ? localized : `/${localized}`}`;
 }
