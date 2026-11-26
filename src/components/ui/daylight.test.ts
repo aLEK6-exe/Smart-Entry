@@ -9,16 +9,37 @@ import { dirname, join } from "node:path";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
+import { AppShell } from "./app-shell";
 import { Banner } from "./banner";
 import { DataTable } from "./data-table";
 import { EmptyState } from "./empty-state";
 import { Icon, ICON_NAMES } from "./icon";
+import { LocaleSwitch } from "./locale-switch";
+import { NavLink } from "./nav-link";
 import { PageHeader } from "./page-header";
 import { ProgressRing } from "./progress-ring";
 import { SalesChart } from "./sales-chart";
 import { StatCard } from "./stat-card";
+import { Tabs } from "./tabs";
 import { ThemeToggle } from "./theme-toggle";
+
+// NavLink and LocaleSwitch read the pathname and the locale from next-intl, which needs a running
+// app. Here the pathname comes from this object and the Link is a plain anchor.
+const nav = vi.hoisted(() => ({ pathname: "/dashboard/acme" }));
+
+vi.mock("@/i18n/navigation", async () => {
+  const { createElement } = await import("react");
+  return {
+    usePathname: () => nav.pathname,
+    Link: ({ href, locale, prefetch, ...rest }: Record<string, unknown>) => {
+      void prefetch;
+      return createElement("a", { href: `${typeof locale === "string" ? `/${locale}` : ""}${String(href)}`, ...rest });
+    },
+  };
+});
+
+vi.mock("next-intl", () => ({ useLocale: () => "es" }));
 
 type Make = (
   type: React.ElementType,
@@ -287,6 +308,134 @@ describe("ProgressRing", () => {
       html(h(SalesChart, { summary: "s", points: [{ label: "a", value: 1 }, { label: "b", value: 2 }], emptyText: "e" })),
       html(h(SalesChart, { summary: "s", points: [], emptyText: "e" })),
       html(h(ProgressRing, { fraction: 0.5, valueText: "50%", label: "x" })),
+    ].join("");
+    expect(await missingClasses(all)).toEqual([]);
+  });
+});
+
+describe("NavLink", () => {
+  it("marks the item of the current page, and only that one", () => {
+    nav.pathname = "/dashboard/acme/team";
+    const team = html(h(NavLink, { href: "/dashboard/acme/team", label: "Team", icon: "users" }));
+    const settings = html(h(NavLink, { href: "/dashboard/acme/settings", label: "Settings", icon: "settings" }));
+    expect(team).toContain('aria-current="page"');
+    expect(team).toContain("bg-accent-soft");
+    expect(settings).not.toContain("aria-current");
+    expect(settings).not.toContain("bg-accent-soft");
+  });
+
+  it("an explicit active wins over the pathname", () => {
+    nav.pathname = "/dashboard/acme";
+    expect(html(h(NavLink, { href: "/dashboard/acme?when=past", label: "Past", active: true, variant: "tab" }))).toContain(
+      'aria-current="page"',
+    );
+    expect(html(h(NavLink, { href: "/dashboard/acme", label: "Upcoming", active: false, variant: "tab" }))).not.toContain(
+      "aria-current",
+    );
+  });
+
+  it("shows a count above zero and nothing for zero or none", () => {
+    const base = { href: "/x", label: "Orders" };
+    expect(html(h(NavLink, { ...base, count: 3 }))).toContain(">3<");
+    expect(html(h(NavLink, { ...base, count: 0 }))).not.toContain(">0<");
+    expect(html(h(NavLink, { ...base, count: null }))).not.toContain("rounded-full");
+  });
+
+  it("every variant is a 44 px target with a visible focus ring", () => {
+    for (const variant of ["side", "bottom", "tab"] as const) {
+      const markup = html(h(NavLink, { href: "/x", label: "X", variant }));
+      expect(markup, variant).toMatch(/min-h-1[14]/);
+      expect(markup, variant).toContain("focus-visible:outline-accent-text");
+    }
+  });
+});
+
+describe("Tabs", () => {
+  it("is a labeled navigation with one link per item", () => {
+    nav.pathname = "/dashboard/acme/events/1/orders";
+    const markup = html(
+      h(Tabs, {
+        label: "Event sections",
+        items: [
+          { href: "/dashboard/acme/events/1", label: "Overview", exact: true },
+          { href: "/dashboard/acme/events/1/orders", label: "Orders", count: 2 },
+        ],
+      }),
+    );
+    expect(markup).toMatch(/^<nav /);
+    expect(markup).toContain('aria-label="Event sections"');
+    expect(markup.match(/<a /g)?.length).toBe(2);
+    expect(markup.match(/aria-current="page"/g)?.length).toBe(1);
+    expect(markup).toContain(">2<");
+    expect(markup).toContain("overflow-x-auto");
+  });
+});
+
+describe("AppShell", () => {
+  const items = [
+    { href: "/dashboard/acme", label: "Events", icon: "calendar" as const, exact: true },
+    { href: "/dashboard/acme/team", label: "Team", icon: "users" as const },
+  ];
+  const shell = () =>
+    html(
+      h(
+        AppShell,
+        {
+          navLabel: "Main navigation",
+          menuLabel: "Menu",
+          brand: h("span", { id: "brand" }, "Acme"),
+          items,
+          footer: h("span", { id: "footer" }, "Sign out"),
+        },
+        h("p", { id: "content" }, "Page"),
+      ),
+    );
+
+  it("renders the sidebar, the phone header and the bottom bar around the content", () => {
+    nav.pathname = "/dashboard/acme";
+    const markup = shell();
+    expect(markup).toContain("<aside");
+    expect(markup.match(/aria-label="Main navigation"/g)?.length).toBe(2);
+    expect(markup.match(/id="content"/g)?.length).toBe(1);
+    // The brand and the footer are in the sidebar and again in the phone header.
+    expect(markup.match(/id="brand"/g)?.length).toBe(2);
+    expect(markup.match(/id="footer"/g)?.length).toBe(2);
+    expect(markup).toContain('aria-label="Menu"');
+  });
+
+  it("its chrome opts in to the Daylight scope; the content area does not", () => {
+    const markup = shell();
+    expect(markup.match(/theme-app/g)?.length).toBe(3);
+    expect(/<div class="[^"]*theme-app[^"]*">\s*<p id="content"/.test(markup)).toBe(false);
+  });
+
+  it("each item is in the sidebar and in the bottom bar", () => {
+    const markup = shell();
+    expect(markup.match(/>Events</g)?.length).toBe(2);
+    expect(markup.match(/>Team</g)?.length).toBe(2);
+  });
+});
+
+describe("LocaleSwitch", () => {
+  it("links to the same page in the other language", () => {
+    nav.pathname = "/dashboard/acme/team";
+    const markup = html(h(LocaleSwitch, { label: "Change language" }));
+    expect(markup).toContain('href="/en/dashboard/acme/team"');
+    expect(markup).toContain(">English<");
+    expect(markup).toContain('aria-label="Change language: English"');
+    expect(markup).toContain("min-h-11");
+  });
+
+  it("Tailwind compiles the classes of the navigation components", async () => {
+    nav.pathname = "/x";
+    const all = [
+      ...(["side", "bottom", "tab"] as const).flatMap((variant) => [
+        html(h(NavLink, { href: "/x", label: "X", icon: "home", count: 2, variant })),
+        html(h(NavLink, { href: "/y", label: "Y", variant })),
+      ]),
+      html(h(Tabs, { label: "t", items: [{ href: "/x", label: "X" }] })),
+      html(h(AppShell, { navLabel: "n", menuLabel: "m", brand: "b", items: [], footer: "f" }, "c")),
+      html(h(LocaleSwitch, { label: "l" })),
     ].join("");
     expect(await missingClasses(all)).toEqual([]);
   });

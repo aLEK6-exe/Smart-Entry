@@ -194,7 +194,13 @@ describe("rules of step 1.13 Part 3.1.1, read from the source", () => {
     const clients = all
       .filter((name) => /^\s*["']use client["']/m.test(read(name)))
       .sort();
-    expect(clients).toEqual(["animated-number.tsx", "reveal.tsx", "theme-toggle.tsx"]);
+    expect(clients).toEqual([
+      "animated-number.tsx",
+      "locale-switch.tsx",
+      "nav-link.tsx",
+      "reveal.tsx",
+      "theme-toggle.tsx",
+    ]);
     for (const name of clients) {
       expect(read(name), name).toMatch(/\/\/[^\n]*client component because/);
     }
