@@ -15,6 +15,8 @@ import { DataTable } from "./data-table";
 import { EmptyState } from "./empty-state";
 import { Icon, ICON_NAMES } from "./icon";
 import { PageHeader } from "./page-header";
+import { ProgressRing } from "./progress-ring";
+import { SalesChart } from "./sales-chart";
 import { StatCard } from "./stat-card";
 import { ThemeToggle } from "./theme-toggle";
 
@@ -222,6 +224,69 @@ describe("DataTable", () => {
       ...(["info", "success", "warning", "danger"] as const).map((tone) =>
         html(h(Banner, { tone, href: "/x" }, "x")),
       ),
+    ].join("");
+    expect(await missingClasses(all)).toEqual([]);
+  });
+});
+
+describe("SalesChart", () => {
+  const points = [
+    { label: "Dec 12", value: 4 },
+    { label: "Dec 13", value: 9 },
+    { label: "Dec 14", value: 2 },
+  ];
+  const markup = html(h(SalesChart, { summary: "15 entries sold across 3 days", points, emptyText: "No sales yet." }));
+
+  it("is an image with a text description, in the accent color", () => {
+    expect(markup).toMatch(/^<figure /);
+    expect(markup).toContain('role="img"');
+    expect(markup).toContain('aria-label="15 entries sold across 3 days"');
+    expect(markup).toContain("text-accent");
+    expect(markup).not.toMatch(/#[0-9a-f]{3,8}\b/i);
+  });
+
+  it("draws the area, the line and one dot per day, and names the first and last day", () => {
+    expect(markup.match(/<path /g)?.length).toBe(2);
+    expect(markup.match(/<circle /g)?.length).toBe(3);
+    expect(markup).toContain("Dec 12");
+    expect(markup).toContain("Dec 14");
+    expect(markup).not.toContain("Dec 13");
+  });
+
+  it("drops the dots when there are many days", () => {
+    const many = Array.from({ length: 20 }, (_, index) => ({ label: `d${index}`, value: index }));
+    const long = html(h(SalesChart, { summary: "s", points: many, emptyText: "e" }));
+    expect(long).not.toContain("<circle");
+  });
+
+  it("says so in words when there is nothing to draw", () => {
+    const empty = html(h(SalesChart, { summary: "s", points: [], emptyText: "No sales yet." }));
+    expect(empty).toMatch(/^<p /);
+    expect(empty).toContain("No sales yet.");
+    expect(empty).not.toContain("<svg");
+  });
+});
+
+describe("ProgressRing", () => {
+  it("is an image with a text description and shows the formatted value", () => {
+    const markup = html(h(ProgressRing, { fraction: 0.68, valueText: "68%", label: "852 of 1,248 entries admitted" }));
+    expect(markup).toContain('role="img"');
+    expect(markup).toContain('aria-label="852 of 1,248 entries admitted"');
+    expect(markup).toContain(">68%<");
+    expect(markup.match(/<circle /g)?.length).toBe(2);
+    expect(markup).toContain("stroke-dasharray");
+  });
+
+  it("draws only the track at zero, so no dot shows", () => {
+    const markup = html(h(ProgressRing, { fraction: 0, valueText: "0%", label: "x" }));
+    expect(markup.match(/<circle /g)?.length).toBe(1);
+  });
+
+  it("Tailwind compiles the classes of both charts", async () => {
+    const all = [
+      html(h(SalesChart, { summary: "s", points: [{ label: "a", value: 1 }, { label: "b", value: 2 }], emptyText: "e" })),
+      html(h(SalesChart, { summary: "s", points: [], emptyText: "e" })),
+      html(h(ProgressRing, { fraction: 0.5, valueText: "50%", label: "x" })),
     ].join("");
     expect(await missingClasses(all)).toEqual([]);
   });
