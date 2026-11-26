@@ -49,7 +49,7 @@ export function Surface({
     <Tag
       {...rest}
       className={cx(
-        "border border-line text-fg",
+        "border border-line text-fg elevation-card",
         LEVELS[level],
         RADII[radius],
         padded && "p-4 sm:p-6",

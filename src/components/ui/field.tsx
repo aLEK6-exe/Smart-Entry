@@ -87,7 +87,7 @@ export function Field({
 // One look for the three controls. text-base is 16 px, so iOS does not zoom on focus. The
 // border is line-strong (3 : 1, a control border). A field sits on surface-3, the raised step.
 const CONTROL =
-  "block min-h-11 w-full rounded-ui-sm border border-line-strong bg-surface-3 px-3.5 py-2.5 font-body text-base text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon-cyan aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50";
+  "block min-h-11 w-full rounded-ui-sm border border-line-strong bg-surface-3 px-3.5 py-2.5 font-body text-base text-fg placeholder:text-fg-muted focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50";
 
 export type InputProps = ComponentPropsWithRef<"input">;
 

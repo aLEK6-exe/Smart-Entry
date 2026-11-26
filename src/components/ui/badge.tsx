@@ -1,22 +1,25 @@
-// Badge (UX-02), step 1.13 Part 2: a small non-interactive label (a chip, small radius).
-// Server component, text comes in as children. Tones use only the tokens: none uses the scanner
-// colors (those mean "admitted / denied / warning" at the door and nowhere else).
-//   neutral: quiet (a 10 % tint of the text color). accent: the accent fill (follows an
-//   overridden --accent). cyan: the secondary accent, used sparingly. danger: errors, problems.
+// Badge (UX-02): a small non-interactive label (a chip, small radius). Server component, text
+// comes in as children. Tones use only the tokens: none uses the scanner colors (those mean
+// "admitted / denied / warning" at the door and nowhere else).
+//   neutral: quiet. accent: the solid accent fill (follows an overridden --accent). soft: the
+//   tinted accent. success, warning, danger, info: status text on its own tinted fill.
+//   cyan: unmigrated pages only; it is removed with the buyer pages.
 
 import type { ComponentPropsWithRef } from "react";
 import { cx } from "./cx";
 
-export type BadgeTone = "neutral" | "accent" | "cyan" | "danger";
+export type BadgeTone = "neutral" | "accent" | "soft" | "success" | "warning" | "danger" | "info" | "cyan";
 
 const TONES: Record<BadgeTone, string> = {
-  neutral: "border-line-strong bg-fg/10 text-fg",
+  neutral: "border-line bg-surface-2 text-fg",
   accent: "border-transparent bg-accent text-white",
-  // A solid surface-1 fill, not a see-through tint: a tint measured 4.39 : 1 for the danger text
-  // over the centre of the atmosphere (below AA). On a solid fill the text contrast does not
-  // depend on what is behind the badge (cyan 13.3 and danger 7.1 on surface-1).
+  soft: "border-transparent bg-accent-soft text-accent-text",
+  // Solid tinted fills, so the text contrast never depends on what is behind the badge.
+  success: "border-transparent bg-success-soft text-success",
+  warning: "border-transparent bg-warning-soft text-warning",
+  danger: "border-transparent bg-danger-soft text-danger",
+  info: "border-transparent bg-info-soft text-info",
   cyan: "border-neon-cyan bg-surface-1 text-neon-cyan",
-  danger: "border-danger bg-surface-1 text-danger",
 };
 
 export type BadgeProps = Omit<ComponentPropsWithRef<"span">, "children"> & {

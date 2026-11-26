@@ -16,6 +16,7 @@ import {
   WHITE,
   contrastRatio,
   mixRgb,
+  readBlockHexTokens,
   readHexTokens,
   tokenColor,
 } from "@/lib/design-tokens";
@@ -93,8 +94,9 @@ describe("Button", () => {
       html(h(Button, { variant }, "x")),
     );
     expect(new Set(looks).size).toBe(4);
-    expect(looks[0]).toContain("gradient-accent");
-    expect(looks[0]).toContain("enabled:glow-accent");
+    expect(looks[0]).toContain("bg-accent");
+    expect(looks[0]).not.toContain("gradient-accent");
+    expect(looks[0]).not.toContain("glow-accent");
     expect(looks[3]).toContain("bg-danger");
   });
 
@@ -203,13 +205,14 @@ describe("Surface, Badge, Skeleton", () => {
     expect(html(h(Surface, { radius: "lg" }))).toContain("rounded-ui-lg");
     expect(html(h(Surface, { as: "section" }))).toMatch(/^<section/);
     expect(html(h(Surface, { padded: false }))).not.toContain("p-4");
+    expect(html(h(Surface))).toContain("elevation-card");
   });
 
-  it("Badge: four tones, none of them a scanner color", () => {
-    const tones = (["neutral", "accent", "cyan", "danger"] as const).map((tone) =>
-      html(h(Badge, { tone }, "x")),
+  it("Badge: eight tones, none of them a scanner color", () => {
+    const tones = (["neutral", "accent", "soft", "success", "warning", "danger", "info", "cyan"] as const).map(
+      (tone) => html(h(Badge, { tone }, "x")),
     );
-    expect(new Set(tones).size).toBe(4);
+    expect(new Set(tones).size).toBe(8);
     for (const markup of tones) {
       expect(markup).not.toContain("scan-");
     }
@@ -228,27 +231,15 @@ describe("rules of step 1.13 Part 2, read from the source", () => {
   const files = sources();
 
   it("there are components to check", () => {
-    expect(files.map((file) => file.name).sort()).toEqual([
-      "ambient-glow.tsx",
-      "animated-number.tsx",
-      "badge.tsx",
-      "button.tsx",
-      "cx.ts",
-      "field.tsx",
-      "reveal.tsx",
-      "skeleton.tsx",
-      "surface.tsx",
-      "use-reduced-motion.ts",
-    ]);
+    expect(files.map((file) => file.name)).toEqual(
+      expect.arrayContaining(["badge.tsx", "button.tsx", "cx.ts", "field.tsx", "icon.tsx", "skeleton.tsx", "surface.tsx"]),
+    );
   });
 
-  it("server components: only animated-number.tsx and reveal.tsx are client components (step 1.13 Parts 3.1.1 and 3.1.2.1)", () => {
-    const clients = ["animated-number.tsx", "reveal.tsx"];
+  it("every client component says why it is one (motion.test.ts holds the list of them)", () => {
     for (const { name, text } of files) {
-      if (clients.includes(name)) {
-        expect(text, name).toMatch(/^"use client";/m);
-      } else {
-        expect(text, name).not.toMatch(/["']use client["']/);
+      if (/^\s*["']use client["']/m.test(text)) {
+        expect(text, name).toMatch(/\/\/[^\n]*client component because/);
       }
     }
   });
@@ -317,60 +308,69 @@ describe("rules of step 1.13 Part 2, read from the source", () => {
     for (const markup of controls) {
       expect(markup).toContain("min-h-11");
       expect(markup).toContain("focus-visible:outline-2");
-      expect(markup).toContain("focus-visible:outline-neon-cyan");
+      expect(markup).toContain("focus-visible:outline-accent-text");
     }
     expect(html(h(Button, null, "x"))).toContain("min-w-11");
   });
 });
 
 describe("contrast of what the components put together (NFR-11)", () => {
-  const color = (name: string) => tokenColor(HEX, name);
-  const backgrounds = [
-    "--color-surface-1",
-    "--color-surface-2",
-    "--color-surface-3",
-    "--atmosphere-center",
-    "--atmosphere-edge",
+  const scopes = [
+    { name: "light", tokens: readBlockHexTokens(CSS, ".theme-app") },
+    { name: "dark", tokens: readBlockHexTokens(CSS, '[data-theme="dark"] .theme-app') },
+    { name: "legacy", tokens: HEX },
   ];
+  const surfaces = ["--color-page", "--color-surface-1", "--color-surface-2", "--color-surface-3"];
+  const accent = tokenColor(HEX, "--accent");
 
-  // A "/10" or "/90" background is a straight mix here; the browser mixes in oklab, which is
-  // close for these near-black backgrounds. The margins below are wide enough to absorb that.
-  function onTint(text: string, tint: string, amount: number) {
-    for (const background of backgrounds) {
-      const fill = mixRgb(color(background), color(tint), amount);
-      expect(contrastRatio(color(text), fill), `${text} on ${tint}/${amount * 100} over ${background}`).toBeGreaterThanOrEqual(
-        AA_TEXT,
-      );
-    }
+  // A "/90" fill is a straight mix here; the browser mixes in oklab, which is close for these
+  // values. The margins are wide enough to absorb the difference.
+  for (const { name, tokens } of scopes) {
+    const c = (token: string) => tokenColor(tokens, token);
+
+    it(`${name}: neutral badge and secondary or ghost hover (text on surface-2)`, () => {
+      expect(contrastRatio(c("--color-fg"), c("--color-surface-2"))).toBeGreaterThanOrEqual(AA_TEXT);
+    });
+
+    it(`${name}: status and soft badges read on their own tinted fill`, () => {
+      for (const status of ["success", "warning", "danger", "info"]) {
+        expect(
+          contrastRatio(c(`--color-${status}`), c(`--color-${status}-soft`)),
+          status,
+        ).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+      expect(contrastRatio(c("--color-accent-text"), c("--color-accent-soft"))).toBeGreaterThanOrEqual(AA_TEXT);
+    });
+
+    it(`${name}: primary button and accent badge, at rest and on hover (accent/90)`, () => {
+      expect(contrastRatio(WHITE, accent)).toBeGreaterThanOrEqual(AA_TEXT);
+      for (const surface of surfaces) {
+        expect(contrastRatio(WHITE, mixRgb(accent, c(surface), 0.1)), surface).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    });
+
+    it(`${name}: danger button, at rest and on hover (danger/90)`, () => {
+      expect(contrastRatio(c("--color-surface-1"), c("--color-danger"))).toBeGreaterThanOrEqual(AA_TEXT);
+      for (const surface of surfaces) {
+        expect(
+          contrastRatio(c("--color-surface-1"), mixRgb(c("--color-danger"), c(surface), 0.1)),
+          surface,
+        ).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    });
+
+    it(`${name}: hint text and placeholders (muted) on the field fill and the inset fill`, () => {
+      for (const surface of ["--color-surface-2", "--color-surface-3"]) {
+        expect(contrastRatio(c("--color-fg-muted"), c(surface))).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+    });
   }
 
-  it("neutral badge and secondary or ghost hover: text on fg/10", () => {
-    onTint("--color-fg", "--color-fg", 0.1);
-  });
-
-  it("cyan and danger badges sit on a solid surface-1 fill, so the text never depends on what is behind", () => {
-    for (const tone of ["cyan", "danger"] as const) {
-      expect(html(h(Badge, { tone }, "x")), tone).toContain("bg-surface-1");
-    }
-    expect(contrastRatio(color("--color-neon-cyan"), color("--color-surface-1"))).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(contrastRatio(color("--color-danger"), color("--color-surface-1"))).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it("danger button hover: surface-1 text on danger/90", () => {
-    onTint("--color-surface-1", "--color-danger", 0.9);
-  });
-
-  it("accent badge and primary button: white on the accent and on the gradient", () => {
-    const accent = color("--accent");
-    const accent2 = color("--accent-2");
-    expect(contrastRatio(WHITE, accent)).toBeGreaterThanOrEqual(AA_TEXT);
-    expect(contrastRatio(WHITE, mixRgb(accent, accent2, 0.5))).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it("hint text and placeholders (muted) on the field fill and the card", () => {
-    for (const surface of ["--color-surface-2", "--color-surface-3"]) {
-      expect(contrastRatio(color("--color-fg-muted"), color(surface))).toBeGreaterThanOrEqual(AA_TEXT);
-    }
+  it("the cyan badge is for unmigrated pages only: it reads on the legacy surface", () => {
+    expect(html(h(Badge, { tone: "cyan" }, "x"))).toContain("bg-surface-1");
+    expect(
+      contrastRatio(tokenColor(HEX, "--color-neon-cyan"), tokenColor(HEX, "--color-surface-1")),
+    ).toBeGreaterThanOrEqual(AA_TEXT);
   });
 });
 
@@ -384,7 +384,9 @@ describe("Tailwind compiles every class the components render", () => {
       ...([1, 2, 3] as const).flatMap((level) =>
         (["sm", "md", "lg"] as const).map((radius) => html(h(Surface, { level, radius }))),
       ),
-      ...(["neutral", "accent", "cyan", "danger"] as const).map((tone) => html(h(Badge, { tone }, "x"))),
+      ...(["neutral", "accent", "soft", "success", "warning", "danger", "info", "cyan"] as const).map((tone) =>
+        html(h(Badge, { tone }, "x")),
+      ),
       html(h(Skeleton)),
       html(
         h(Field, { label: "a", hint: "b", error: "c", labelSuffix: "d" }, (control: FieldControlProps) =>
