@@ -1,5 +1,7 @@
 # UI Redesign: Foundation and Reference Page Implementation Plan
 
+> **Status (2026-11-26):** Tasks 1–12 are done and on `main` (`cbba331`). Do not re-implement this plan. Continue from `2026-11-26-ui-redesign-where-we-left-off.md`.
+
 > **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
 
 **Goal:** Build the Daylight theme system and shared components, then the dashboard shell, the events list and the event overview, and stop for the owner's review in the browser.

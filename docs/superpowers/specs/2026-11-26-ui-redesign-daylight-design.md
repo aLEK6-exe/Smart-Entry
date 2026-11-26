@@ -1,6 +1,8 @@
 # UI redesign: Daylight theme and dashboard shell
 
 Date: 2026-11-26
+
+> **Status (2026-11-26):** Steps 1 and 2 are on `main`. The next session starts at step 3. See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
 Branch: `ui-redesign` (starts from checkpoint commit `908f086` on `main`)
 Companion spec: `2026-11-26-org-wide-pages-design.md` (the four organization-level pages)
 

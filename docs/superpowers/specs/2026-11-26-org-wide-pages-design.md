@@ -1,6 +1,8 @@
 # Organization-wide pages: Overview, Orders, Tickets, Analytics
 
 Date: 2026-11-26
+
+> **Status (2026-11-26):** Only `get_org_analytics` and its pgTAP test are on `main`, and `npm run db:test` has not been run on them. The pages are not built. This is the next piece of work. See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
 Branch: `ui-redesign`
 Depends on: `2026-11-26-ui-redesign-daylight-design.md` steps 1 and 2 (tokens, shared components,
 dashboard shell). Built as step 3 of that rollout, after the owner approves the reference page.
