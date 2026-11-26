@@ -202,7 +202,7 @@
   },
   "Agenda": {
     "title": "Agenda de eventos",
-    "description": "Encontrá próximos eventos y conseguí tus entradas en Smart Entry.",
+    "description": "Encontrá próximos eventos y conseguí tus entradas en {brand}.",
     "date": "Fecha de inicio",
     "city": "Ciudad",
     "category": "Categoría",
