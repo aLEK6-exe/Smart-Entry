@@ -565,7 +565,7 @@ A lightweight platform where event organizers create events, sell tickets throug
 6. Public events can optionally appear in a public agenda.
 7. A buyer can bring a group on one purchase, either as separate named tickets (one QR each) or as one group pass (one QR, several entries), and staff can admit the group all at once or in parts.
 8. Organizers see, per event, what was sold, who scanned what, and a clear warning when scanning went over a ticket's entries.
-9. The product feels like a night out: dark, fast, and lively, without ever slowing down the scanner.
+9. The product feels bright, fast and friendly, in a light theme with an optional dark one, without ever slowing down the scanner.
 
 ### 1.3 Non-goals (MVP)
 - Processing online payments, holding funds, payouts, or acting as merchant of record.
@@ -592,7 +592,7 @@ A lightweight platform where event organizers create events, sell tickets throug
 | D11 | **Every ticket has an entry allowance** (`entries`, ≥ 1). A normal ticket admits 1 person. A **group pass** is one ticket and one QR that admits N people, used up over one or more scans. Stock, capacity, check-in counters, and commissions count **entries (people)**, not QR codes. | Requested |
 | D12 | For each ticket line with quantity > 1, the buyer chooses between **separate tickets** (one QR and one recipient name each) and a **group pass** (one QR, one name), unless the organizer limits the choice per event (EVT-10). | Requested |
 | D13 | **Entries are never discarded after the fact.** A scanner never admits more than it believes is left. If offline devices together admit more than a ticket allows, the scans are accepted on sync, flagged **over-limit**, and raised to the organizer as a warning, never auto-resolved. | Warning requested; mechanism proposed |
-| D14 | **UI direction is dark-first and "fun"**: nightlife look with motion and micro-interactions, with performance and scanner legibility as hard limits (§5.11). | Requested |
+| D14 | **UI direction is the "Daylight" look**: a light, airy theme with a neutral dark mode, motion and micro-interactions, with performance and scanner legibility as hard limits (§5.11). | Requested |
 
 ---
 
@@ -836,17 +836,17 @@ This product is entry access for parties, so it should feel like the night out, 
 
 | ID | Requirement | P |
 |---|---|:-:|
-| UX-01 | **Dark-first theme** across buyer pages, ticket page, organizer dashboard, and scanner. Dark is the default and only theme in MVP. | M |
-| UX-02 | **Design tokens**: near-black surfaces in three elevation steps, one vivid primary accent plus one secondary (neon-leaning; electric violet, hot pink, and acid lime are starting points, final palette set in Phase 1), gradient and soft glow on primary actions, rounded shapes, bold display type with a very legible body face. Organizations can override the accent color (feeds AGD-04). **Scanner result colors (green/red/amber) are fixed and not brandable.** | M |
+| UX-01 | **Light and dark themes** across buyer pages, ticket page, organizer dashboard, and scanner. The product follows the device's setting by default; a toggle overrides it and is remembered on that device. | M |
+| UX-02 | **Design tokens**: a warm off-white page with white cards and soft shadows in light, neutral charcoal surfaces in dark; one vivid primary accent (violet) plus one secondary (pink); status colors for success, warning, danger and info; rounded shapes; bold display type with a very legible body face. Every text and control color meets WCAG AA in both themes. Organizations can override the accent color (feeds AGD-04). **Scanner result colors (green/red/amber) are fixed and not brandable.** | M |
 | UX-03 | **Dynamic motion**: press feedback, animated counters and progress rings, sheet and page transitions, skeleton loaders, light idle motion on hero elements. Decorative animations ≤ 300 ms, GPU-friendly (transform/opacity), 60 fps on a low-end Android. `prefers-reduced-motion` is respected. | M |
-| UX-04 | **Scanner feedback**: results animate in under 100 ms with full-screen color, large icon, text, and sound. The entry sheet (SCN-21) has thumb-friendly controls (≥ 56 px) and a count that animates as the stepper moves; a short success burst on admit. No heavy effects (blur, shaders, large Lottie files) in the scanner. | M |
+| UX-04 | **Scanner feedback**: results animate in under 100 ms with full-screen color, large icon, text, and sound. The entry sheet (SCN-21) has thumb-friendly controls (≥ 56 px) and a count that animates as the stepper moves; a short success burst on admit. No heavy effects (blur, shaders, large Lottie files) in the scanner. The scanner follows the light or dark theme; its full-screen result colors are identical in both. | M |
 | UX-05 | **Live feel in dashboards**: numbers tick up as orders and scans arrive, new proofs and alerts slide into the queue, charts animate on load. | S |
 | UX-06 | **Event pages take on the event's look**: accent color chosen by the organizer or extracted from the cover image, with the cover driving the hero background. | S |
 | UX-07 | **QR legibility beats style**: on the ticket page and in emails the QR sits on a solid light card with a quiet zone and is never inverted or tinted. The page raises screen brightness where the browser allows. | M |
 | UX-08 | **Lively ticket card**: ticket page with event art and a subtle holographic shine (the QR stays as in UX-07). | S |
 | UX-09 | **Responsive and adaptive**: mobile-first from 360 px for buyers and scanner; the organizer dashboard adapts from phone (stacked cards, reachable actions) to desktop (multi-column, tables). Touch targets ≥ 44 px (NFR-11). | M |
 | UX-10 | **Voice and empty states**: short, playful copy in Spanish (voseo) and English, with personality in empty states and success messages, never at the expense of clarity in the scanner and payment steps. | S |
-| UX-11 | **Emails** use a branded dark header and stay legible in both light and dark mail clients. | S |
+| UX-11 | **Emails** use a branded violet header and stay legible in both light and dark mail clients. | S |
 
 ---
 

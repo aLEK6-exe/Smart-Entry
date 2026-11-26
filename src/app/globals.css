@@ -31,6 +31,10 @@
   --motion-press: 150ms;
   --motion-ui: 250ms;
   --motion-ambient: 9s;
+
+  /* Elevation (UI redesign). None here: the legacy pages are dark and separate surfaces by border. */
+  --elevation-card: none;
+  --elevation-raised: none;
 }
 
 /*
@@ -71,6 +75,22 @@
   --color-danger: #f87171;
 
   /*
+    Daylight tokens (UI redesign, 2026-11-26). The values written HERE are dark ones, so a shared
+    component still reads correctly on a page that has not been migrated yet. A migrated area
+    carries .theme-app (further down), which redeclares every color for light and for dark.
+  */
+  --color-page: #0a0a0a;
+  --color-accent-text: #a78bfa;
+  --color-accent-soft: #2a2140;
+  --color-success: #4ade80;
+  --color-success-soft: #12301f;
+  --color-warning: #fbbf24;
+  --color-warning-soft: #33270d;
+  --color-danger-soft: #3a1618;
+  --color-info: #60a5fa;
+  --color-info-soft: #14243f;
+
+  /*
     Scanner result colors (UX-02, UX-04): fixed, never branded, never derived from --accent.
     Each has its own "on" color for the text and icon that sit on it. They match the colors
     /scan uses today (green 700, red 700, amber 500); /scan itself is not changed here.
@@ -105,6 +125,97 @@
 
   --font-display: var(--font-bricolage, system-ui), system-ui, sans-serif;
   --font-body: var(--font-inter, system-ui), system-ui, sans-serif;
+}
+
+/*
+  DAYLIGHT (UI redesign, 2026-11-26). .theme-app is the scope a migrated area opts in to: it
+  redeclares every color token, light by default and dark when <html data-theme="dark"> is set or
+  when no choice is stored and the device prefers dark. The two dark blocks must stay identical
+  (design-tokens.test.ts compares them). The accent pair and the scanner colors are not
+  redeclared: they are the same in every theme. When the last page is migrated these blocks move
+  to :root and the class goes away.
+*/
+.theme-app {
+  color-scheme: light;
+  --color-page: #faf8f5;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f4f1ec;
+  --color-surface-3: #ffffff;
+  --color-fg: #1c1523;
+  --color-fg-muted: #5f566b;
+  --color-line: #e7e2dc;
+  --color-line-strong: #8a8194;
+  --color-accent-text: #6d28d9;
+  --color-accent-soft: #ede9fe;
+  --color-success: #166534;
+  --color-success-soft: #dcfce7;
+  --color-warning: #92400e;
+  --color-warning-soft: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+  --color-info: #1d4ed8;
+  --color-info-soft: #dbeafe;
+  --elevation-card: 0 1px 2px rgb(28 21 35 / 0.06), 0 4px 16px rgb(28 21 35 / 0.06);
+  --elevation-raised: 0 2px 6px rgb(28 21 35 / 0.08), 0 12px 32px rgb(28 21 35 / 0.12);
+}
+
+[data-theme="dark"] .theme-app {
+  color-scheme: dark;
+  --color-page: #121214;
+  --color-surface-1: #1a1a1e;
+  --color-surface-2: #232328;
+  --color-surface-3: #2d2d33;
+  --color-fg: #f2f2f4;
+  --color-fg-muted: #a6a6b0;
+  --color-line: #2e2e35;
+  --color-line-strong: #7a7a86;
+  --color-accent-text: #a78bfa;
+  --color-accent-soft: #2a2140;
+  --color-success: #4ade80;
+  --color-success-soft: #12301f;
+  --color-warning: #fbbf24;
+  --color-warning-soft: #33270d;
+  --color-danger: #f87171;
+  --color-danger-soft: #3a1618;
+  --color-info: #60a5fa;
+  --color-info-soft: #14243f;
+  --elevation-card: none;
+  --elevation-raised: none;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-app {
+    color-scheme: dark;
+    --color-page: #121214;
+    --color-surface-1: #1a1a1e;
+    --color-surface-2: #232328;
+    --color-surface-3: #2d2d33;
+    --color-fg: #f2f2f4;
+    --color-fg-muted: #a6a6b0;
+    --color-line: #2e2e35;
+    --color-line-strong: #7a7a86;
+    --color-accent-text: #a78bfa;
+    --color-accent-soft: #2a2140;
+    --color-success: #4ade80;
+    --color-success-soft: #12301f;
+    --color-warning: #fbbf24;
+    --color-warning-soft: #33270d;
+    --color-danger: #f87171;
+    --color-danger-soft: #3a1618;
+    --color-info: #60a5fa;
+    --color-info-soft: #14243f;
+    --elevation-card: none;
+    --elevation-raised: none;
+  }
+}
+
+/* Card and menu elevation. Named "elevation", not "shadow": see the rules in ui.test.ts. */
+@utility elevation-card {
+  box-shadow: var(--elevation-card);
+}
+
+@utility elevation-raised {
+  box-shadow: var(--elevation-raised);
 }
 
 /*

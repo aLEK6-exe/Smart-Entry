@@ -162,6 +162,103 @@ describe("design tokens (globals.css)", () => {
   });
 });
 
+describe("Daylight themes (.theme-app)", () => {
+  const THEME_TOKENS = [
+    "--color-page",
+    "--color-surface-1",
+    "--color-surface-2",
+    "--color-surface-3",
+    "--color-fg",
+    "--color-fg-muted",
+    "--color-line",
+    "--color-line-strong",
+    "--color-accent-text",
+    "--color-accent-soft",
+    "--color-success",
+    "--color-success-soft",
+    "--color-warning",
+    "--color-warning-soft",
+    "--color-danger",
+    "--color-danger-soft",
+    "--color-info",
+    "--color-info-soft",
+  ];
+  const SURFACES = ["--color-page", "--color-surface-1", "--color-surface-2", "--color-surface-3"];
+  const STATUSES = ["success", "warning", "danger", "info"];
+  const light = readBlockHexTokens(CSS, ".theme-app");
+  const dark = readBlockHexTokens(CSS, '[data-theme="dark"] .theme-app');
+  const scopes = [
+    { name: "light", tokens: light },
+    { name: "dark", tokens: dark },
+    { name: "legacy", tokens: HEX_TOKENS },
+  ];
+
+  it("every scope declares every theme token", () => {
+    for (const { name, tokens } of scopes) {
+      for (const token of THEME_TOKENS) {
+        expect(tokens.has(token), `${name} ${token}`).toBe(true);
+      }
+    }
+  });
+
+  it("the system-dark block is the same as the explicit dark block", () => {
+    const system = readBlockHexTokens(CSS, ':root:not([data-theme="light"]) .theme-app');
+    expect(system.size).toBeGreaterThan(0);
+    expect([...system.entries()].sort()).toEqual([...dark.entries()].sort());
+  });
+
+  it("light is light and dark is dark", () => {
+    expect(relativeLuminance(tokenColor(light, "--color-page"))).toBeGreaterThan(0.8);
+    expect(relativeLuminance(tokenColor(dark, "--color-page"))).toBeLessThan(0.05);
+  });
+
+  for (const { name, tokens } of scopes) {
+    const c = (token: string) => tokenColor(tokens, token);
+
+    it(`${name}: text, accent text and status colors pass AA on every surface`, () => {
+      const texts = ["--color-fg", "--color-fg-muted", "--color-accent-text", ...STATUSES.map((s) => `--color-${s}`)];
+      for (const text of texts) {
+        for (const surface of SURFACES) {
+          expect(contrastRatio(c(text), c(surface)), `${text} on ${surface}`).toBeGreaterThanOrEqual(AA_TEXT);
+        }
+      }
+    });
+
+    it(`${name}: each status color, and the accent text, pass AA on their own tinted fill`, () => {
+      for (const status of STATUSES) {
+        expect(
+          contrastRatio(c(`--color-${status}`), c(`--color-${status}-soft`)),
+          status,
+        ).toBeGreaterThanOrEqual(AA_TEXT);
+      }
+      expect(contrastRatio(c("--color-accent-text"), c("--color-accent-soft"))).toBeGreaterThanOrEqual(AA_TEXT);
+      expect(contrastRatio(c("--color-fg"), c("--color-accent-soft"))).toBeGreaterThanOrEqual(AA_TEXT);
+    });
+
+    it(`${name}: control borders and the focus ring reach 3 to 1 on every surface`, () => {
+      for (const surface of SURFACES) {
+        expect(contrastRatio(c("--color-line-strong"), c(surface)), surface).toBeGreaterThanOrEqual(AA_LARGE);
+        expect(contrastRatio(c("--color-accent-text"), c(surface)), surface).toBeGreaterThanOrEqual(AA_LARGE);
+      }
+    });
+  }
+
+  it("the theme blocks leave the accent pair and the scanner colors alone", () => {
+    for (const tokens of [light, dark]) {
+      expect(tokens.has("--accent")).toBe(false);
+      expect(tokens.has("--accent-2")).toBe(false);
+      expect([...tokens.keys()].some((token) => token.startsWith("--color-scan-"))).toBe(false);
+    }
+  });
+
+  it("each scope sets color-scheme, and only light has card elevation", () => {
+    expect(CSS).toMatch(/\n\.theme-app\s*\{[^}]*color-scheme:\s*light;/);
+    expect(CSS).toMatch(/\[data-theme="dark"\] \.theme-app\s*\{[^}]*color-scheme:\s*dark;/);
+    expect(CSS).toMatch(/\[data-theme="dark"\] \.theme-app\s*\{[^}]*--elevation-card:\s*none;/);
+    expect(CSS).toMatch(/:root\s*\{[^}]*--elevation-card:\s*none;/);
+  });
+});
+
 describe("fonts and the scanner (decisions d and h of step 1.13)", () => {
   const files = sourceFiles(join(ROOT, "src"));
 
