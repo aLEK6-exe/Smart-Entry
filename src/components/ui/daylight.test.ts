@@ -11,6 +11,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { compile } from "tailwindcss";
 import { describe, expect, it } from "vitest";
 import { Icon, ICON_NAMES } from "./icon";
+import { ThemeToggle } from "./theme-toggle";
 
 type Make = (
   type: React.ElementType,
@@ -68,5 +69,23 @@ describe("Icon", () => {
 
   it("Tailwind compiles its classes", async () => {
     expect(await missingClasses(html(h(Icon, { name: "plus", className: "size-10 mt-0.5" })))).toEqual([]);
+  });
+});
+
+describe("ThemeToggle", () => {
+  const names = { system: "Auto", light: "Light", dark: "Dark" };
+
+  it("renders the system choice on the server, as a real button with a 44 px target", () => {
+    const markup = html(h(ThemeToggle, { label: "Theme", names }));
+    expect(markup).toMatch(/^<button /);
+    expect(markup).toContain('type="button"');
+    expect(markup).toContain('aria-label="Theme: Auto"');
+    expect(markup).toContain(">Auto<");
+    expect(markup).toContain("min-h-11");
+    expect(markup).toContain("focus-visible:outline-accent-text");
+  });
+
+  it("Tailwind compiles its classes", async () => {
+    expect(await missingClasses(html(h(ThemeToggle, { label: "Theme", names })))).toEqual([]);
   });
 });

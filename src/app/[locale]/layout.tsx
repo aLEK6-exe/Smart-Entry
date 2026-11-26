@@ -9,6 +9,7 @@ import { Bricolage_Grotesque, Inter } from "next/font/google";
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { APP_NAME } from "@/lib/constants";
+import { THEME_SCRIPT } from "@/lib/theme";
 import "../globals.css";
 
 // Fonts of the new look (UX-02, NFR-14), step 1.13 Part 1. next/font/google downloads the files
@@ -54,7 +55,17 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
   const messages = await getMessages();
 
   return (
-    <html lang={locale} className={`${displayFont.variable} ${bodyFont.variable}`}>
+    // suppressHydrationWarning: the script below sets data-theme on this element before React
+    // hydrates, which React would otherwise report as a mismatch.
+    <html
+      lang={locale}
+      className={`${displayFont.variable} ${bodyFont.variable}`}
+      suppressHydrationWarning
+    >
+      <head>
+        {/* Applies a stored theme choice before the first paint (UX-01). */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+      </head>
       <body>
         <NextIntlClientProvider locale={locale} messages={messages}>
           {children}

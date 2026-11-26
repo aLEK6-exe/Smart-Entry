@@ -190,11 +190,11 @@ describe("the pure helpers of AnimatedNumber", () => {
 describe("rules of step 1.13 Part 3.1.1, read from the source", () => {
   const all = readdirSync(UI_DIR).filter((name) => /\.tsx?$/.test(name) && !/\.test\.ts$/.test(name));
 
-  it("AnimatedNumber and Reveal are the only client components of the folder, and both say why", () => {
+  it("the client components of the folder are exactly these, and each says why", () => {
     const clients = all
       .filter((name) => /^\s*["']use client["']/m.test(read(name)))
       .sort();
-    expect(clients).toEqual(["animated-number.tsx", "reveal.tsx"]);
+    expect(clients).toEqual(["animated-number.tsx", "reveal.tsx", "theme-toggle.tsx"]);
     for (const name of clients) {
       expect(read(name), name).toMatch(/\/\/[^\n]*client component because/);
     }
