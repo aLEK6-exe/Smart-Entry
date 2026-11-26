@@ -278,6 +278,7 @@
     "newEvent": "Nuevo evento",
     "pastTitle": "Pasados",
     "noUpcoming": "No hay eventos próximos.",
+    "noPast": "Todavía no hay eventos pasados.",
     "emptyTitle": "Todavía no hay eventos",
     "emptyBody": "Los eventos de esta organización van a aparecer acá.",
     "emptyBodyDoor": "Acá van a aparecer los eventos que te asignen.",
@@ -1083,6 +1084,7 @@
     "devicesTitle": "Dispositivos",
     "devicesEmptyTitle": "Todavía no hay dispositivos",
     "devicesEmptyBody": "Los teléfonos aparecen acá después de su primera sincronización.",
+    "deviceLabel": "Dispositivo",
     "operatorLabel": "Operador",
     "unknownOperator": "Operador desconocido",
     "gateLabel": "Puerta",
@@ -1190,5 +1192,49 @@
     "filterStaff": "Miembro",
     "filterAll": "Todos",
     "filterApply": "Aplicar"
+  },
+  "Shell": {
+    "nav": "Navegación principal",
+    "menu": "Menú",
+    "events": "Eventos",
+    "team": "Equipo",
+    "settings": "Ajustes",
+    "allOrganizations": "Todas las organizaciones",
+    "signOut": "Salir",
+    "switchLanguage": "Cambiar idioma",
+    "viewPublicPage": "Ver página pública",
+    "awaitingCount": "{count, plural, one {# por revisar} other {# por revisar}}",
+    "theme": {
+      "label": "Tema",
+      "system": "Automático",
+      "light": "Claro",
+      "dark": "Oscuro"
+    },
+    "eventTabs": {
+      "label": "Secciones del evento",
+      "overview": "Resumen",
+      "orders": "Pedidos",
+      "tickets": "Entradas",
+      "mySales": "Mis ventas",
+      "analytics": "Analítica",
+      "commissions": "Comisiones",
+      "audit": "Actividad",
+      "settings": "Ajustes"
+    }
+  },
+  "EventOverview": {
+    "approvedOrders": "{count, plural, one {# pedido aprobado} other {# pedidos aprobados}}",
+    "ofCapacity": "de {capacity} de capacidad",
+    "awaitingTitle": "Pagos por revisar",
+    "awaitingHint": "{pending} esperando pago · {rejected} rechazados",
+    "review": "Revisar",
+    "admittedTitle": "Entradas admitidas",
+    "chartSummary": "{entries, plural, one {# entrada vendida} other {# entradas vendidas}} en {days, plural, one {# día} other {# días}} con pedidos aprobados",
+    "nextPayments": "Próximos pagos por revisar",
+    "noPayments": "No hay nada esperando. Disfrutá la calma.",
+    "paymentsFailed": "No pudimos cargar los pagos por revisar. Actualizá la página para volver a intentar.",
+    "viewAll": "Ver todos",
+    "reference": "Pedido",
+    "placed": "Hecho"
   }
 }

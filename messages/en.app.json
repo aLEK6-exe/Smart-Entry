@@ -278,6 +278,7 @@
     "newEvent": "New event",
     "pastTitle": "Past",
     "noUpcoming": "No upcoming events.",
+    "noPast": "No past events yet.",
     "emptyTitle": "No events yet",
     "emptyBody": "The events of this organization will show up here.",
     "emptyBodyDoor": "The events you are assigned to will show up here.",
@@ -1083,6 +1084,7 @@
     "devicesTitle": "Devices",
     "devicesEmptyTitle": "No devices yet",
     "devicesEmptyBody": "Phones appear here after their first sync.",
+    "deviceLabel": "Device",
     "operatorLabel": "Operator",
     "unknownOperator": "Unknown operator",
     "gateLabel": "Gate",
@@ -1190,5 +1192,49 @@
     "filterStaff": "Staff",
     "filterAll": "All",
     "filterApply": "Apply"
+  },
+  "Shell": {
+    "nav": "Main navigation",
+    "menu": "Menu",
+    "events": "Events",
+    "team": "Team",
+    "settings": "Settings",
+    "allOrganizations": "All organizations",
+    "signOut": "Sign out",
+    "switchLanguage": "Change language",
+    "viewPublicPage": "View public page",
+    "awaitingCount": "{count, plural, one {# to review} other {# to review}}",
+    "theme": {
+      "label": "Theme",
+      "system": "Auto",
+      "light": "Light",
+      "dark": "Dark"
+    },
+    "eventTabs": {
+      "label": "Event sections",
+      "overview": "Overview",
+      "orders": "Orders",
+      "tickets": "Tickets",
+      "mySales": "My sales",
+      "analytics": "Analytics",
+      "commissions": "Commissions",
+      "audit": "Activity",
+      "settings": "Settings"
+    }
+  },
+  "EventOverview": {
+    "approvedOrders": "{count, plural, one {# approved order} other {# approved orders}}",
+    "ofCapacity": "of {capacity} capacity",
+    "awaitingTitle": "Payments to review",
+    "awaitingHint": "{pending} waiting for payment · {rejected} rejected",
+    "review": "Review",
+    "admittedTitle": "Entries admitted",
+    "chartSummary": "{entries, plural, one {# entry} other {# entries}} sold across {days, plural, one {# day} other {# days}} with approved orders",
+    "nextPayments": "Next payments to review",
+    "noPayments": "Nothing waiting. Enjoy the calm.",
+    "paymentsFailed": "We couldn't load the payments to review. Refresh the page to try again.",
+    "viewAll": "View all",
+    "reference": "Order",
+    "placed": "Placed"
   }
 }
