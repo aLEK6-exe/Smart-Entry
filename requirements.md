@@ -528,7 +528,9 @@
 - [x] 5.2 Directory branding (Under Access as the example)
   - [x] Deployment settings select the Smart Entry default or the Under Access example and can override the name, local logo and two accent colors. The configuration is scoped to the public agenda and its metadata. Color overrides must meet WCAG AA contrast against white.
   - [x] Node 26 lint and typecheck, 2,174 application tests, the Webpack production build and all seven Playwright tests passed. Mobile Chromium verified the default, example and custom branding in both locales.
-- [ ] 5.3 Platform-admin back-office: unlist events, suspend organizers
+- [x] 5.3 Platform-admin back-office: unlist events, suspend organizers
+  - [x] Platform admins can browse organizations and their events, apply or remove an agenda override, and suspend or reinstate an organization. Mutations are authorized and audited in the database. Reinstatement preserves event-level overrides.
+  - [x] Applied migration `20261214120000_platform_moderation.sql` to local Supabase. Node 26 lint and typecheck, 2,174 application tests, 2,231 database assertions, the Webpack production build and all seven Playwright tests passed. A seeded mobile Chromium check verified admin-only access, the four moderation actions and their effects on member access and public pages.
 
 ### Phase 6: Hardening & pilot (Weeks 13-15)
 

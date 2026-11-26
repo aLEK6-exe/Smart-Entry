@@ -19,6 +19,7 @@
     }
   },
   "Dashboard": {
+    "moderation": "Platform moderation",
     "title": "Your dashboard",
     "signedInAs": "Signed in as {email}",
     "signOut": "Sign out",
@@ -198,6 +199,51 @@
       "org_suspended": "This team is suspended for now and can't add people. Talk to the person who invited you.",
       "already_member": "You're already part of this team, so there's nothing to accept.",
       "generic": "We couldn't accept the invitation. Try again in a moment."
+    }
+  },
+  "Moderation": {
+    "title": "Platform moderation",
+    "dashboard": "Back to dashboard",
+    "organizations": "Organizations",
+    "organizationStatus": "Organization status",
+    "events": "Events",
+    "active": "Active",
+    "suspended": "Suspended",
+    "optedIn": "Agenda opt-in",
+    "optedOut": "Agenda opt-out",
+    "unlisted": "Unlisted by platform",
+    "loadFailed": "Couldn't load these records. Try refreshing the page.",
+    "noOrganizations": "No organizations on this page.",
+    "noEvents": "No events on this page.",
+    "pagination": "Moderation pages",
+    "previous": "Previous page",
+    "next": "Next page",
+    "saving": "Saving…",
+    "saved": "Moderation change saved.",
+    "denied": "You don’t have permission to make this change.",
+    "missing": "This organization or event is no longer available.",
+    "failed": "Couldn't save the change. Try again.",
+    "operations": {
+      "unlist": {
+        "label": "Unlist from agenda",
+        "effect": "This hides the event from the agenda. Its direct link stays available while the organization is active.",
+        "confirm": "Confirm unlisting"
+      },
+      "restore": {
+        "label": "Remove agenda override",
+        "effect": "The event can appear again when it meets the public listing rules.",
+        "confirm": "Confirm removal"
+      },
+      "suspend": {
+        "label": "Suspend organization",
+        "effect": "This blocks member access and takes the organization’s public event pages and agenda listings offline.",
+        "confirm": "Confirm suspension"
+      },
+      "reinstate": {
+        "label": "Reinstate organization",
+        "effect": "This restores organization access. Existing event restrictions still apply.",
+        "confirm": "Confirm reinstatement"
+      }
     }
   },
   "Agenda": {

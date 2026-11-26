@@ -24,7 +24,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
   // Only MY memberships. Row-level security is not enough here: owners and managers may also read
   // their teammates' rows (the team page needs that), so without the user filter every person
   // added to the team showed up on this list as another copy of the organization.
-  const memberships = await loadMyMemberships(supabase, user.id);
+  const [memberships, { data: platformAdmin }] = await Promise.all([
+    loadMyMemberships(supabase, user.id),
+    supabase.rpc("is_platform_admin"),
+  ]);
 
   return (
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
@@ -41,6 +44,10 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
           </button>
         </form>
       </header>
+
+      {platformAdmin === true && (
+        <Link href="/admin" className="w-fit underline">{t("moderation")}</Link>
+      )}
 
       {memberships.length > 0 && (
         <section className="flex flex-col gap-3">

@@ -111,6 +111,12 @@ checks. Browser smoke tests exercise public routes and offline scanning.
 Tests are in `supabase/tests/database/rrpp_attribution.test.sql`, with application regressions
 for the checkout action and the organizer queue.
 
+## Step 5.3 platform moderation
+
+The dashboard links to `/admin` for signed-in accounts present in `public.platform_admins`. A database administrator provisions that membership using the existing user's ID. The signed-in client can check its own platform role through `is_platform_admin()` and reads the organization and event lists under RLS.
+
+`moderate_event_listing` and `moderate_organization` verify the actor against the platform-admin table on every call and record one audit entry per change. The event write binds the event to its organization. An agenda override preserves the organizer's opt-in and the direct purchase link. Organization suspension uses the existing access and public-event rules. Reinstatement preserves event overrides. The moderation columns have no direct client update grant.
+
 ## Things the database enforces that the app cannot forget
 
 - Column-level `UPDATE` grants: nobody can change an `org_id`, `event_id` or `reviewed_by`, and an owner

@@ -11,9 +11,10 @@ Continue SmartEntry from the existing Git working history. Read AGENTS.md, requi
 - Steps 4.3 through 4.5 are complete on main. The requirements record validation for RRPP sales and sharing, ticket access and commissions, and the event dashboard and Analytics.
 - Step 5.1 is complete on main. The public agenda and the organizer's audited preference use `20261213120000_public_agenda.sql`, applied to local Supabase. The full application, database and browser suites passed. Mobile Chromium also verified the organizer setting and public filters against local Supabase.
 - Step 5.2 is complete. The agenda supports deployment-level branding, with an Under Access preset and independent name, logo and color overrides. See the README for configuration.
+- Step 5.3 is complete. Existing platform administrators can open the moderation back-office from the dashboard. The migration adds audited event overrides and organization suspension with reversal controls. The migration and all suites passed locally, including a seeded mobile moderation flow.
 
 ## Next tasks
-1. Continue Step 5.3, platform-admin moderation. The agenda already respects existing event unlisting and organization suspension fields.
+1. Continue Step 6.1, security review, load tests, and a backup/restore drill.
 2. Validate the application and database, then update `requirements.md` after each completed milestone.
 
 ## Environment

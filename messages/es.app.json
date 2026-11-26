@@ -19,6 +19,7 @@
     }
   },
   "Dashboard": {
+    "moderation": "Moderación de la plataforma",
     "title": "Tu panel",
     "signedInAs": "Sesión iniciada como {email}",
     "signOut": "Salir",
@@ -198,6 +199,51 @@
       "org_suspended": "Este equipo está suspendido por ahora y no puede sumar gente. Hablá con quien te invitó.",
       "already_member": "Ya sos parte de este equipo, así que no hace falta aceptar la invitación.",
       "generic": "No pudimos aceptar la invitación. Probá de nuevo en un momento."
+    }
+  },
+  "Moderation": {
+    "title": "Moderación de la plataforma",
+    "dashboard": "Volver al panel",
+    "organizations": "Organizaciones",
+    "organizationStatus": "Estado de la organización",
+    "events": "Eventos",
+    "active": "Activa",
+    "suspended": "Suspendida",
+    "optedIn": "Activó la publicación en agenda",
+    "optedOut": "Desactivó la publicación en agenda",
+    "unlisted": "Oculto por la plataforma",
+    "loadFailed": "No pudimos cargar estos registros. Probá recargando la página.",
+    "noOrganizations": "No hay organizaciones en esta página.",
+    "noEvents": "No hay eventos en esta página.",
+    "pagination": "Páginas de moderación",
+    "previous": "Página anterior",
+    "next": "Página siguiente",
+    "saving": "Guardando…",
+    "saved": "Se guardó el cambio de moderación.",
+    "denied": "No tenés permiso para hacer este cambio.",
+    "missing": "Esta organización o evento ya no está disponible.",
+    "failed": "No pudimos guardar el cambio. Volvé a intentar.",
+    "operations": {
+      "unlist": {
+        "label": "Ocultar de la agenda",
+        "effect": "Esto oculta el evento de la agenda. Su enlace directo sigue disponible mientras la organización esté activa.",
+        "confirm": "Confirmar ocultación"
+      },
+      "restore": {
+        "label": "Quitar restricción de agenda",
+        "effect": "El evento puede volver a aparecer cuando cumpla las reglas de publicación.",
+        "confirm": "Confirmar retiro"
+      },
+      "suspend": {
+        "label": "Suspender organización",
+        "effect": "Esto bloquea el acceso de sus miembros y quita de línea las páginas públicas y los eventos de la agenda de la organización.",
+        "confirm": "Confirmar suspensión"
+      },
+      "reinstate": {
+        "label": "Reactivar organización",
+        "effect": "Esto restablece el acceso a la organización. Las restricciones de cada evento siguen vigentes.",
+        "confirm": "Confirmar reactivación"
+      }
     }
   },
   "Agenda": {
