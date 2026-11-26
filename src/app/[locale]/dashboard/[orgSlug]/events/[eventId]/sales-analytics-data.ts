@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { cache } from "react";
 import { isUuid } from "@/lib/encoding";
 import { ORDER_STATUSES, type OrderStatus } from "@/lib/order-status";
 import { currencyExponent } from "@/lib/ticket-types";
@@ -94,7 +95,21 @@ export function readSalesAnalytics(value: unknown): SalesAnalyticsData | null {
   return { currency, timezone, orders_by_status, totals, by_type, by_day, by_rrpp };
 }
 
-export async function loadSalesAnalytics(supabase: SupabaseClient, eventId: string) {
+/**
+ * A minor-unit total as money text ("USD 1,250.00"). The amount stays an exact decimal string
+ * all the way into Intl, so a total above Number.MAX_SAFE_INTEGER keeps its cents.
+ */
+export function formatMinorTotal(minor: string, currency: string, locale: string): string {
+  const exponent = currencyExponent(currency);
+  if (exponent === null) return `${minor} ${currency}`;
+  const decimal = `${minor}e-${exponent}` as `${number}`;
+  return new Intl.NumberFormat(locale, { style: "currency", currency, currencyDisplay: "code" }).format(decimal);
+}
+
+// Wrapped in React's cache: the overview page reads the sales for its cards and its chart, and
+// the SalesAnalytics section below it reads them again. Within one request, with the same
+// client, that is one call to the database.
+export const loadSalesAnalytics = cache(async (supabase: SupabaseClient, eventId: string) => {
   const { data, error } = await supabase.rpc("get_event_sales_analytics", { p_event: eventId });
   return error ? null : readSalesAnalytics(data);
-}
+});

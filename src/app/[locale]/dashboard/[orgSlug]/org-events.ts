@@ -13,6 +13,8 @@ export type OrgEvent = {
   timezone: string;
   /** events.status as stored. Check it with isEventStatus before looking up a label. */
   status: string;
+  /** events.cover_image_path as stored, or null. The page turns it into a public address. */
+  coverPath: string | null;
 };
 
 type EventRow = {
@@ -23,6 +25,7 @@ type EventRow = {
   ends_at: string;
   timezone: string;
   status: string;
+  cover_image_path: string | null;
 };
 
 // The events of ONE organization, exactly as row-level security returns them: owners, managers
@@ -38,7 +41,7 @@ export async function loadOrgEvents(
 ): Promise<{ upcoming: OrgEvent[]; past: OrgEvent[] } | null> {
   const { data, error } = await supabase
     .from("events")
-    .select("id, title, slug, starts_at, ends_at, timezone, status")
+    .select("id, title, slug, starts_at, ends_at, timezone, status, cover_image_path")
     .eq("org_id", orgId);
   if (error || !Array.isArray(data)) return null;
 
@@ -50,6 +53,7 @@ export async function loadOrgEvents(
     endsAt: row.ends_at,
     timezone: row.timezone,
     status: row.status,
+    coverPath: typeof row.cover_image_path === "string" ? row.cover_image_path : null,
   }));
   // The clock is read here, not in the page component, the same way pending.ts does it.
   return groupEventsByTime(events, Date.now());

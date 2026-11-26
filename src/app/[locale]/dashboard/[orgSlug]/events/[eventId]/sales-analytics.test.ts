@@ -4,7 +4,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, it, vi } from "vitest";
 import messages from "../../../../../../../messages/en.app.json";
 import { SalesAnalytics } from "./sales-analytics";
-import { readSalesAnalytics } from "./sales-analytics-data";
+import { formatMinorTotal, readSalesAnalytics } from "./sales-analytics-data";
 
 vi.mock("next-intl/server", () => ({
   getFormatter: async () => createFormatter({ locale: "en" }),
@@ -59,17 +59,24 @@ it("renders the analytics figures from the event RPC", async () => {
   expect(html).toContain("Unattributed");
 });
 
-it("shows pending orders and the ticket and promoter breakdowns on the dashboard", async () => {
+it("the overview shows only the ticket and promoter breakdowns: the page above draws the totals", async () => {
   const { supabase } = reportClient(sales);
   const html = renderToStaticMarkup(await SalesAnalytics({ supabase, eventId, overview: true }));
 
   expect(html).toContain('id="sales-overview"');
-  expect(html).toContain("Pending orders");
-  expect(html).toMatch(/Pending orders<\/dt><dd[^>]*>9<\/dd>/);
   expect(html).toContain("General");
   expect(html).toContain("Unattributed");
+  expect(html).not.toContain("Pending orders");
+  expect(html).not.toContain("Approved revenue");
   expect(html).not.toContain("QR tickets issued");
   expect(html).not.toContain("Sales over time");
+});
+
+it("formats a minor-unit total as money without losing cents above the safe integer range", () => {
+  const text = formatMinorTotal("9007199254740993", "USD", "en");
+  expect(text).toContain("USD");
+  expect(text).toContain("90,071,992,547,409.93");
+  expect(formatMinorTotal("150000", "PYG", "en")).toContain("150,000");
 });
 
 it("renders a load error when the sales RPC fails", async () => {

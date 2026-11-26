@@ -1,24 +1,31 @@
 import { getFormatter, getTranslations } from "next-intl/server";
+import { ProgressRing } from "@/components/ui/progress-ring";
 import { Surface } from "@/components/ui/surface";
 import type { DoorAnalytics, DoorProgress } from "@/lib/scan-report";
 
 export async function CheckInProgress({ progress }: { progress: DoorProgress }) {
   const [t, format] = await Promise.all([getTranslations("EventAnalytics"), getFormatter()]);
+  const fraction = progress.allowed > 0 ? Math.min(1, progress.admitted / progress.allowed) : 0;
+  const count = t("progressCount", {
+    admitted: format.number(progress.admitted),
+    allowed: format.number(progress.allowed),
+  });
   return (
-    <Surface as="section" aria-labelledby="check-in-progress" className="flex flex-col gap-2">
-      <h3 id="check-in-progress" className="font-semibold">{t("progress")}</h3>
-      <p className="text-lg tabular-nums">
-        {t("progressCount", { admitted: format.number(progress.admitted), allowed: format.number(progress.allowed) })}
-      </p>
-      {progress.allowed > 0 && (
-        <progress
-          aria-labelledby="check-in-progress"
-          className="h-3 w-full accent-neon-cyan"
-          value={Math.min(progress.allowed, progress.admitted)}
-          max={progress.allowed}
+    <Surface as="section" aria-labelledby="check-in-progress" className="flex flex-col gap-4">
+      <h3 id="check-in-progress" className="font-display text-base font-semibold">
+        {t("progress")}
+      </h3>
+      <div className="flex flex-wrap items-center gap-5">
+        <ProgressRing
+          fraction={fraction}
+          valueText={format.number(fraction, { style: "percent", maximumFractionDigits: 0 })}
+          label={count}
         />
-      )}
-      <p className="text-sm text-fg-muted">{t("unused", { count: progress.unused })}</p>
+        <div className="min-w-0">
+          <p className="font-body text-base font-semibold tabular-nums">{count}</p>
+          <p className="font-body text-sm text-fg-muted">{t("unused", { count: progress.unused })}</p>
+        </div>
+      </div>
     </Surface>
   );
 }

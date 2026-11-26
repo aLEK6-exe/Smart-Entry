@@ -3,8 +3,7 @@ import { getFormatter, getLocale, getTranslations } from "next-intl/server";
 import { Surface } from "@/components/ui/surface";
 import { DEFAULT_FORMAT_LOCALE } from "@/lib/constants";
 import { ORDER_STATUSES } from "@/lib/order-status";
-import { currencyExponent } from "@/lib/ticket-types";
-import { loadSalesAnalytics } from "./sales-analytics-data";
+import { formatMinorTotal, loadSalesAnalytics } from "./sales-analytics-data";
 
 function Metric({ label, value }: { label: string; value: string }) {
   return (
@@ -47,14 +46,9 @@ export async function SalesAnalytics({
   const num = (value: number) => format.number(value);
   const orders = sales.orders_by_status;
   const totals = sales.totals;
-  const exponent = currencyExponent(sales.currency);
-  const currency = new Intl.NumberFormat(locale === "es" ? DEFAULT_FORMAT_LOCALE : locale, {
-    style: "currency",
-    currency: sales.currency,
-    currencyDisplay: "code",
-  });
+  const formatLocale = locale === "es" ? DEFAULT_FORMAT_LOCALE : locale;
   // A decimal string preserves minor units even when the total exceeds Number.MAX_SAFE_INTEGER.
-  const money = (minor: string) => currency.format(`${minor}e-${exponent}` as `${number}`);
+  const money = (minor: string) => formatMinorTotal(minor, sales.currency, formatLocale);
   const entries = (count: number) => t("entriesCount", { count });
   const orderCount = (count: number) => t("ordersCount", { count });
   const peakDailySales = sales.by_day.reduce((peak, day) => Math.max(peak, day.entries_sold), 1);
@@ -62,22 +56,15 @@ export async function SalesAnalytics({
   return (
     <section id={id} aria-labelledby={headingId} className="scroll-mt-4 space-y-4">
       <h2 id={headingId} className="font-display text-xl font-semibold">{title}</h2>
-      <dl className="grid grid-cols-2 gap-2 md:grid-cols-4">
-        {overview ? (
-          <>
-            <Metric label={t("approvedOrders")} value={num(orders.approved)} />
-            <Metric label={t("pendingOrders")} value={num(orders.pending_payment + orders.proof_submitted)} />
-            <Metric label={t("rejectedOrders")} value={num(orders.rejected)} />
-          </>
-        ) : (
-          <>
-            <Metric label={t("entriesSold")} value={num(totals.entries_sold)} />
-            <Metric label={t("qrIssued")} value={num(totals.qr_issued)} />
-            <Metric label={t("groupPasses")} value={num(totals.group_passes)} />
-          </>
-        )}
-        <Metric label={t("revenue")} value={money(totals.revenue_minor)} />
-      </dl>
+      {/* The overview page draws the totals itself, as stat cards; here they belong to the report. */}
+      {!overview && (
+        <dl className="grid grid-cols-2 gap-2 md:grid-cols-4">
+          <Metric label={t("entriesSold")} value={num(totals.entries_sold)} />
+          <Metric label={t("qrIssued")} value={num(totals.qr_issued)} />
+          <Metric label={t("groupPasses")} value={num(totals.group_passes)} />
+          <Metric label={t("revenue")} value={money(totals.revenue_minor)} />
+        </dl>
+      )}
 
       {!overview && (
         <Surface as="section" aria-labelledby="sales-order-heading" className="space-y-3">
@@ -162,7 +149,7 @@ export async function SalesAnalytics({
                     </p>
                     <div aria-hidden className="h-1.5 rounded-full bg-surface-3">
                       <div
-                        className="h-full rounded-full bg-neon-cyan"
+                        className="h-full rounded-full bg-accent"
                         style={{ width: `${(day.entries_sold / peakDailySales) * 100}%` }}
                       />
                     </div>

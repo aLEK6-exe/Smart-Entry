@@ -25,12 +25,12 @@ describe("AlertBanner (RPT-09's red banner)", () => {
     );
     expect(text).toContain("2 open over-admission alerts · 3 entries over the allowance");
     expect(text).toContain(`href="${REPORT_URL}"`);
-    // The red, never the freshness banner's amber: the two colors never swap.
-    expect(text).toContain("border-red-400/40");
-    expect(text).toContain("bg-red-400/10");
-    expect(text).toContain("text-red-200");
+    // The danger color, never the freshness banner's warning: the two colors never swap.
+    expect(text).toContain("border-danger");
+    expect(text).toContain("bg-danger-soft");
+    expect(text).toContain("text-danger");
     expect(text).toContain('role="alert"');
-    expect(text).not.toContain("amber");
+    expect(text).not.toContain("warning");
   });
 
   it("the banner is the link: one tap takes the organizer to where the presses live", () => {

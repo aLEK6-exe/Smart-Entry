@@ -1,205 +1,97 @@
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
+import { Banner } from "@/components/ui/banner";
+import { buttonClasses } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Icon } from "@/components/ui/icon";
+import { PageHeader } from "@/components/ui/page-header";
+import { Tabs } from "@/components/ui/tabs";
 import { Link, redirect } from "@/i18n/navigation";
+import { coverPublicUrl } from "@/lib/event-cover";
 import { isEventEditable } from "@/lib/event-edit";
-import { eventTimeZone, isEventStatus, type EventStatus } from "@/lib/event-list";
-import { can, type OrgRole } from "@/lib/permissions";
-import { readRrppCode } from "@/lib/rrpp";
+import { eventTimeZone, isEventStatus } from "@/lib/event-list";
+import { eventStatusTone } from "@/lib/event-status-tone";
+import { can } from "@/lib/permissions";
+import { supabaseEnv } from "@/lib/supabase/env";
 import { createClient } from "@/lib/supabase/server";
+import { loadOrgContext } from "./org-context";
+import { OrgEventCard, type OrgEventCardAction } from "./org-event-card";
 import { loadAwaitingCounts, loadOrgEvents, type OrgEvent } from "./org-events";
 import { RrppEventLink } from "./rrpp-event-link";
 
-const STATUS_BADGE: Record<EventStatus, string> = {
-  draft: "bg-white/10 text-white/80",
-  published: "bg-emerald-500/20 text-emerald-200",
-  sales_closed: "bg-amber-500/20 text-amber-200",
-  ended: "bg-white/10 text-white/60",
-  cancelled: "bg-rose-500/20 text-rose-200",
-};
-
-type EventRowProps = {
-  event: OrgEvent;
-  statusLabel: string;
-  when: string;
-  timeZone: string;
-  /** Where the event's own page is (3.5 Part 3: the event dashboard, with the devices panel),
-   *  or null when this person may not open it (view_event_dashboard). The title is the link. */
-  dashboardHref: string | null;
-  /** Where the Edit link goes, or null when this person cannot edit this event. */
-  editHref: string | null;
-  editLabel: string;
-  /** Where the Ticket types link goes: null exactly when editHref is null (same rule). */
-  ticketsHref: string | null;
-  ticketsLabel: string;
-  /** Where the Review payments link goes (2.5, Part 3): null when this person may not see the
-   *  orders. Unlike edit/tickets it does NOT follow isEventEditable — reviewing money is not
-   *  editing an event, and a closed event still owes its buyers a review. */
-  ordersHref: string | null;
-  ordersLabel: string;
-  /** ORD-14's count beside the queue link: null = unknown or none, the link shows without it. */
-  awaitingCount: number | null;
-  salesHref: string | null;
-  salesLabel: string;
-  rrppCode: string | null;
-  locale: string;
-};
-
-// The event's title is the link to its dashboard (3.5 Part 3); the row's other links stay where
-// they were.
-function EventRow({
-  event,
-  statusLabel,
-  when,
-  timeZone,
-  dashboardHref,
-  editHref,
-  editLabel,
-  ticketsHref,
-  ticketsLabel,
-  ordersHref,
-  ordersLabel,
-  awaitingCount,
-  salesHref,
-  salesLabel,
-  rrppCode,
-  locale,
-}: EventRowProps) {
-  const badge = isEventStatus(event.status) ? STATUS_BADGE[event.status] : STATUS_BADGE.draft;
-  return (
-    <li className="flex flex-col gap-2 rounded-xl border border-white/15 p-4">
-      <div className="flex items-start justify-between gap-3">
-        {dashboardHref !== null ? (
-          <Link href={dashboardHref} className="min-w-0 break-words font-medium underline">
-            {event.title}
-          </Link>
-        ) : (
-          <p className="min-w-0 break-words font-medium">{event.title}</p>
-        )}
-        <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs font-medium ${badge}`}>
-          {statusLabel}
-        </span>
-      </div>
-      <div className="flex flex-wrap items-end justify-between gap-x-3 gap-y-2">
-        <div>
-          <p className="text-sm opacity-80">{when}</p>
-          <p className="font-mono text-xs opacity-60">{timeZone}</p>
-        </div>
-        {(editHref || ticketsHref || ordersHref || salesHref) && (
-          <div className="flex shrink-0 items-center gap-3">
-            {editHref && (
-              <Link href={editHref} className="text-sm underline">
-                {editLabel}
-              </Link>
-            )}
-            {ticketsHref && (
-              <Link href={ticketsHref} className="text-sm underline">
-                {ticketsLabel}
-              </Link>
-            )}
-            {salesHref && (
-              <Link
-                href={salesHref}
-                prefetch={false}
-                className="inline-flex min-h-11 items-center text-sm underline"
-              >
-                {salesLabel}
-                <span className="sr-only"> · {event.title}</span>
-              </Link>
-            )}
-            {ordersHref && (
-              <Link href={ordersHref} className="text-sm underline">
-                {/* The awaiting count rides in the link itself (ORD-14): it is the organizer's own
-                    work list, and a number in brackets reads at a glance beside the label. */}
-                {awaitingCount !== null && awaitingCount > 0
-                  ? `${ordersLabel} (${awaitingCount})`
-                  : ordersLabel}
-              </Link>
-            )}
-          </div>
-        )}
-      </div>
-      {rrppCode !== null && <RrppEventLink code={rrppCode} event={event} locale={locale} />}
-    </li>
-  );
-}
+// The organization's events (UI redesign): a grid of cards, upcoming or past. The rules are the
+// ones the list always had:
+//  - any ACTIVE member may open it, whatever the role; everyone else gets the same 404 as a
+//    wrong address (a removed member, or a platform admin who is not on the team);
+//  - the events are exactly what row-level security returns for this person;
+//  - each link on a card follows the permission matrix, the same checks the pages themselves
+//    make. Review payments does NOT follow isEventEditable: a closed event still owes its
+//    buyers a review.
 
 export default async function OrganizationHomePage({
   params,
+  searchParams,
 }: {
   params: Promise<{ locale: string; orgSlug: string }>;
+  searchParams: Promise<{ when?: string | string[] }>;
 }) {
-  const { locale, orgSlug } = await params;
+  const [{ locale, orgSlug }, query] = await Promise.all([params, searchParams]);
   setRequestLocale(locale);
-  const t = await getTranslations("Events");
-  const tTickets = await getTranslations("Tickets");
-  const tOrders = await getTranslations("Orders");
-  const tDashboard = await getTranslations("Dashboard");
-  const tRoles = await getTranslations("Dashboard.roles");
-  const format = await getFormatter();
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-  } = await supabase.auth.getUser();
-  if (!user) {
+  const result = await loadOrgContext(orgSlug);
+  if (result.status === "signed_out") {
     redirect({ href: "/login", locale });
-    // redirect() throws and never returns; this line only lets TypeScript see that user is set.
+    // redirect() throws and never returns; this line only lets TypeScript see the rest.
     return null;
   }
-
-  // Row-level security hides organizations the user does not belong to, so a wrong or foreign
-  // address is a plain 404 and does not reveal whether the organization exists.
-  const { data: org } = await supabase
-    .from("organizations")
-    .select("id, name, slug")
-    .eq("slug", orgSlug)
-    .maybeSingle();
-  if (!org) notFound();
-
-  // Any ACTIVE member may open the home, whatever the role. Everyone else gets the same 404 as a
-  // wrong address (a removed member, or a platform admin who is not on the team).
-  const { data: membership } = await supabase
-    .from("memberships")
-    .select("role, rrpp_code")
-    .eq("org_id", org.id)
-    .eq("user_id", user.id)
-    .eq("active", true)
-    .maybeSingle();
-  const role = (membership?.role ?? null) as OrgRole | null;
+  if (result.status === "no_org") notFound();
+  const { org, rrppCode } = result.context;
+  const role = result.context.role;
   if (role === null) notFound();
 
-  // Same capabilities the Team and Settings pages check; they answer 404 to everyone else.
-  const canTeam = can({ role }, "manage_team");
-  const canSettings = can({ role }, "manage_organization");
-  // Same check as events/new/page.tsx (it answers 404 to everyone else).
+  const [t, tShell, tTickets, tOrders, format] = await Promise.all([
+    getTranslations("Events"),
+    getTranslations("Shell"),
+    getTranslations("Tickets"),
+    getTranslations("Orders"),
+    getFormatter(),
+  ]);
+
   const canCreateEvent = can({ role }, "manage_events");
-  // The review queue's own gate (2.5, Part 3): owner, manager and payment_reviewer. This is the
-  // one link of the row a PAYMENT REVIEWER can see — the edit and tickets links need
-  // manage_events — so without it the reviewer could open the queue but never reach it.
   const canViewOrders = can({ role }, "view_orders");
-  // The event dashboard's own gate (3.5 Part 3): owner and manager — the devices read policy's
-  // own set. The row's title is the link; for everyone else it stays plain text.
   const canViewEventDashboard = can({ role }, "view_event_dashboard");
   const canViewOwnSales = can({ role }, "view_own_sales");
-  const rrppCode = canViewOwnSales ? readRrppCode(membership?.rrpp_code) : null;
 
+  const supabase = await createClient();
   const events = await loadOrgEvents(supabase, org.id);
 
-  // ORD-14's counts for the rows (one query for the whole list), only when the links can show.
-  // A failed read (null) leaves the links without numbers, never without themselves.
-  const eventIds =
-    events === null
-      ? []
-      : [...events.upcoming, ...events.past].map((event) => event.id);
+  const base = `/dashboard/${org.slug}`;
+  const showPast = query.when === "past";
+  const shown = events === null ? [] : showPast ? events.past : events.upcoming;
+
+  // ORD-14's counts for the cards on screen (one query), only when the link can show. A failed
+  // read (null) leaves the cards without numbers, never without their links.
   const awaitingCounts =
-    canViewOrders && eventIds.length > 0
-      ? await loadAwaitingCounts(supabase, eventIds)
+    canViewOrders && shown.length > 0
+      ? await loadAwaitingCounts(
+          supabase,
+          shown.map((event) => event.id),
+        )
       : null;
 
+  const coverBase = supabaseEnv().url;
   const emptyBody =
     role === "door_staff" ? t("emptyBodyDoor") : role === "rrpp" ? t("emptyBodyRrpp") : t("emptyBody");
 
-  const renderRow = (event: OrgEvent) => {
+  const newEventLink = () => (
+    <Link href={`${base}/events/new`} className={buttonClasses("primary")}>
+      <Icon name="plus" />
+      {t("newEvent")}
+    </Link>
+  );
+
+  const renderCard = (event: OrgEvent) => {
+    const eventBase = `${base}/events/${event.id}`;
     const timeZone = eventTimeZone(event.timezone);
     const when = format.dateTime(new Date(event.startsAt), {
       weekday: "short",
@@ -211,102 +103,71 @@ export default async function OrganizationHomePage({
       timeZone,
       timeZoneName: "short",
     });
+    const awaiting = awaitingCounts?.get(event.id) ?? 0;
+
+    const actions: OrgEventCardAction[] = [];
+    if (canViewOrders) actions.push({ href: `${eventBase}/orders`, label: tOrders("link") });
+    if (canCreateEvent && isEventEditable(event.status)) {
+      actions.push(
+        { href: `${eventBase}/edit`, label: t("editEvent") },
+        { href: `${eventBase}/tickets`, label: tTickets("link") },
+      );
+    }
+    if (canViewOwnSales && event.status !== "draft") {
+      actions.push({ href: `${eventBase}/sales`, label: t("rrppSales"), prefetch: false });
+    }
+
     return (
-      <EventRow
+      <OrgEventCard
         key={event.id}
-        event={event}
-        statusLabel={isEventStatus(event.status) ? t(`status.${event.status}`) : event.status}
+        title={event.title}
+        href={canViewEventDashboard ? eventBase : null}
+        coverUrl={coverPublicUrl(coverBase, event.coverPath)}
+        status={{
+          label: isEventStatus(event.status) ? t(`status.${event.status}`) : event.status,
+          tone: eventStatusTone(event.status),
+        }}
         when={when}
         timeZone={timeZone}
-        dashboardHref={
-          canViewEventDashboard ? `/dashboard/${org.slug}/events/${event.id}` : null
-        }
-        editHref={
-          canCreateEvent && isEventEditable(event.status)
-            ? `/dashboard/${org.slug}/events/${event.id}/edit`
-            : null
-        }
-        editLabel={t("editEvent")}
-        ticketsHref={
-          canCreateEvent && isEventEditable(event.status)
-            ? `/dashboard/${org.slug}/events/${event.id}/tickets`
-            : null
-        }
-        ticketsLabel={tTickets("link")}
-        ordersHref={
-          canViewOrders ? `/dashboard/${org.slug}/events/${event.id}/orders` : null
-        }
-        ordersLabel={tOrders("link")}
-        awaitingCount={awaitingCounts?.get(event.id) ?? null}
-        salesHref={
-          canViewOwnSales && event.status !== "draft"
-            ? `/dashboard/${org.slug}/events/${event.id}/sales`
-            : null
-        }
-        salesLabel={t("rrppSales")}
-        rrppCode={rrppCode}
-        locale={locale}
-      />
+        awaiting={awaiting > 0 ? tShell("awaitingCount", { count: awaiting }) : null}
+        actions={actions}
+      >
+        {rrppCode !== null && <RrppEventLink code={rrppCode} event={event} locale={locale} />}
+      </OrgEventCard>
     );
   };
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-      <header className="flex flex-col gap-2">
-        <Link href="/dashboard" className="text-sm opacity-70 underline">
-          {t("backToDashboard")}
-        </Link>
-        <h1 className="break-words text-2xl font-bold">{org.name}</h1>
-        <div className="flex flex-wrap items-center gap-3">
-          <span className="rounded-full bg-white/10 px-3 py-1 text-xs">{tRoles(role)}</span>
-          {canTeam && (
-            <Link href={`/dashboard/${org.slug}/team`} className="text-sm underline">
-              {tDashboard("manageTeam")}
-            </Link>
-          )}
-          {canSettings && (
-            <Link href={`/dashboard/${org.slug}/settings`} className="text-sm underline">
-              {tDashboard("manageSettings")}
-            </Link>
-          )}
-        </div>
-      </header>
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader
+        title={tShell("events")}
+        subtitle={org.name}
+        actions={canCreateEvent ? newEventLink() : undefined}
+      />
 
       {events === null ? (
-        <p role="alert" className="text-sm text-amber-300">
+        <Banner tone="warning" role="alert">
           {t("loadFailed")}
-        </p>
+        </Banner>
       ) : events.upcoming.length === 0 && events.past.length === 0 ? (
-        <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4">
-          <h2 className="font-semibold">{t("emptyTitle")}</h2>
-          <p className="text-sm opacity-70">{emptyBody}</p>
-          {canCreateEvent && (
-            <Link href={`/dashboard/${org.slug}/events/new`} className="self-start text-sm underline">
-              {t("newEvent")}
-            </Link>
-          )}
-        </section>
+        <EmptyState
+          title={t("emptyTitle")}
+          body={emptyBody}
+          action={canCreateEvent ? newEventLink() : undefined}
+        />
       ) : (
         <>
-          <section className="flex flex-col gap-3">
-            <h2 className="text-xl font-bold">{t("upcomingTitle")}</h2>
-            {canCreateEvent && (
-              <Link href={`/dashboard/${org.slug}/events/new`} className="self-start text-sm underline">
-                {t("newEvent")}
-              </Link>
-            )}
-            {events.upcoming.length === 0 ? (
-              <p className="text-sm opacity-70">{t("noUpcoming")}</p>
-            ) : (
-              <ul className="flex flex-col gap-2">{events.upcoming.map(renderRow)}</ul>
-            )}
-          </section>
-
-          {events.past.length > 0 && (
-            <section className="flex flex-col gap-3">
-              <h2 className="text-xl font-bold">{t("pastTitle")}</h2>
-              <ul className="flex flex-col gap-2">{events.past.map(renderRow)}</ul>
-            </section>
+          <Tabs
+            label={tShell("events")}
+            items={[
+              { href: base, label: t("upcomingTitle"), active: !showPast },
+              { href: `${base}?when=past`, label: t("pastTitle"), active: showPast },
+            ]}
+          />
+          {shown.length === 0 ? (
+            <EmptyState title={showPast ? t("noPast") : t("noUpcoming")} />
+          ) : (
+            <ul className="grid gap-4 sm:grid-cols-2 xl:grid-cols-3">{shown.map(renderCard)}</ul>
           )}
         </>
       )}
