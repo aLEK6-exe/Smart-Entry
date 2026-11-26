@@ -80,6 +80,37 @@ export function readHexTokens(css: string): Map<string, string> {
   return tokens;
 }
 
+function normalizeSelector(selector: string): string {
+  return selector.replace(/\s+/g, " ").trim();
+}
+
+/**
+ * The `--name: #rrggbb;` declarations inside the FIRST rule whose selector is exactly `selector`
+ * (spacing does not matter). This is how the tests read one theme at a time: the legacy values
+ * sit on :root, the light ones on `.theme-app` and the dark ones on
+ * `[data-theme="dark"] .theme-app`. A rule nested in a media query is found by its own selector.
+ * A selector the CSS does not have gives an empty map.
+ */
+export function readBlockHexTokens(css: string, selector: string): Map<string, string> {
+  const wanted = normalizeSelector(selector);
+  const tokens = new Map<string, string>();
+  for (const rule of withoutComments(css).matchAll(/([^{}]+)\{([^{}]*)\}/g)) {
+    const prelude = rule[1] ?? "";
+    // Drop an at-rule statement that sits before the selector (`@import "x";`).
+    const found = normalizeSelector(prelude.slice(prelude.lastIndexOf(";") + 1));
+    if (found !== wanted) continue;
+    for (const match of (rule[2] ?? "").matchAll(/(--[a-z0-9-]+)\s*:\s*(#[0-9a-f]{6})\s*;/gi)) {
+      const name = match[1];
+      const value = match[2];
+      if (name !== undefined && value !== undefined && !tokens.has(name)) {
+        tokens.set(name, value.toLowerCase());
+      }
+    }
+    return tokens;
+  }
+  return tokens;
+}
+
 /** Every `--name: 150ms;` or `--name: 9s;` declaration, in milliseconds. First one wins. */
 export function readTimeTokens(css: string): Map<string, number> {
   const tokens = new Map<string, number>();

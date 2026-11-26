@@ -8,8 +8,10 @@ import {
   contrastRatio,
   mixRgb,
   parseHex,
+  readBlockHexTokens,
   readHexTokens,
   readTimeTokens,
+  relativeLuminance,
   tokenColor,
   toHex,
 } from "./design-tokens";
@@ -57,6 +59,33 @@ describe("contrast helpers", () => {
     expect(readHexTokens(css).get("--a")).toBe("#aabbcc");
     expect(readHexTokens(css).has("--x")).toBe(false);
     expect(readTimeTokens(css).get("--t")).toBe(2000);
+  });
+});
+
+describe("readBlockHexTokens", () => {
+  const css = `@import "x";
+:root { --a: #111111; }
+.theme-app { --a: #AAAAAA; --b: #bbbbbb; /* --c: #cccccc; */ }
+[data-theme="dark"]   .theme-app { --a: #222222; }
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) .theme-app { --a: #333333; }
+}`;
+
+  it("reads only the block of the selector it is asked for", () => {
+    const light = readBlockHexTokens(css, ".theme-app");
+    expect(light.get("--a")).toBe("#aaaaaa");
+    expect(light.get("--b")).toBe("#bbbbbb");
+    expect(light.has("--c")).toBe(false);
+    expect(readBlockHexTokens(css, '[data-theme="dark"] .theme-app').get("--a")).toBe("#222222");
+  });
+
+  it("reads a block nested in a media query, and the rule that follows an at-rule statement", () => {
+    expect(readBlockHexTokens(css, ':root:not([data-theme="light"]) .theme-app').get("--a")).toBe("#333333");
+    expect(readBlockHexTokens(css, ":root").get("--a")).toBe("#111111");
+  });
+
+  it("gives an empty map for a selector the CSS does not have", () => {
+    expect(readBlockHexTokens(css, ".nope").size).toBe(0);
   });
 });
 
