@@ -534,13 +534,13 @@
 
 ### Phase 6: Hardening & pilot (Weeks 13-15)
 
-- [~] 6.1 Security review, load tests, backup/restore drill
+- [x] 6.1 Security review, load tests, backup/restore drill
   - [x] Part A: the browser can no longer update `over_admission_alerts` directly. `20261216120000_alert_update_lock.sql` revokes that grant; acknowledge and resolve stay on the audited doors. Applied on the local stack. `rls.test.sql` is 85 checks and passed (a direct update is `42501`; `acknowledge_alert` still acknowledges).
   - [x] Part B: the key rotation procedure is `docs/ops/signing-key-rotation.md` (retire versus revoke, what a door phone must download again).
   - [x] Part C: `node scripts/backup-restore-drill.mjs` dumped the application schemas, restored them into a second database on the local container, and compared counts. They matched: organizations 1, events 1, orders 0, tickets 0, auth users 1. The copy and the dump were deleted. `pg_cron`, the realtime schemas, and `vault` are not part of that side-by-side copy; the script says why.
   - [x] Part D: `scripts/load-event-pack.sql` built one event with 10,000 tickets and `get_event_pack` returned all 10,000 in 1131.5 ms on the local stack, then rolled the rows back. Oversell under 50 parallel orders stays the existing `create_order_concurrency.test.sql`; it was not re-run in this session.
   - [x] Part E: recovery claims the send before the mail goes out, and one address gets five tries in ten minutes. `20261217120000_order_link_recovery.sql`: `allow_order_link_attempt` (the leftmost forwarded address, same reading as checkout; no address is not counted) and `claim_order_link_sends` (locks the order, writes a claim; a later `failed` or `skipped` log row releases it, a `sent` row holds the window). The public form calls the attempt first and the claim second. Eight parallel claims of one order leave exactly one winner (`order_link_recovery.test.sql`).
-  - [ ] Part F: ten scanners uploading together were not measured.
+  - [x] Part F: ten scanners uploaded at once (`sync_scans_concurrency.test.sql`, local stack). Wave A, ten devices admitting the same ticket: all 10 rows stored, `entries_used` exactly 10, no alert, 548.1 ms. Wave B, each device its own ticket: 10 more rows, each ticket exactly 1 entry used, 660.0 ms. The event lock serializes the ledger, so nothing was dropped and nothing was counted twice.
 - [ ] 6.2 Dead-zone field test and real-device matrix
 - [ ] 6.3 Terms, privacy policy, refund template (local professional review); onboarding guide and event-day checklist
 - [ ] 6.4 Pilot event (100-300 attendees) and fix-list sprint

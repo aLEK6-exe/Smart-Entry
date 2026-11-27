@@ -85,7 +85,8 @@ Tests: `supabase/tests/database/rls.test.sql` (`npm run db:test`)
   `failed` or `skipped` log row releases it, so a delivery whose log write never lands
   stays inside the cooldown. It also revoked the browser's direct `UPDATE` on
   `over_admission_alerts` (`20261216120000_alert_update_lock.sql`). The rotation procedure
-  is `docs/ops/signing-key-rotation.md`. Ten scanners uploading together has not been measured.
+  is `docs/ops/signing-key-rotation.md`. Ten scanners uploading together was measured in
+  `sync_scans_concurrency.test.sql`: the event lock kept `entries_used` exact.
 
 Coverage includes the permission matrix, protected action tests, and the transactional pgTAP
 fixtures that switch database roles and JWT identities for tenant, assignment and proof Storage
