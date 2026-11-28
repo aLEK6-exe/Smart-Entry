@@ -732,18 +732,21 @@ select is(private.clean_one_line(null), null, 'null stays null (the caller decid
 -- ---------------------------------------------------------------------------
 -- The audit log of this file, in general: ids and field names only, never values
 -- ---------------------------------------------------------------------------
+-- "created_at = now()" means "written by this file": now() is the transaction's own time, every
+-- audit row takes it as its default, and this file is one transaction. Without it these
+-- assertions read the whole table, and fail on a database that already holds data.
 select is((select count(*) from public.audit_log where action in ('ticket_type.created', 'ticket_type.deleted')
-             and (select array_agg(kk.name order by kk.name) from jsonb_object_keys(metadata) as kk(name)) is distinct from array['event_id', 'ticket_type_id']), 0::bigint,
+             and created_at = now() and (select array_agg(kk.name order by kk.name) from jsonb_object_keys(metadata) as kk(name)) is distinct from array['event_id', 'ticket_type_id']), 0::bigint,
   'every ticket_type.created and ticket_type.deleted entry holds exactly the keys event_id and ticket_type_id');
 select is((select count(*) from public.audit_log where action = 'ticket_type.updated'
-             and (select array_agg(kk.name) from jsonb_object_keys(metadata) as kk(name)) is distinct from array['changed']), 0::bigint,
+             and created_at = now() and (select array_agg(kk.name) from jsonb_object_keys(metadata) as kk(name)) is distinct from array['changed']), 0::bigint,
   'every ticket_type.updated entry holds exactly the key changed');
 select is((select count(*) from public.audit_log a, jsonb_array_elements_text(a.metadata -> 'changed') as f(field)
-            where a.action = 'ticket_type.updated' and f.field not in ('name', 'description', 'price_minor', 'quantity')), 0::bigint,
+            where a.action = 'ticket_type.updated' and a.created_at = now() and f.field not in ('name', 'description', 'price_minor', 'quantity')), 0::bigint,
   'and what it lists is only ever one of the four field names');
-select is((select count(*) from public.audit_log where action like 'ticket_type.%' and metadata::text ~* '(gold|alpha|beta|early|temp|stock|front|manager)'), 0::bigint,
+select is((select count(*) from public.audit_log where action like 'ticket_type.%' and created_at = now() and metadata::text ~* '(gold|alpha|beta|early|temp|stock|front|manager)'), 0::bigint,
   'no ticket type name or description reached the audit log');
-select is((select count(*) from public.audit_log where action like 'ticket_type.%' and (actor_id is null or org_id is null or event_id is null or entity <> 'ticket_type' or entity_id is null)), 0::bigint,
+select is((select count(*) from public.audit_log where action like 'ticket_type.%' and created_at = now() and (actor_id is null or org_id is null or event_id is null or entity <> 'ticket_type' or entity_id is null)), 0::bigint,
   'every ticket type audit entry has an actor, an organization, an event, entity ticket_type and an entity id');
 
 select * from finish();

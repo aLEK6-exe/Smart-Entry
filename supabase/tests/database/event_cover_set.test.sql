@@ -162,7 +162,10 @@ select throws_ok($$select public.set_event_cover(current_setting('cvs.draft')::u
 reset role;
 select is((select cover_image_path from public.events where id = current_setting('cvs.draft')::uuid), null,
   'after the refusals the draft event still has no cover');
-select is((select count(*) from public.audit_log where action = 'event.cover_changed'), 0::bigint,
+-- "created_at = now()" means "written by this file": now() is the transaction's own time, every
+-- audit row takes it as its default, and this file is one transaction. Without it these
+-- assertions read the whole table, and fail on a database that already holds data.
+select is((select count(*) from public.audit_log where action = 'event.cover_changed' and created_at = now()), 0::bigint,
   'after the refusals there is no cover audit entry');
 
 -- ---------------------------------------------------------------------------
@@ -252,7 +255,7 @@ select is((select cover_image_path from public.events where id = current_setting
   'the sales_closed event stored its cover');
 
 -- The log never holds a path, and the call touches nothing but the cover
-select ok(not exists (select 1 from public.audit_log where action = 'event.cover_changed' and metadata::text like '%/%'),
+select ok(not exists (select 1 from public.audit_log where action = 'event.cover_changed' and created_at = now() and metadata::text like '%/%'),
   'no cover audit entry contains a path');
 select ok((select title = 'Draft Night' and slug = 'pgtap-cvs-draft' and status = 'draft' and org_id = '00000000-0000-0000-0000-0000000000a0'
     from public.events where id = current_setting('cvs.draft')::uuid),

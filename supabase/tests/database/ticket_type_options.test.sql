@@ -286,10 +286,13 @@ select throws_ok($$update public.ticket_types set is_active = false where id = '
 reset role;
 
 -- The audit log: ids and field names only.
-select is((select count(*) from public.audit_log where action = 'ticket_type.updated' and (select array_agg(kk.name) from jsonb_object_keys(metadata) as kk(name)) is distinct from array['changed']), 0::bigint, 'every ticket_type.updated entry holds exactly the key changed');
-select is((select count(*) from public.audit_log a, jsonb_array_elements_text(a.metadata -> 'changed') as f(field) where a.action = 'ticket_type.updated' and f.field not in ('sale_starts_at', 'sale_ends_at', 'min_per_order', 'max_per_order', 'visibility', 'perk_label')), 0::bigint, 'and what it lists is only ever one of the six option field names');
-select is((select count(*) from public.audit_log where action like 'ticket_type.%' and metadata::text ~* '(vip|free|drink|2027|link_only|rrpp_only|alpha|beta|gamma)'), 0::bigint, 'no value reached the audit log');
-select is((select count(*) from public.audit_log where action = 'ticket_type.updated' and (actor_id is null or org_id is null or event_id is null or entity <> 'ticket_type' or entity_id is null)), 0::bigint, 'every entry has an actor, an organization, an event, entity ticket_type and an entity id');
+-- "created_at = now()" means "written by this file": now() is the transaction's own time, every
+-- audit row takes it as its default, and this file is one transaction. Without it these
+-- assertions read the whole table, and fail on a database that already holds data.
+select is((select count(*) from public.audit_log where action = 'ticket_type.updated' and created_at = now() and (select array_agg(kk.name) from jsonb_object_keys(metadata) as kk(name)) is distinct from array['changed']), 0::bigint, 'every ticket_type.updated entry holds exactly the key changed');
+select is((select count(*) from public.audit_log a, jsonb_array_elements_text(a.metadata -> 'changed') as f(field) where a.action = 'ticket_type.updated' and a.created_at = now() and f.field not in ('sale_starts_at', 'sale_ends_at', 'min_per_order', 'max_per_order', 'visibility', 'perk_label')), 0::bigint, 'and what it lists is only ever one of the six option field names');
+select is((select count(*) from public.audit_log where action like 'ticket_type.%' and created_at = now() and metadata::text ~* '(vip|free|drink|2027|link_only|rrpp_only|alpha|beta|gamma)'), 0::bigint, 'no value reached the audit log');
+select is((select count(*) from public.audit_log where action = 'ticket_type.updated' and created_at = now() and (actor_id is null or org_id is null or event_id is null or entity <> 'ticket_type' or entity_id is null)), 0::bigint, 'every entry has an actor, an organization, an event, entity ticket_type and an entity id');
 
 select * from finish();
 rollback;
