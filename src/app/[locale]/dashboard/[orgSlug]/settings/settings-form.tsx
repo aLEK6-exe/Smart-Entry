@@ -1,7 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useId, useState } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Textarea } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
 import {
   BANK_DETAIL_MAX,
   orgSettingsErrorField,
@@ -13,9 +17,6 @@ import {
 import { updateOrganizationSettings } from "./actions";
 import type { SettingsState } from "./types";
 
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
-
 const IDLE: SettingsState = { status: "idle" };
 
 // The limit a "too long" message names. Only the four bank fields have one; for every other
@@ -24,31 +25,6 @@ function limitFor(field: OrgSettingsErrorField | null): number {
   return field === "bank" || field === "holder" || field === "account" || field === "notes"
     ? BANK_DETAIL_MAX[field]
     : 0;
-}
-
-function Field({
-  label,
-  help,
-  error,
-  children,
-}: {
-  label: string;
-  help?: string;
-  error?: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex flex-col gap-2 text-sm">
-      <span className="opacity-70">{label}</span>
-      {children}
-      {help && <span className="text-xs opacity-60">{help}</span>}
-      {error && (
-        <span role="alert" className="text-sm text-amber-300">
-          {error}
-        </span>
-      )}
-    </label>
-  );
 }
 
 /**
@@ -73,6 +49,8 @@ export function SettingsForm({
 }) {
   const t = useTranslations("Settings");
   const [values, setValues] = useState<OrgSettings>(initial);
+  const orgHeadingId = useId();
+  const bankHeadingId = useId();
 
   // After a save the fields show the cleaned values that were stored (extra spaces gone, currency
   // in capitals), so what is on screen is what the database holds.
@@ -92,133 +70,135 @@ export function SettingsForm({
     setValues((current) => ({ ...current, bankDetails: { ...current.bankDetails, [field]: value } }));
 
   const errorField = state.status === "error" ? orgSettingsErrorField(state.error) : null;
-  const errorText = (field: OrgSettingsErrorField): string | null =>
+  const errorText = (field: OrgSettingsErrorField): string | undefined =>
     state.status === "error" && errorField === field
       ? t(`errors.${state.error}`, { max: limitFor(field) })
-      : null;
+      : undefined;
   const formError = state.status === "error" && errorField === null ? state.error : null;
   // "Saved" is shown only while the form still matches what was saved: any edit hides it.
   const saved = state.status === "saved" && sameOrgSettings(values, state.settings);
 
   return (
-    <form action={action} className="flex flex-col gap-8">
+    <form action={action} className="flex w-full max-w-2xl flex-col gap-6">
       <input type="hidden" name="orgId" value={orgId} />
 
-      <section className="flex flex-col gap-4">
-        <h2 className="text-xl font-bold">{t("orgTitle")}</h2>
+      <Surface as="section" aria-labelledby={orgHeadingId} className="flex flex-col gap-5">
+        <h2 id={orgHeadingId} className="font-display text-lg font-semibold text-fg">
+          {t("orgTitle")}
+        </h2>
 
-        <Field label={t("nameLabel")} error={errorText("name")}>
-          <input
-            name="name"
-            value={values.name}
-            onChange={(event) => setName(event.target.value)}
-            required
-            autoComplete="off"
-            aria-invalid={errorField === "name" ? true : undefined}
-            className={input}
-          />
+        <Field label={t("nameLabel")} error={errorText("name")} required>
+          {(control) => (
+            <Input
+              {...control}
+              name="name"
+              value={values.name}
+              onChange={(event) => setName(event.target.value)}
+              autoComplete="off"
+            />
+          )}
         </Field>
 
         {/* Shown, never sent: the short address is fixed once the organization exists. */}
-        <Field label={t("slugLabel")} help={t("slugHelp")}>
-          <input readOnly value={slug} className={`${input} font-mono opacity-70`} />
+        <Field label={t("slugLabel")} hint={t("slugHelp")}>
+          {(control) => <Input {...control} readOnly value={slug} className="font-mono text-fg-muted" />}
         </Field>
 
-        <Field label={t("currencyLabel")} help={t("currencyHelp")} error={errorText("currency")}>
-          <input
-            name="defaultCurrency"
-            value={values.defaultCurrency}
-            onChange={(event) => setCurrency(event.target.value)}
-            required
-            autoComplete="off"
-            autoCapitalize="characters"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={errorField === "currency" ? true : undefined}
-            // Capitals are only shown here. The text is upper-cased when it is saved, after its
-            // shape is checked (upper-casing first would let a letter like "ß" turn into "SS").
-            className={`${input} font-mono uppercase`}
-          />
+        <Field label={t("currencyLabel")} hint={t("currencyHelp")} error={errorText("currency")} required>
+          {(control) => (
+            <Input
+              {...control}
+              name="defaultCurrency"
+              value={values.defaultCurrency}
+              onChange={(event) => setCurrency(event.target.value)}
+              autoComplete="off"
+              autoCapitalize="characters"
+              autoCorrect="off"
+              spellCheck={false}
+              // Capitals are only shown here. The text is upper-cased when it is saved, after its
+              // shape is checked (upper-casing first would let a letter like "ß" turn into "SS").
+              className="font-mono uppercase sm:max-w-40"
+            />
+          )}
         </Field>
-      </section>
+      </Surface>
 
-      <section className="flex flex-col gap-4">
+      <Surface as="section" aria-labelledby={bankHeadingId} className="flex flex-col gap-5">
         <div>
-          <h2 className="text-xl font-bold">{t("bankTitle")}</h2>
-          <p className="mt-1 text-sm opacity-70">{t("bankBody")}</p>
+          <h2 id={bankHeadingId} className="font-display text-lg font-semibold text-fg">
+            {t("bankTitle")}
+          </h2>
+          <p className="mt-1 font-body text-sm text-fg-muted">{t("bankBody")}</p>
         </div>
 
         <Field label={t("bankLabel")} error={errorText("bank")}>
-          <input
-            name="bank"
-            value={values.bankDetails.bank}
-            onChange={(event) => setBank("bank", event.target.value)}
-            autoComplete="off"
-            aria-invalid={errorField === "bank" ? true : undefined}
-            className={input}
-          />
+          {(control) => (
+            <Input
+              {...control}
+              name="bank"
+              value={values.bankDetails.bank}
+              onChange={(event) => setBank("bank", event.target.value)}
+              autoComplete="off"
+            />
+          )}
         </Field>
 
         <Field label={t("holderLabel")} error={errorText("holder")}>
-          <input
-            name="holder"
-            value={values.bankDetails.holder}
-            onChange={(event) => setBank("holder", event.target.value)}
-            autoComplete="off"
-            aria-invalid={errorField === "holder" ? true : undefined}
-            className={input}
-          />
+          {(control) => (
+            <Input
+              {...control}
+              name="holder"
+              value={values.bankDetails.holder}
+              onChange={(event) => setBank("holder", event.target.value)}
+              autoComplete="off"
+            />
+          )}
         </Field>
 
-        <Field label={t("accountLabel")} help={t("accountHelp")} error={errorText("account")}>
-          <input
-            name="account"
-            value={values.bankDetails.account}
-            onChange={(event) => setBank("account", event.target.value)}
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            aria-invalid={errorField === "account" ? true : undefined}
-            className={input}
-          />
+        <Field label={t("accountLabel")} hint={t("accountHelp")} error={errorText("account")}>
+          {(control) => (
+            <Input
+              {...control}
+              name="account"
+              value={values.bankDetails.account}
+              onChange={(event) => setBank("account", event.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          )}
         </Field>
 
-        <Field label={t("notesLabel")} help={t("notesHelp")} error={errorText("notes")}>
-          <textarea
-            name="notes"
-            value={values.bankDetails.notes}
-            onChange={(event) => setBank("notes", event.target.value)}
-            rows={4}
-            aria-invalid={errorField === "notes" ? true : undefined}
-            className={`${input} resize-y`}
-          />
+        <Field label={t("notesLabel")} hint={t("notesHelp")} error={errorText("notes")}>
+          {(control) => (
+            <Textarea
+              {...control}
+              name="notes"
+              value={values.bankDetails.notes}
+              onChange={(event) => setBank("notes", event.target.value)}
+              rows={4}
+            />
+          )}
         </Field>
 
-        <p className="text-xs opacity-60">{t("bankWarning")}</p>
-      </section>
+        <Banner tone="info">{t("bankWarning")}</Banner>
+      </Surface>
 
       {formError && (
-        <p role="alert" className="text-sm text-amber-300">
+        <Banner tone="danger" role="alert">
           {t(`errors.${formError}`)}
-        </p>
+        </Banner>
       )}
       {saved && (
-        <p
-          role="status"
-          className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm"
-        >
+        <Banner tone="success" role="status">
           {t("saved")}
-        </p>
+        </Banner>
       )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60"
-      >
-        {pending ? t("saving") : t("save")}
-      </button>
+      <Button type="submit" loading={pending} className="w-full sm:w-auto sm:self-start">
+        {t("save")}
+      </Button>
     </form>
   );
 }

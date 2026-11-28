@@ -39,11 +39,11 @@ export function CommissionRuleForm({ orgId, memberId, email, defaultCurrency, ru
   }
 
   return (
-    <details className="rounded-ui-md border border-line p-3">
-      <summary className="min-h-11 cursor-pointer content-center break-words text-sm focus-visible:outline-2 focus-visible:outline-neon-cyan">
+    <details className="rounded-ui-sm border border-line bg-surface-2 px-3">
+      <summary className="min-h-11 cursor-pointer content-center rounded-ui-sm font-body text-sm font-medium break-words text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
         {t("current", { rule: current })}
       </summary>
-      <form action={action} className="mt-2 flex flex-col gap-3">
+      <form action={action} className="mt-1 flex flex-col gap-3 pb-3">
         <input name="orgId" value={orgId} type="hidden" />
         <input name="memberId" value={memberId} type="hidden" />
         <Field label={t("kindLabel")}>
@@ -90,12 +90,20 @@ export function CommissionRuleForm({ orgId, memberId, email, defaultCurrency, ru
             )}
           </Field>
         )}
-        <p className="text-sm text-fg-muted">{t("approvalHint")}</p>
+        <p className="font-body text-sm text-fg-muted">{t("approvalHint")}</p>
         <Button type="submit" variant="secondary" loading={pending} className="self-start">
           {t("save")}
         </Button>
-        {state.status === "error" && <p role="alert" className="text-sm text-danger">{t(`errors.${state.error}`)}</p>}
-        {state.status === "saved" && <p role="status" className="text-sm text-fg-muted">{t("saved")}</p>}
+        {state.status === "error" && (
+          <p role="alert" className="font-body text-sm font-medium text-danger">
+            {t(`errors.${state.error}`)}
+          </p>
+        )}
+        {state.status === "saved" && (
+          <p role="status" className="font-body text-sm font-medium text-success">
+            {t("saved")}
+          </p>
+        )}
       </form>
     </details>
   );

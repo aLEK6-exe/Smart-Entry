@@ -2,7 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useId, useState, type ChangeEvent, type ReactNode } from "react";
+import { useActionState, useState, type ChangeEvent } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/field";
 import {
   PERK_LABEL_MAX,
   PER_ORDER_MIN,
@@ -16,10 +19,6 @@ import {
 import { TICKET_QUANTITY_MAX } from "@/lib/ticket-types";
 import { updateTicketTypeOptions } from "./actions";
 import type { TicketTypeOptionsState } from "./types";
-
-const inputBase =
-  "rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
-const input = `w-full ${inputBase}`;
 
 const IDLE: TicketTypeOptionsState = { status: "idle" };
 
@@ -60,34 +59,10 @@ function errorValues(error: TicketTypeOptionsError): Record<string, string | num
 const errorKey = (error: TicketTypeOptionsError): string =>
   error === "direction_invalid" ? "generic" : error;
 
-function Field({
-  label,
-  help,
-  error,
-  children,
-}: {
-  label: string;
-  help?: string;
-  error?: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex flex-col gap-2 text-sm">
-      <span className="opacity-70">{label}</span>
-      {children}
-      {help && <span className="text-xs opacity-60">{help}</span>}
-      {error && (
-        <span role="alert" className="text-sm text-amber-300">
-          {error}
-        </span>
-      )}
-    </label>
-  );
-}
-
 // A date and time input with the EVENT'S timezone name beside it and a Clear button (some phones
 // give a datetime-local input no way to empty it, and empty is how a side of the window is removed).
-// It is not a <label> around the input because it holds a button.
+// The shared Field's label sits above the control and never around it, so the button is not inside
+// a label. On a phone the timezone name and the button wrap under the input.
 function DateField({
   label,
   name,
@@ -105,41 +80,29 @@ function DateField({
   onClear: () => void;
   clearText: string;
   timezone: string;
-  error: string | null;
+  error: string | undefined;
 }) {
-  const id = useId();
   return (
-    <div className="flex flex-col gap-2 text-sm">
-      <label htmlFor={id} className="opacity-70">
-        {label}
-      </label>
-      <span className="flex flex-wrap items-center gap-2">
-        <input
-          id={id}
-          type="datetime-local"
-          name={name}
-          value={value}
-          onChange={onChange}
-          aria-invalid={error ? true : undefined}
-          className={`${inputBase} min-w-0 grow basis-56`}
-        />
-        <span className="break-all text-xs font-semibold opacity-80">{timezone}</span>
-        {value !== "" && (
-          <button
-            type="button"
-            onClick={onClear}
-            className="shrink-0 rounded-lg bg-white/10 px-3 py-2 text-sm"
-          >
-            {clearText}
-          </button>
-        )}
-      </span>
-      {error && (
-        <span role="alert" className="text-sm text-amber-300">
-          {error}
-        </span>
+    <Field label={label} error={error}>
+      {(control) => (
+        <div className="flex flex-wrap items-center gap-2">
+          <Input
+            {...control}
+            type="datetime-local"
+            name={name}
+            value={value}
+            onChange={onChange}
+            className="min-w-0 grow basis-56"
+          />
+          <span className="font-body text-sm font-semibold break-all text-fg-muted">{timezone}</span>
+          {value !== "" && (
+            <Button variant="secondary" onClick={onClear} className="shrink-0">
+              {clearText}
+            </Button>
+          )}
+        </div>
       )}
-    </div>
+    </Field>
   );
 }
 
@@ -207,20 +170,20 @@ export function TicketTypeOptionsForm({
   };
 
   const errorField = state.status === "error" ? ticketTypeOptionsErrorField(state.error) : null;
-  const errorText = (field: TicketTypeOptionsField): string | null =>
+  const errorText = (field: TicketTypeOptionsField): string | undefined =>
     state.status === "error" && errorField === field
       ? t(`errors.${errorKey(state.error)}`, errorValues(state.error))
-      : null;
+      : undefined;
   const formError = state.status === "error" && errorField === null ? state.error : null;
   const saved = state.status === "saved" && savedForm !== null && sameForm(form, savedForm);
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form action={formAction} className="flex flex-col gap-5">
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="ticketTypeId" value={ticketTypeId} />
 
-      <p className="text-xs opacity-60">{t("saleHelp")}</p>
+      <p className="font-body text-sm text-fg-muted">{t("saleHelp")}</p>
 
       <DateField
         label={t("saleStartsLabel")}
@@ -245,112 +208,98 @@ export function TicketTypeOptionsForm({
 
       <Field
         label={t("minPerOrderLabel")}
-        help={t("minPerOrderHelp", { min: PER_ORDER_MIN, max: TICKET_QUANTITY_MAX })}
+        hint={t("minPerOrderHelp", { min: PER_ORDER_MIN, max: TICKET_QUANTITY_MAX })}
         error={errorText("minPerOrder")}
       >
-        <input
-          type="text"
-          name="minPerOrder"
-          inputMode="numeric"
-          value={form.minPerOrder}
-          onChange={setText("minPerOrder")}
-          autoComplete="off"
-          aria-invalid={errorField === "minPerOrder" ? true : undefined}
-          className={input}
-        />
+        {(control) => (
+          <Input
+            {...control}
+            type="text"
+            name="minPerOrder"
+            inputMode="numeric"
+            value={form.minPerOrder}
+            onChange={setText("minPerOrder")}
+            autoComplete="off"
+          />
+        )}
       </Field>
 
       <Field
         label={t("maxPerOrderLabel")}
-        help={t("maxPerOrderHelp", { max: TICKET_QUANTITY_MAX })}
+        hint={t("maxPerOrderHelp", { max: TICKET_QUANTITY_MAX })}
         error={errorText("maxPerOrder")}
       >
-        <input
-          type="text"
-          name="maxPerOrder"
-          inputMode="numeric"
-          value={form.maxPerOrder}
-          onChange={setText("maxPerOrder")}
-          autoComplete="off"
-          aria-invalid={errorField === "maxPerOrder" ? true : undefined}
-          className={input}
-        />
+        {(control) => (
+          <Input
+            {...control}
+            type="text"
+            name="maxPerOrder"
+            inputMode="numeric"
+            value={form.maxPerOrder}
+            onChange={setText("maxPerOrder")}
+            autoComplete="off"
+          />
+        )}
       </Field>
 
       <Field
         label={t("visibilityLabel")}
-        help={t(`visibilityHelp.${form.visibility}`)}
+        hint={t(`visibilityHelp.${form.visibility}`)}
         error={errorText("visibility")}
       >
-        <select
-          name="visibility"
-          value={form.visibility}
-          onChange={setVisibility}
-          aria-invalid={errorField === "visibility" ? true : undefined}
-          className={input}
-        >
-          {TICKET_VISIBILITIES.map((visibility) => (
-            <option key={visibility} value={visibility}>
-              {t(`visibilityWord.${visibility}`)}
-            </option>
-          ))}
-        </select>
+        {(control) => (
+          <Select {...control} name="visibility" value={form.visibility} onChange={setVisibility}>
+            {TICKET_VISIBILITIES.map((visibility) => (
+              <option key={visibility} value={visibility}>
+                {t(`visibilityWord.${visibility}`)}
+              </option>
+            ))}
+          </Select>
+        )}
       </Field>
 
       <Field
         label={t("perkLabelLabel")}
-        help={t("perkLabelHelp", { max: PERK_LABEL_MAX })}
+        hint={t("perkLabelHelp", { max: PERK_LABEL_MAX })}
         error={errorText("perkLabel")}
       >
-        <input
-          type="text"
-          name="perkLabel"
-          value={form.perkLabel}
-          onChange={setText("perkLabel")}
-          autoComplete="off"
-          aria-invalid={errorField === "perkLabel" ? true : undefined}
-          className={input}
-        />
+        {(control) => (
+          <Input
+            {...control}
+            type="text"
+            name="perkLabel"
+            value={form.perkLabel}
+            onChange={setText("perkLabel")}
+            autoComplete="off"
+          />
+        )}
       </Field>
 
       {formError && (
-        <div role="alert" className="flex flex-col gap-2 text-sm text-amber-300">
-          <p>{t(`errors.${errorKey(formError)}`, errorValues(formError))}</p>
+        <div role="alert" className="flex flex-col gap-3">
+          <Banner tone="danger">{t(`errors.${errorKey(formError)}`, errorValues(formError))}</Banner>
           {isStale(formError) && (
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="self-start rounded-lg bg-white/10 px-3 py-2 text-white"
-            >
+            <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
               {t("refreshButton")}
-            </button>
+            </Button>
           )}
         </div>
       )}
       {saved && (
-        <p
-          role="status"
-          className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm"
-        >
+        <Banner tone="success" role="status">
           {t("saved")}
-        </p>
+        </Banner>
       )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60"
-      >
-        {pending ? t("saving") : t("saveButton")}
-      </button>
-      <button
-        type="button"
-        onClick={onClose}
-        disabled={pending}
-        className="w-full rounded-xl border border-white/20 px-4 py-3 text-base font-semibold disabled:opacity-60"
-      >
-        {saved ? t("closeButton") : t("cancelButton")}
-      </button>
+      {/* Full width and stacked on a phone, side by side from the sm breakpoint. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Button type="submit" loading={pending}>
+          {t("saveButton")}
+        </Button>
+        <Button variant="secondary" onClick={onClose} disabled={pending}>
+          {saved ? t("closeButton") : t("cancelButton")}
+        </Button>
+      </div>
     </form>
   );
 }

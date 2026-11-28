@@ -3,13 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Field, Textarea } from "@/components/ui/field";
 import { voidOrder } from "./actions";
 import type { VoidActionState } from "./types";
 
 const IDLE: VoidActionState = { status: "idle" };
-
-const textarea =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
 
 // The message under a failed press, the reviews' ErrorNote shape: a STALE press keeps the row on
 // screen so the message can be read, and re-reads by hand with a button — never automatically.
@@ -34,16 +33,12 @@ function VoidErrorNote({ state }: { state: VoidActionState }) {
     state.error === "order_not_found" ||
     state.error === "void_not_allowed";
   return (
-    <div role="alert" className="flex flex-col gap-2 text-sm text-amber-300">
+    <div role="alert" className="flex flex-col gap-2 font-body text-sm font-medium text-danger">
       <p>{t(`errors.${state.error}`)}</p>
       {stale && (
-        <button
-          type="button"
-          onClick={() => router.refresh()}
-          className="self-start rounded-lg bg-white/10 px-3 py-2 text-white"
-        >
+        <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
           {t("refresh")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -73,13 +68,9 @@ export function VoidControl({
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="self-start rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold"
-      >
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         {t("voidButton")}
-      </button>
+      </Button>
     );
   }
 
@@ -99,43 +90,38 @@ function VoidForm({
 }) {
   const t = useTranslations("Orders");
   const [state, action, pending] = useActionState(voidOrder, IDLE);
+  // A reason that is too long is said under the textarea it is about (Field marks the control
+  // invalid); every other refusal goes under the buttons.
+  const reasonTooLong = state.status === "error" && state.error === "reason_too_long";
 
   return (
-    <form action={action} className="flex flex-col gap-3 rounded-xl border border-white/15 p-3">
+    <form
+      action={action}
+      className="flex w-full flex-col gap-3 rounded-ui-md border border-danger bg-danger-soft p-4 text-fg"
+    >
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="orderId" value={orderId} />
-      <p className="text-sm">{t("voidConfirmBody")}</p>
-      <label className="flex flex-col gap-2 text-sm">
-        <span className="opacity-70">{t("voidReasonLabel")}</span>
-        <textarea
-          name="reason"
-          rows={3}
-          aria-invalid={state.status === "error" && state.error === "reason_too_long"}
-          placeholder={t("voidReasonPlaceholder")}
-          className={textarea}
-        />
-      </label>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold disabled:opacity-60"
-        >
-          {pending ? t("voiding") : t("confirmVoid")}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={pending}
-          className="rounded-xl bg-white/10 px-4 py-2 text-sm disabled:opacity-60"
-        >
+      <p className="font-body text-sm font-medium">{t("voidConfirmBody")}</p>
+      <Field
+        label={t("voidReasonLabel")}
+        error={reasonTooLong ? t("errors.reason_too_long") : undefined}
+      >
+        {(control) => (
+          <Textarea {...control} name="reason" rows={3} placeholder={t("voidReasonPlaceholder")} />
+        )}
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="danger" loading={pending}>
+          {t("confirmVoid")}
+        </Button>
+        <Button variant="ghost" onClick={onCancel} disabled={pending}>
           {t("cancel")}
-        </button>
+        </Button>
       </div>
-      <VoidErrorNote state={state} />
+      {!reasonTooLong && <VoidErrorNote state={state} />}
       {state.status === "idle" && state.ok !== undefined && (
-        <p role="status" className="text-sm text-emerald-300">
+        <p role="status" className="font-body text-sm font-medium text-success">
           {t("voidedOk")}
         </p>
       )}

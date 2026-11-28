@@ -5,7 +5,6 @@ import { LocaleSwitch } from "@/components/ui/locale-switch";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Link } from "@/i18n/navigation";
 import { signOut } from "../actions";
-import { MigratedScope } from "./migrated-scope";
 import { loadOrgContext } from "./org-context";
 import { orgNavItems } from "./shell-nav";
 
@@ -75,11 +74,23 @@ export default async function OrgLayout({
     <AppShell
       navLabel={t("nav")}
       menuLabel={t("menu")}
+      moreLabel={t("more")}
       brand={brand}
-      items={orgNavItems(org.slug, role, { events: t("events"), team: t("team"), settings: t("settings") })}
+      items={orgNavItems(org.slug, role, {
+        overview: t("overview"),
+        events: t("events"),
+        orders: t("orders"),
+        tickets: t("tickets"),
+        analytics: t("analytics"),
+        team: t("team"),
+        settings: t("settings"),
+      })}
       footer={footer}
     >
-      <MigratedScope>{children}</MigratedScope>
+      {/* Every page under the shell is Daylight (rollout step 4), so the content opts in here,
+          once, with the page background and the body font. TEMPORARY like the class itself:
+          when the last area of the product is migrated the scope moves to :root. */}
+      <div className="theme-app flex min-h-full flex-1 flex-col bg-page font-body text-fg">{children}</div>
     </AppShell>
   );
 }

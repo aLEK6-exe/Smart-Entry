@@ -2,17 +2,19 @@
 
 import { useTranslations } from "next-intl";
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
 import { COVER_ACCEPT, COVER_MAX_MB, earlyCoverFileError } from "@/lib/event-cover";
 import { removeEventCover, uploadEventCover } from "./cover-actions";
 import type { CoverState } from "./cover-types";
 
 const IDLE: CoverState = { status: "idle" };
 
-// Same look as the other buttons and inputs of the dashboard forms.
-const primaryButton =
-  "rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60";
-const secondaryButton =
-  "rounded-xl border border-white/20 px-4 py-3 text-base font-semibold disabled:opacity-60";
+// The browser's own "choose a file" button inside the shared Input, as a small quiet button.
+const FILE_INPUT =
+  "file:mr-3 file:cursor-pointer file:rounded-ui-sm file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:font-body file:text-sm file:font-semibold file:text-fg";
 
 // The preview is its own component so that `key={url}` gives every new cover a fresh "could not
 // load" state: a failure of the old picture must not hide the new one.
@@ -22,9 +24,9 @@ function CoverPreview({ url }: { url: string }) {
 
   if (broken) {
     return (
-      <p role="status" className="rounded-xl border border-white/15 p-4 text-sm opacity-70">
+      <Banner tone="warning" role="status">
         {t("coverPreviewFailed")}
-      </p>
+      </Banner>
     );
   }
   return (
@@ -35,17 +37,17 @@ function CoverPreview({ url }: { url: string }) {
       src={url}
       alt={t("coverAlt")}
       onError={() => setBroken(true)}
-      className="max-h-64 w-full rounded-xl bg-white/5 object-contain"
+      className="max-h-64 min-h-24 w-full rounded-ui-sm border border-line bg-surface-2 object-contain"
     />
   );
 }
 
 /**
- * The cover image of an event, shown ABOVE the main form and separate from it: the cover saves at
- * once, the Save button of the form below does not touch it, and uploading does not touch what is
- * typed in the form (the form keeps its own state). The picture shown is always the stored one:
- * after every change the server refreshes the page and sends the new address, so nothing here
- * guesses what was saved.
+ * The cover image of an event, a card of its own, shown BEFORE the main form (above it on a phone,
+ * beside it on desktop) and separate from it: the cover saves at once, the Save button of the form
+ * does not touch it, and uploading does not touch what is typed in the form (the form keeps its
+ * own state). The picture shown is always the stored one: after every change the server refreshes
+ * the page and sends the new address, so nothing here guesses what was saved.
  *
  * The file is checked early, as soon as it is chosen, from what the browser reports (size and
  * type), so a 6 MB photo is never sent. The server checks again, by the first bytes of the file,
@@ -112,75 +114,72 @@ export function CoverSection({
   };
 
   return (
-    <section className="flex flex-col gap-4 rounded-xl border border-white/15 p-4">
-      <header className="flex flex-col gap-1">
-        <h2 className="text-lg font-bold">{t("coverTitle")}</h2>
-        <p className="text-xs opacity-60">{t("coverHelp", { max: COVER_MAX_MB })}</p>
-        <p className="text-xs opacity-60">{t("coverSavesAtOnce")}</p>
-      </header>
+    <Surface as="section" aria-labelledby="cover-heading" className="flex flex-col gap-4">
+      <div>
+        <h2 id="cover-heading" className="font-display text-lg font-semibold text-fg">
+          {t("coverTitle")}
+        </h2>
+        <p className="mt-1 font-body text-sm text-fg-muted">{t("coverSavesAtOnce")}</p>
+      </div>
 
       {coverUrl ? (
         <CoverPreview key={coverUrl} url={coverUrl} />
       ) : (
-        <p className="rounded-xl border border-dashed border-white/20 p-4 text-sm opacity-70">
+        <p className="rounded-ui-sm border border-dashed border-line-strong p-4 font-body text-sm text-fg-muted">
           {t("coverEmpty")}
         </p>
       )}
 
-      <label className="flex flex-col gap-2 text-sm">
-        <span className="opacity-70">{t("coverFileLabel")}</span>
-        <input
-          ref={fileInput}
-          type="file"
-          accept={COVER_ACCEPT}
-          onChange={onChoose}
-          disabled={pending}
-          aria-invalid={state.status === "error" ? true : undefined}
-          className="w-full rounded-xl border border-white/20 bg-white/5 px-3 py-3 text-sm file:mr-3 file:rounded-lg file:border-0 file:bg-white/10 file:px-3 file:py-2 file:text-sm file:font-semibold file:text-white disabled:opacity-60"
-        />
-      </label>
-
-      <div className="flex flex-wrap gap-3">
-        <button type="button" onClick={() => send("upload")} disabled={pending} className={primaryButton}>
-          {pending && doing === "upload"
-            ? t("coverUploading")
-            : hasCover
-              ? t("coverReplace")
-              : t("coverUpload")}
-        </button>
-        {hasCover && (
-          <button
-            type="button"
-            onClick={() => send("remove")}
+      {/* The one control of the card, so whatever goes wrong (the file, the upload, the removal)
+          is said right under it. */}
+      <Field
+        label={t("coverFileLabel")}
+        hint={t("coverHelp", { max: COVER_MAX_MB })}
+        error={
+          state.status === "error"
+            ? t(`coverErrors.${state.error}`, { max: COVER_MAX_MB })
+            : undefined
+        }
+      >
+        {(control) => (
+          <Input
+            {...control}
+            ref={fileInput}
+            type="file"
+            accept={COVER_ACCEPT}
+            onChange={onChoose}
             disabled={pending}
-            className={secondaryButton}
+            className={FILE_INPUT}
+          />
+        )}
+      </Field>
+
+      <div className="flex flex-wrap gap-2">
+        <Button onClick={() => send("upload")} loading={pending && doing === "upload"} disabled={pending}>
+          {hasCover ? t("coverReplace") : t("coverUpload")}
+        </Button>
+        {hasCover && (
+          <Button
+            variant="secondary"
+            onClick={() => send("remove")}
+            loading={pending && doing === "remove"}
+            disabled={pending}
           >
-            {pending && doing === "remove" ? t("coverRemoving") : t("coverRemove")}
-          </button>
+            {t("coverRemove")}
+          </Button>
         )}
       </div>
 
-      {state.status === "error" && (
-        <p role="alert" className="text-sm text-amber-300">
-          {t(`coverErrors.${state.error}`, { max: COVER_MAX_MB })}
-        </p>
-      )}
       {state.status === "uploaded" && (
-        <p
-          role="status"
-          className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm"
-        >
+        <Banner tone="success" role="status">
           {t("coverSaved")}
-        </p>
+        </Banner>
       )}
       {state.status === "removed" && (
-        <p
-          role="status"
-          className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm"
-        >
+        <Banner tone="success" role="status">
           {t("coverRemoved")}
-        </p>
+        </Banner>
       )}
-    </section>
+    </Surface>
   );
 }

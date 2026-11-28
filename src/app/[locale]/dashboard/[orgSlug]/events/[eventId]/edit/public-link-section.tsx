@@ -2,12 +2,9 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useRef, useState } from "react";
-
-// Same look as the other buttons of the dashboard forms.
-const primaryButton =
-  "rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60";
-const secondaryButton =
-  "rounded-xl border border-white/20 px-4 py-3 text-base font-semibold disabled:opacity-60";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { Input } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
 
 // How long the "copied" or "could not copy" line stays before it goes away by itself.
 const COPY_MESSAGE_MS = 2500;
@@ -69,45 +66,47 @@ export function PublicLinkSection({ url, shareHref }: { url: string; shareHref: 
   };
 
   return (
-    <section className="flex flex-col gap-3 rounded-xl border border-white/15 p-4">
-      <header className="flex flex-col gap-1">
-        <h2 className="text-lg font-bold">{t("publicLinkTitle")}</h2>
-        <p className="text-xs opacity-60">{t("publicLinkHelp")}</p>
-      </header>
+    <Surface as="section" aria-labelledby="public-link-heading" className="flex flex-col gap-4">
+      <div>
+        <h2 id="public-link-heading" className="font-display text-lg font-semibold text-fg">
+          {t("publicLinkTitle")}
+        </h2>
+        <p className="mt-1 font-body text-sm text-fg-muted">{t("publicLinkHelp")}</p>
+      </div>
 
       {/* Read-only and self-selecting: the fallback when the clipboard is not there. */}
-      <input
+      <Input
         readOnly
         value={url}
         aria-label={t("publicLinkInput")}
         onFocus={(event) => event.currentTarget.select()}
         spellCheck={false}
         autoComplete="off"
-        className="w-full rounded-xl border border-white/20 bg-white/5 px-3 py-3 text-sm"
+        className="font-mono text-sm"
       />
 
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap gap-2">
         {/* Sharing is the reason this block exists, so it is the primary action. */}
         {shareHref !== null && (
-          <a href={shareHref} target="_blank" rel="noreferrer" className={primaryButton}>
+          <a href={shareHref} target="_blank" rel="noreferrer" className={buttonClasses("primary")}>
             {tShare("shareOnWhatsApp")}
           </a>
         )}
-        <button type="button" onClick={copy} className={secondaryButton}>
+        <Button variant="secondary" onClick={copy}>
           {t("publicLinkCopy")}
-        </button>
+        </Button>
       </div>
 
       {state === "copied" && (
-        <p role="status" className="text-sm text-emerald-300">
+        <p role="status" className="font-body text-sm font-medium text-success">
           {t("publicLinkCopied")}
         </p>
       )}
       {state === "failed" && (
-        <p role="alert" className="text-sm text-amber-300">
+        <p role="alert" className="font-body text-sm font-medium text-danger">
           {t("publicLinkCopyFailed")}
         </p>
       )}
-    </section>
+    </Surface>
   );
 }

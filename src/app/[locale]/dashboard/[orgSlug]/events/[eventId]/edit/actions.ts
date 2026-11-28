@@ -79,8 +79,10 @@ export async function updateEvent(
   });
   if (error) return { status: "error", error: mapEventUpdateError(error) };
 
-  // The organization home lists the events (title, date); the edit page shows the stored values.
+  // The events list and the organization's Overview show the events (title, date); the edit
+  // page shows the stored values.
   revalidatePath("/[locale]/dashboard/[orgSlug]", "page");
+  revalidatePath("/[locale]/dashboard/[orgSlug]/events", "page");
   revalidatePath("/[locale]/dashboard/[orgSlug]/events/[eventId]/edit", "page");
 
   return { status: "saved" };

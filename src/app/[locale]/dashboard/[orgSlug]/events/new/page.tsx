@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Link, redirect } from "@/i18n/navigation";
+import { PageHeader } from "@/components/ui/page-header";
+import { Surface } from "@/components/ui/surface";
+import { redirect } from "@/i18n/navigation";
 import { listTimeZones } from "@/lib/events";
 import { can, type OrgRole } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
@@ -50,21 +52,18 @@ export default async function NewEventPage({
   // Built here, on the server, so the select has the same options when the browser hydrates it.
   const timeZones = listTimeZones();
 
+  // The sidebar's Events item is the way back to the list, so the page has no back link.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-      <header className="flex flex-col gap-2">
-        <Link href={`/dashboard/${org.slug}`} className="text-sm opacity-70 underline">
-          {t("newBack", { name: org.name })}
-        </Link>
-        <h1 className="text-2xl font-bold">{t("newTitle")}</h1>
-        <p className="text-sm opacity-70">{org.name}</p>
-      </header>
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader title={t("newTitle")} subtitle={org.name} />
 
-      <NewEventForm
-        orgId={org.id}
-        timeZones={timeZones}
-        defaultCurrency={String(org.default_currency ?? "").trim()}
-      />
+      <Surface className="w-full max-w-2xl">
+        <NewEventForm
+          orgId={org.id}
+          timeZones={timeZones}
+          defaultCurrency={String(org.default_currency ?? "").trim()}
+        />
+      </Surface>
     </main>
   );
 }

@@ -3,13 +3,12 @@
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { Field, Textarea } from "@/components/ui/field";
 import { acknowledgeAlert, resolveAlert } from "./actions";
 import type { AlertActionState } from "./types";
 
 const IDLE: AlertActionState = { status: "idle" };
-
-const textarea =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
 
 // The alert lifecycle's presses (3.6 Part 2, RPT-09): Acknowledge (open → acknowledged) and
 // Resolve (open OR acknowledged → resolved — sibling presses, so a one-entry excess at a small
@@ -19,28 +18,28 @@ const textarea =
 // maxLength on purpose: the honest limit is counted in code points, which the attribute does
 // not count.
 //
+// Neither press is destructive (both are a human closing a loop), so neither wears the danger
+// button: the opener is a secondary button and the send is the form's one primary.
+//
 // Stale presses (alert_not_open, alert_not_found) keep the row on screen so the message can be
 // read, and the row re-reads by hand with a button (router.refresh), never automatically — the
 // review controls' own shape for an already-reviewed order.
 
-/** The message under a failed press. */
+/** The message under a failed press. A refused note is the field's own error, shown under the
+ *  textarea, so it is not repeated here. */
 function ErrorNote({ state }: { state: AlertActionState }) {
   const t = useTranslations("ScanReport");
   const router = useRouter();
-  if (state.status !== "error") return null;
+  if (state.status !== "error" || state.error === "note_invalid") return null;
 
   const stale = state.error === "alert_not_open" || state.error === "alert_not_found";
   return (
-    <div role="alert" className="flex flex-col gap-2 text-sm text-amber-300">
+    <div role="alert" className="flex flex-col gap-2 font-body text-sm font-medium text-danger">
       <p>{t(`errors.${state.error}`)}</p>
       {stale && (
-        <button
-          type="button"
-          onClick={() => router.refresh()}
-          className="self-start rounded-lg bg-white/10 px-3 py-2 text-white"
-        >
+        <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
           {t("refresh")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -53,7 +52,7 @@ function OkNote({ state }: { state: AlertActionState }) {
   const t = useTranslations("ScanReport");
   if (state.status !== "idle" || state.ok === undefined) return null;
   return (
-    <p role="status" className="text-sm text-emerald-300">
+    <p role="status" className="font-body text-sm font-medium text-success">
       {state.ok === "acknowledged" ? t("acknowledgedNote") : t("resolvedNote")}
     </p>
   );
@@ -86,53 +85,37 @@ export function AlertPress({
   const label = mode === "acknowledge" ? t("acknowledgeButton") : t("resolveButton");
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="self-start rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold"
-      >
+      <Button variant="secondary" onClick={() => setOpen(true)} className="self-start">
         {label}
-      </button>
+      </Button>
     );
   }
 
   const confirm = mode === "acknowledge" ? t("confirmAcknowledge") : t("confirmResolve");
-  const busy = mode === "acknowledge" ? t("acknowledging") : t("resolving");
+  const noteError =
+    state.status === "error" && state.error === "note_invalid" ? t("errors.note_invalid") : undefined;
 
   return (
-    <form action={action} className="flex flex-col gap-3 rounded-xl border border-white/15 bg-black/20 p-3">
+    // The opened press takes the whole line of the row it sits in, so the note has room.
+    <form
+      action={action}
+      className="flex w-full flex-col gap-3 rounded-ui-md border border-line bg-surface-1 p-4 text-fg"
+    >
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="alertId" value={alertId} />
-      <label className="flex flex-col gap-2 text-sm">
-        <span className="opacity-70">{t("noteLabelField")}</span>
-        <textarea
-          name="note"
-          rows={4}
-          required
-          aria-invalid={state.status === "error" && state.error === "note_invalid"}
-          placeholder={t("notePlaceholder")}
-          className={textarea}
-        />
-      </label>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className={`rounded-xl px-4 py-2 text-sm font-semibold disabled:opacity-60 ${
-            mode === "resolve" ? "bg-red-600" : "bg-amber-600"
-          }`}
-        >
-          {pending ? busy : confirm}
-        </button>
-        <button
-          type="button"
-          onClick={() => setOpen(false)}
-          disabled={pending}
-          className="rounded-xl bg-white/10 px-4 py-2 text-sm disabled:opacity-60"
-        >
+      <Field label={t("noteLabelField")} error={noteError} required>
+        {(control) => (
+          <Textarea {...control} name="note" rows={4} placeholder={t("notePlaceholder")} />
+        )}
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" loading={pending}>
+          {confirm}
+        </Button>
+        <Button variant="ghost" onClick={() => setOpen(false)} disabled={pending}>
           {t("cancel")}
-        </button>
+        </Button>
       </div>
       <ErrorNote state={state} />
       <OkNote state={state} />

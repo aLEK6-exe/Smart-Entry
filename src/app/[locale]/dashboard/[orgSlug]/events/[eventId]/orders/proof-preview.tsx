@@ -2,6 +2,8 @@
 
 import { useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { Icon } from "@/components/ui/icon";
 
 // The proof preview (ORD-08, Part 4). The bytes arrive through a short-lived signed URL minted on
 // the server (the page, TTL ~5 minutes) — the private bucket never becomes public. Images open in
@@ -36,8 +38,9 @@ export function ProofPreview({ url, mimeType }: { url: string; mimeType: string 
         href={url}
         target="_blank"
         rel="noopener noreferrer"
-        className="self-start text-sm underline"
+        className={buttonClasses("secondary", "self-start")}
       >
+        <Icon name="external" />
         {t("proofOpen")}
       </a>
     );
@@ -46,19 +49,18 @@ export function ProofPreview({ url, mimeType }: { url: string; mimeType: string 
 
   return (
     <>
-      <button
-        type="button"
-        onClick={() => setZoomed(true)}
-        className="self-start rounded-xl bg-violet-600 px-4 py-2 text-sm font-semibold"
-      >
+      {/* The file is fetched only when the reviewer asks for it: the list itself downloads no
+          proof, so a long queue on a phone's data plan costs nothing until a press. */}
+      <Button variant="secondary" onClick={() => setZoomed(true)} className="shrink-0 self-start">
+        <Icon name="receipt" />
         {t("proofView")}
-      </button>
+      </Button>
       {zoomed && (
         <div
           role="dialog"
           aria-modal="true"
           aria-label={t("proofDialogLabel")}
-          className="fixed inset-0 z-50 overflow-auto bg-black/80"
+          className="fixed inset-0 z-50 overflow-auto bg-page p-4 pt-20"
           onClick={() => setZoomed(false)}
         >
           {/* The click that closes is the backdrop's; a click ON the image must not close it
@@ -68,15 +70,18 @@ export function ProofPreview({ url, mimeType }: { url: string; mimeType: string 
             src={url}
             alt={t("proofDialogLabel")}
             onClick={(event) => event.stopPropagation()}
-            className="mx-auto block w-auto max-w-none"
+            className="mx-auto block w-auto max-w-none rounded-ui-sm border border-line elevation-raised"
           />
-          <button
-            type="button"
-            onClick={() => setZoomed(false)}
-            className="fixed right-4 top-4 rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold text-white"
-          >
-            {t("proofClose")}
-          </button>
+          {/* The close button stays in the corner while the proof scrolls under it. */}
+          <div className="fixed top-4 right-4">
+            <Button
+              variant="secondary"
+              onClick={() => setZoomed(false)}
+              className="bg-surface-1 elevation-raised"
+            >
+              {t("proofClose")}
+            </Button>
+          </div>
         </div>
       )}
     </>

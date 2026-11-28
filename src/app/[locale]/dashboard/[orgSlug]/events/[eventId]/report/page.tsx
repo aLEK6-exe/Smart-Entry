@@ -1,5 +1,10 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
+import { textLinkClasses } from "@/components/ui/text-link";
 import { getPathname, Link, redirect } from "@/i18n/navigation";
 import { DEFAULT_FORMAT_LOCALE } from "@/lib/constants";
 import { shortDeviceId, staleDeviceCount } from "@/lib/event-devices";
@@ -15,6 +20,7 @@ import {
   isScanResultWord,
   type ScanHistoryRow,
   type ScanRejectReason,
+  type ScanResultWord,
 } from "@/lib/scan-report";
 import { AlertBanner } from "../alert-banner";
 import { loadEventDevices } from "../load-devices";
@@ -28,13 +34,23 @@ import {
   AlertsSection,
   BreakdownSection,
   HistorySection,
+  StaffDevicesSection,
   StaffSection,
+  TicketScans,
   TotalsSection,
   type AlertRowView,
   type BreakdownRow,
   type HistoryRowView,
+  type ScanColumnLabels,
+  type ScanResultTone,
+  type StaffDeviceRowView,
   type StaffRowView,
+  type TicketScanView,
 } from "./report-sections";
+
+// The Analytics tab of one event (RPT-04): Sales, Door, Staff and History, the over-admission
+// alerts, and the filters of the three door sections. The event's title, status and tabs are
+// the layout's; this page is the content.
 
 // A value that is not a UUID makes Postgres throw when it is compared with a uuid column, so it
 // is turned away here, before any query, with the same 404 as an event that does not exist.
@@ -44,9 +60,19 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 // "there may be more" signal that draws the Older link — the audit list's own rule.
 const HISTORY_PAGE_SIZE = 50;
 
-// The edit form's own input style: the report's filter selects are the dashboard's inputs too.
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
+const SECTION_HEADING = "font-display text-lg font-semibold text-fg";
+const SECTION_HEADING_ROW = "flex flex-wrap items-center justify-between gap-x-4 gap-y-1";
+
+type ExportType = "orders" | "attendees" | "report" | "history" | "staff" | "alerts";
+
+// The badge of a scan's result: what entered by its code is success, what a human let in by
+// hand is info, what the door refused is danger, and a read that admitted nobody is neutral.
+function scanResultTone(result: ScanResultWord): ScanResultTone {
+  if (result === "admitted") return "success";
+  if (result === "manual_admitted") return "info";
+  if (result === "rejected") return "danger";
+  return "neutral";
+}
 
 export default async function ReportPage({
   params,
@@ -155,151 +181,195 @@ export default async function ReportPage({
     return `${formAction}${query.size === 0 ? "" : `?${query}`}#alerts`;
   };
 
-  return (
-    <main className="mx-auto flex min-h-dvh max-w-5xl flex-col gap-8 p-6">
-      <header className="flex flex-col gap-2">
-        <Link
-          href={`/dashboard/${org.slug}/events/${event.id}`}
-          className="text-sm opacity-70 underline"
-        >
-          {t("back")}
-        </Link>
-        <h1 className="text-2xl font-bold">{tAnalytics("title")}</h1>
-        <p className="break-words text-sm opacity-70">{event.title}</p>
-      </header>
-
-      <nav aria-label={tAnalytics("title")} className="flex flex-wrap gap-3">
-        {(["sales", "door", "staff", "history"] as const).map((section) => (
-          <a key={section} href={`#${section}`} className="inline-flex min-h-11 items-center underline">
-            {tAnalytics(section)}
+  // The CSV downloads lead somewhere the tabs do not, so each one stays: a small group of links
+  // beside the title of the section it exports. Drawn only for the people who may export.
+  const exportLinks = (types: readonly ExportType[]) =>
+    canExport ? (
+      <div role="group" aria-label={tAnalytics("exports")} className="flex flex-wrap gap-x-5">
+        {types.map((type) => (
+          <a key={type} href={exportLink(type)} className={textLinkClasses()}>
+            {tAnalytics(`export.${type}`)}
           </a>
         ))}
-      </nav>
-      <LiveRefresh pause={tAnalytics("pause")} resume={tAnalytics("resume")} active={tAnalytics("live")} />
+      </div>
+    ) : undefined;
+  // The history and staff downloads carry the filters, so a range that cannot be read offers
+  // neither. When the report itself would not load, their sections are not drawn, and the two
+  // links ride beside the door's own download so that no download is lost with the section.
+  const doorExports: readonly ExportType[] =
+    loaded.report === null && !rangeInvalid ? ["report", "history", "staff"] : ["report"];
+
+  // The headers the scan tables share (the history, and one ticket's scans under its alert).
+  const scanLabels: ScanColumnLabels = {
+    time: t("historyTime"),
+    result: t("filterResult"),
+    staff: t("filterStaff"),
+  };
+
+  return (
+    <main className="flex flex-col gap-6">
+      <h2 className="sr-only">{tAnalytics("title")}</h2>
+
       {banner !== null && banner.count > 0 && (
         <AlertBanner sentence={tDashboard("alertBanner", { count: banner.count, excess: banner.excess })} href="#alerts" />
       )}
       {freshness === null ? (
-        <p role="alert" className="text-sm text-fg-muted">{tDashboard("loadFailed")}</p>
+        <Banner tone="warning" role="alert">
+          {tDashboard("loadFailed")}
+        </Banner>
       ) : stale > 0 && (
-        <p role="status" className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm text-amber-200">
+        <Banner tone="warning" role="status">
           {tDashboard("banner", { count: stale })}
-        </p>
+        </Banner>
       )}
 
-      <SalesAnalytics supabase={supabase} eventId={event.id} />
-      {loaded.door !== null && <CheckInProgress progress={loaded.door.progress} />}
-
-      <form method="get" action={formAction} id="analytics-filters" className="grid gap-3 sm:grid-cols-2">
-        <h2 className="text-xl font-bold sm:col-span-2">{tAnalytics("filters")}</h2>
-        <p className="text-sm text-fg-muted sm:col-span-2">{tAnalytics("filterZone", { timezone })}</p>
-        {(["from", "to"] as const).map((bound) => (
-          <label className="flex min-w-0 flex-col gap-2 text-sm" key={bound}>
-            <span>{tAnalytics(bound)}</span>
-            <input type="datetime-local" name={bound} aria-invalid={rangeInvalid}
-              defaultValue={(bound === "from" ? filters.fromLocal : filters.toLocal) ?? ""} className={input} />
-          </label>
-        ))}
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("filterQuery")}</span>
-          <input
-            type="search"
-            name="q"
-            defaultValue={filters.query ?? ""}
-            className={input}
-          />
-        </label>
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("filterResult")}</span>
-          <select name="result" defaultValue={filters.result ?? ""} className={input}>
-            <option value="">{t("filterAll")}</option>
-            {SCAN_RESULT_WORDS.map((word) => (
-              <option key={word} value={word}>
-                {t(`results.${word}`)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("filterGate")}</span>
-          <select name="gate" defaultValue={filters.gate ?? ""} className={input}>
-            <option value="">{t("filterAll")}</option>
-            {filters.gate !== null && !loaded.options?.byGate.some((row) => row.gate === filters.gate) && (
-              <option value={filters.gate}>{filters.gate}</option>
-            )}
-            {loaded.options?.byGate.filter((row) => row.gate !== null).map((row) => (
-              <option key={row.gate ?? "no-gate"} value={row.gate ?? ""}>
-                {row.gate ?? tDashboard("noGate")}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("filterDevice")}</span>
-          <select name="device" defaultValue={filters.device ?? ""} className={input}>
-            <option value="">{t("filterAll")}</option>
-            {filters.device !== null && !loaded.options?.byDevice.some((row) => row.device === filters.device) && (
-              <option value={filters.device}>{shortDeviceId(filters.device)}</option>
-            )}
-            {loaded.options?.byDevice.map(({ device }) => device === null ? null : (
-              <option key={device} value={device}>
-                {shortDeviceId(device)}
-              </option>
-            ))}
-          </select>
-        </label>
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("filterStaff")}</span>
-          <select name="staff" defaultValue={filters.staff ?? ""} className={input}>
-            <option value="">{t("filterAll")}</option>
-            {filters.staff !== null && !loaded.options?.byStaff.some((row) => row.staff === filters.staff) && (
-              <option value={filters.staff}>{t("unknownStaff")}</option>
-            )}
-            {loaded.options?.byStaff.map((row) => (
-              <option key={row.staff} value={row.staff}>
-                {row.email ?? t("unknownStaff")}
-              </option>
-            ))}
-          </select>
-        </label>
-        <button
-          type="submit"
-          className="self-start rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold"
-        >
-          {t("filterApply")}
-        </button>
-        {hasFilters && <Link href={reportPath} className="inline-flex min-h-11 items-center self-start underline">{tAnalytics("clear")}</Link>}
-      </form>
-
-
-      {canExport && (
-        <nav aria-label={tAnalytics("exports")} className="flex flex-wrap gap-3">
-          {(["orders", "attendees", "report", "history", "staff", "alerts"] as const)
-            .filter((type) => !rangeInvalid || (type !== "history" && type !== "staff"))
-            .map((type) => (
-              <a key={type} href={exportLink(type)} className="inline-flex min-h-11 items-center text-sm underline">
-                {tAnalytics(`export.${type}`)}
-              </a>
-            ))}
+      <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-2">
+        <LiveRefresh pause={tAnalytics("pause")} resume={tAnalytics("resume")} active={tAnalytics("live")} />
+        {/* The page is long: these jump to its own sections, which the tabs above do not. */}
+        <nav aria-label={tAnalytics("title")} className="flex flex-wrap gap-x-5">
+          {(["sales", "door", "staff", "history"] as const).map((section) => (
+            <a key={section} href={`#${section}`} className={textLinkClasses()}>
+              {tAnalytics(section)}
+            </a>
+          ))}
         </nav>
-      )}
+      </div>
 
-      {rangeInvalid ? (
-        <p role="alert" className="text-sm text-amber-300">{tAnalytics("invalidRange")}</p>
-      ) : loaded.report === null ? (
-        /* The report door is the page's own spine: a door that will not vouch is a page that
-            says so, never half of a reconciliation. */
-        <p role="alert" className="text-sm text-amber-300">
-          {t("loadFailed")}
-        </p>
-      ) : (
-        <>
-          <section id="door" className="flex scroll-mt-4 flex-col gap-4">
-            <h2 className="text-xl font-bold">{tAnalytics("door")}</h2>
+      <SalesAnalytics supabase={supabase} eventId={event.id} actions={exportLinks(["orders", "attendees"])} />
+
+      {/* A plain GET form, no script: the address is the whole state of the filters, so a view
+          can be shared, bookmarked and reloaded. */}
+      <Surface as="section" aria-labelledby="analytics-filters-heading" className="flex flex-col gap-4">
+        <div>
+          <h2 id="analytics-filters-heading" className={SECTION_HEADING}>
+            {tAnalytics("filters")}
+          </h2>
+          <p className="mt-1 font-body text-sm text-fg-muted">{tAnalytics("filterZone", { timezone })}</p>
+        </div>
+        <form
+          method="get"
+          action={formAction}
+          id="analytics-filters"
+          className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        >
+          {(["from", "to"] as const).map((bound) => (
+            <Field key={bound} label={tAnalytics(bound)} className="min-w-0">
+              {(control) => (
+                <Input
+                  {...control}
+                  type="datetime-local"
+                  name={bound}
+                  aria-invalid={rangeInvalid ? true : undefined}
+                  defaultValue={(bound === "from" ? filters.fromLocal : filters.toLocal) ?? ""}
+                />
+              )}
+            </Field>
+          ))}
+          <Field label={t("filterGate")} className="min-w-0">
+            {(control) => (
+              <Select {...control} name="gate" defaultValue={filters.gate ?? ""}>
+                <option value="">{t("filterAll")}</option>
+                {filters.gate !== null && !loaded.options?.byGate.some((row) => row.gate === filters.gate) && (
+                  <option value={filters.gate}>{filters.gate}</option>
+                )}
+                {loaded.options?.byGate.filter((row) => row.gate !== null).map((row) => (
+                  <option key={row.gate ?? "no-gate"} value={row.gate ?? ""}>
+                    {row.gate ?? tDashboard("noGate")}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label={t("filterDevice")} className="min-w-0">
+            {(control) => (
+              <Select {...control} name="device" defaultValue={filters.device ?? ""}>
+                <option value="">{t("filterAll")}</option>
+                {filters.device !== null && !loaded.options?.byDevice.some((row) => row.device === filters.device) && (
+                  <option value={filters.device}>{shortDeviceId(filters.device)}</option>
+                )}
+                {loaded.options?.byDevice.map(({ device }) => device === null ? null : (
+                  <option key={device} value={device}>
+                    {shortDeviceId(device)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label={t("filterStaff")} className="min-w-0">
+            {(control) => (
+              <Select {...control} name="staff" defaultValue={filters.staff ?? ""}>
+                <option value="">{t("filterAll")}</option>
+                {filters.staff !== null && !loaded.options?.byStaff.some((row) => row.staff === filters.staff) && (
+                  <option value={filters.staff}>{t("unknownStaff")}</option>
+                )}
+                {loaded.options?.byStaff.map((row) => (
+                  <option key={row.staff} value={row.staff}>
+                    {row.email ?? t("unknownStaff")}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label={t("filterResult")} className="min-w-0">
+            {(control) => (
+              <Select {...control} name="result" defaultValue={filters.result ?? ""}>
+                <option value="">{t("filterAll")}</option>
+                {SCAN_RESULT_WORDS.map((word) => (
+                  <option key={word} value={word}>
+                    {t(`results.${word}`)}
+                  </option>
+                ))}
+              </Select>
+            )}
+          </Field>
+          <Field label={t("filterQuery")} className="min-w-0">
+            {(control) => <Input {...control} type="search" name="q" defaultValue={filters.query ?? ""} />}
+          </Field>
+          <div className="flex flex-col gap-x-4 gap-y-1 sm:flex-row sm:flex-wrap sm:items-center sm:self-end">
+            <Button type="submit" variant="secondary">
+              {t("filterApply")}
+            </Button>
+            {hasFilters && (
+              <Link href={reportPath} className={textLinkClasses("standalone", "self-center")}>
+                {tAnalytics("clear")}
+              </Link>
+            )}
+          </div>
+        </form>
+      </Surface>
+
+      <section id="door" aria-labelledby="door-heading" className="flex scroll-mt-4 flex-col gap-4">
+        <div className={SECTION_HEADING_ROW}>
+          <h2 id="door-heading" className={SECTION_HEADING}>
+            {tAnalytics("door")}
+          </h2>
+          {exportLinks(doorExports)}
+        </div>
+        {rangeInvalid ? (
+          <Banner tone="danger" role="alert">
+            {tAnalytics("invalidRange")}
+          </Banner>
+        ) : loaded.report === null && (
+          /* The report door is the page's own spine: a door that will not vouch is a page that
+              says so, never half of a reconciliation. */
+          <Banner tone="warning" role="alert">
+            {t("loadFailed")}
+          </Banner>
+        )}
+        {rangeInvalid || loaded.report === null ? (
+          /* The progress is the whole event's, whatever the filters say, so it stays. */
+          loaded.door !== null && <CheckInProgress progress={loaded.door.progress} />
+        ) : (
+          <>
             {loaded.door === null ? (
-              <p role="alert" className="text-sm text-amber-300">{t("loadFailed")}</p>
+              <Banner tone="warning" role="alert">
+                {t("loadFailed")}
+              </Banner>
             ) : (
-              <DoorFlow rows={loaded.door.flow} timeZone={timezone} />
+              <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(0,2fr)]">
+                <CheckInProgress progress={loaded.door.progress} />
+                <DoorFlow rows={loaded.door.flow} timeZone={timezone} />
+              </div>
             )}
             <TotalsSection
               title={t("totalsTitle")}
@@ -316,16 +386,23 @@ export default async function ReportPage({
                 { key: "admitted", label: t("resultAdmitted"), value: String(loaded.report.totals.admitted) },
                 { key: "manual", label: t("resultManual"), value: String(loaded.report.totals.manualAdmitted) },
                 { key: "cancelled", label: t("resultCancelled"), value: String(loaded.report.totals.cancelled) },
-                { key: "rejected", label: t("resultRejected"), value: String(loaded.report.totals.rejected) },
-                // The five reasons ride only when they happened: a zero reason is a noise line,
-                // and the rejected total above already owns the zero.
-                ...SCAN_REJECT_REASONS.filter(
-                  (reason: ScanRejectReason) => loaded.report!.totals.byRejectReason[reason] > 0,
-                ).map((reason: ScanRejectReason) => ({
-                  key: reason,
-                  label: t(`reasons.${reason}`),
-                  value: String(loaded.report!.totals.byRejectReason[reason]),
-                })),
+                {
+                  key: "rejected",
+                  label: t("resultRejected"),
+                  value: String(loaded.report.totals.rejected),
+                  // The five reasons ride only when they happened, as the rejected card's own
+                  // second line: a zero reason is noise, and the rejected total above already
+                  // owns the zero.
+                  hint:
+                    SCAN_REJECT_REASONS.filter(
+                      (reason: ScanRejectReason) => loaded.report!.totals.byRejectReason[reason] > 0,
+                    )
+                      .map(
+                        (reason: ScanRejectReason) =>
+                          `${t(`reasons.${reason}`)}: ${loaded.report!.totals.byRejectReason[reason]}`,
+                      )
+                      .join(" · ") || undefined,
+                },
                 ...(loaded.report.totals.notInPack > 0
                   ? [{ key: "notInPack", label: t("totalNotInPack"), value: String(loaded.report.totals.notInPack) }]
                   : []),
@@ -334,7 +411,8 @@ export default async function ReportPage({
                       {
                         key: "repeat",
                         label: t("repeatReads"),
-                        value: t("repeatReadsValue", {
+                        value: String(loaded.report.totals.repeatReads.reads),
+                        hint: t("repeatReadsValue", {
                           reads: loaded.report.totals.repeatReads.reads,
                           tickets: loaded.report.totals.repeatReads.tickets,
                         }),
@@ -344,43 +422,61 @@ export default async function ReportPage({
               ]}
             />
 
-            <BreakdownSection
-              title={t("gatesTitle")}
-              emptyBody={t("breakdownEmpty")}
-              rows={loaded.report.byGate.map(
-                (row): BreakdownRow => ({
-                  key: row.gate ?? "no-gate",
-                  name: row.gate ?? tDashboard("noGate"),
-                  detail: t("breakdownLine", { scans: row.scans, entries: row.entries }),
-                }),
-              )}
-            />
+            <div className="grid gap-4 lg:grid-cols-2">
+              <BreakdownSection
+                title={t("gatesTitle")}
+                emptyBody={t("breakdownEmpty")}
+                labels={{ name: t("filterGate"), scans: t("totalScans"), entries: t("totalEntries") }}
+                rows={loaded.report.byGate.map(
+                  (row): BreakdownRow => ({
+                    key: row.gate ?? "no-gate",
+                    name: row.gate ?? tDashboard("noGate"),
+                    scans: String(row.scans),
+                    entries: String(row.entries),
+                  }),
+                )}
+              />
 
-            <BreakdownSection
-              title={t("devicesTitle")}
-              emptyBody={t("breakdownEmpty")}
-              rows={loaded.report.byDevice.map(
-                (row): BreakdownRow => ({
-                  key: row.device ?? "unknown-device",
-                  name: row.device === null ? tAnalytics("unknownDevice") : shortDeviceId(row.device),
-                  detail: t("breakdownLine", { scans: row.scans, entries: row.entries }),
-                }),
-              )}
-            />
+              <BreakdownSection
+                title={t("devicesTitle")}
+                emptyBody={t("breakdownEmpty")}
+                labels={{ name: t("filterDevice"), scans: t("totalScans"), entries: t("totalEntries") }}
+                rows={loaded.report.byDevice.map(
+                  (row): BreakdownRow => ({
+                    key: row.device ?? "unknown-device",
+                    name: row.device === null ? tAnalytics("unknownDevice") : shortDeviceId(row.device),
+                    code: row.device !== null,
+                    scans: String(row.scans),
+                    entries: String(row.entries),
+                  }),
+                )}
+              />
+            </div>
+          </>
+        )}
+      </section>
 
-          </section>
-          <section id="staff" className="flex scroll-mt-4 flex-col gap-4">
+      {!rangeInvalid && loaded.report !== null && (
+        <>
+          <section id="staff" aria-labelledby="staff-heading" className="flex scroll-mt-4 flex-col gap-4">
+            <div className={SECTION_HEADING_ROW}>
+              <h2 id="staff-heading" className={SECTION_HEADING}>
+                {tAnalytics("staff")}
+              </h2>
+              {exportLinks(["staff"])}
+            </div>
             <StaffSection
               title={t("staffTitle")}
               emptyBody={t("breakdownEmpty")}
               labels={{
-                scans: t("staffScans"),
-                entries: t("staffEntries"),
-                rejected: t("staffRejected"),
+                staff: t("filterStaff"),
+                scans: t("totalScans"),
+                entries: t("totalEntries"),
+                rejected: t("resultRejected"),
                 first: t("staffFirst"),
                 last: t("staffLast"),
-                gates: t("staffGates"),
-                devices: t("staffDevices"),
+                gates: t("filterGate"),
+                devices: t("filterDevice"),
               }}
               rows={loaded.report.byStaff.map(
                 (row): StaffRowView => ({
@@ -398,22 +494,26 @@ export default async function ReportPage({
             />
 
             {loaded.door !== null && loaded.door.staffBreakdown.length > 0 && (
-              <BreakdownSection
+              <StaffDevicesSection
                 title={tAnalytics("staffBreakdown")}
-                emptyBody={t("breakdownEmpty")}
-                rows={loaded.door.staffBreakdown.map((row, index): BreakdownRow => ({
+                labels={{
+                  staff: t("filterStaff"),
+                  scans: t("totalScans"),
+                  entries: t("totalEntries"),
+                  rejected: t("resultRejected"),
+                  lastSync: tDashboard("lastSyncLabel"),
+                }}
+                rows={loaded.door.staffBreakdown.map((row, index): StaffDeviceRowView => ({
                   key: String(index),
-                  name: [
-                    staffNames.get(row.staff) ?? t("unknownStaff"),
-                    row.gate ?? tDashboard("noGate"),
-                    row.device === null ? tAnalytics("unknownDevice") : shortDeviceId(row.device),
-                  ].join(" · "),
-                  detail: [
-                    t("breakdownLine", { scans: row.scans, entries: row.entries }),
-                    tAnalytics("rejectedCount", { count: row.rejected }),
-                    tAnalytics("sync", { time: instant(row.lastSyncAt) ?? tAnalytics("syncUnknown") }),
-                    tAnalytics("pending", { count: row.pendingScans === null ? "—" : String(row.pendingScans) }),
-                  ].join(" · "),
+                  staff: staffNames.get(row.staff) ?? t("unknownStaff"),
+                  gate: row.gate ?? tDashboard("noGate"),
+                  device: row.device === null ? tAnalytics("unknownDevice") : shortDeviceId(row.device),
+                  deviceKnown: row.device !== null,
+                  scans: String(row.scans),
+                  entries: String(row.entries),
+                  rejected: String(row.rejected),
+                  lastSync: instant(row.lastSyncAt) ?? tAnalytics("syncUnknown"),
+                  pending: tAnalytics("pending", { count: row.pendingScans === null ? "—" : String(row.pendingScans) }),
                 }))}
               />
             )}
@@ -431,6 +531,7 @@ export default async function ReportPage({
                 overLimitLine: t("overLimitLine"),
                 older: t("older"),
               }}
+              labels={{ ...scanLabels, ticket: t("historyTicket") }}
               rows={(loaded.history?.map(
                 (row): HistoryRowView => ({
                   key: row.id,
@@ -439,21 +540,13 @@ export default async function ReportPage({
                   typeName: row.typeName,
                   orderRef: row.orderRef,
                   resultWord: t(`results.${row.result}`),
-                  resultTone:
-                    row.result === "admitted" || row.result === "manual_admitted"
-                      ? "emerald"
-                      : row.result === "rejected"
-                        ? "red"
-                        : "neutral",
+                  resultTone: scanResultTone(row.result),
                   reasonWord: row.rejectReason !== null ? t(`reasons.${row.rejectReason}`) : null,
-                  detail: [
-                    row.entries > 0 ? t("entriesCount", { count: row.entries }) : null,
-                    row.staffEmail ?? t("unknownStaff"),
-                    row.gate ?? tDashboard("noGate"),
-                  ]
-                    .filter((part) => part !== null)
-                    .join(" · "),
-                  device: row.device === null ? "—" : shortDeviceId(row.device),
+                  // The count rides only the reads that let somebody in.
+                  entries: row.entries > 0 ? t("entriesCount", { count: row.entries }) : null,
+                  staff: row.staffEmail ?? t("unknownStaff"),
+                  gate: row.gate ?? tDashboard("noGate"),
+                  device: row.device === null ? null : shortDeviceId(row.device),
                   offline: row.syncedOffline,
                   notInPack: row.notInPack,
                   overLimit: row.overLimit,
@@ -470,6 +563,7 @@ export default async function ReportPage({
               )) ?? null}
               olderHref={olderHref(locale, reportPath, filters, loaded.history)}
               hasFilters={hasFilters}
+              actions={exportLinks(["history"])}
             />
           </div>
         </>
@@ -484,6 +578,7 @@ export default async function ReportPage({
             noteLabel: t("noteLabel"),
             loadFailed: t("alertsLoadFailed"),
           }}
+          actions={exportLinks(["alerts"])}
           rows={(loaded.alerts?.map(
             (row): AlertRowView => ({
               key: row.id,
@@ -514,33 +609,40 @@ export default async function ReportPage({
               note: row.note,
               details: (
                 <div className="flex flex-col gap-2">
-                  <a href={detailUrl(shownAlert?.id === row.id ? null : row.id)}
-                    className="inline-flex min-h-11 items-center self-start underline">
+                  <a
+                    href={detailUrl(shownAlert?.id === row.id ? null : row.id)}
+                    className={textLinkClasses("standalone", "self-start")}
+                  >
                     {tAnalytics(shownAlert?.id === row.id ? "hideTicketScans" : "showTicketScans")}
                   </a>
                   {shownAlert?.id === row.id && (
                     detailRead?.error || !Array.isArray(detailRead?.data) ? (
-                      <p role="alert">{t("historyLoadFailed")}</p>
+                      <Banner tone="warning" role="alert">
+                        {t("historyLoadFailed")}
+                      </Banner>
                     ) : detailRead.data.length === 0 ? (
-                      <p>{t("historyEmptyBody")}</p>
+                      <p className="font-body text-sm text-fg-muted">{t("historyEmptyBody")}</p>
                     ) : (
-                      <div className="flex flex-col gap-1">
-                        <p className="text-xs text-fg-muted">{tAnalytics("recentTicketScans")}</p>
-                        <ul className="flex flex-col gap-2">
-                          {detailRead.data.map((scan) => (
-                            <li key={scan.id} className="break-words">
-                              {[instant(scan.scanned_at), isScanResultWord(scan.result) ? t(`results.${scan.result}`) : null,
-                                t("entriesCount", { count: scan.entries }),
-                                alertStaffNames.get(scan.staff_user_id)
-                                  ?? loaded.resolverEmails.get(scan.staff_user_id) ?? t("unknownStaff"),
-                                scan.gate ?? tDashboard("noGate"),
-                                scan.device_id === null ? null : shortDeviceId(scan.device_id),
-                                scan.over_limit ? t("overLimitLine") : null,
-                              ].filter((value) => value !== null).join(" · ")}
-                            </li>
-                          ))}
-                        </ul>
-                      </div>
+                      <TicketScans
+                        caption={tAnalytics("recentTicketScans")}
+                        labels={scanLabels}
+                        overLimitLine={t("overLimitLine")}
+                        rows={detailRead.data.map(
+                          (scan): TicketScanView => ({
+                            key: scan.id,
+                            time: instant(scan.scanned_at),
+                            resultWord: isScanResultWord(scan.result) ? t(`results.${scan.result}`) : null,
+                            resultTone: isScanResultWord(scan.result) ? scanResultTone(scan.result) : "neutral",
+                            entries: t("entriesCount", { count: scan.entries }),
+                            staff:
+                              alertStaffNames.get(scan.staff_user_id)
+                              ?? loaded.resolverEmails.get(scan.staff_user_id) ?? t("unknownStaff"),
+                            gate: scan.gate ?? tDashboard("noGate"),
+                            device: scan.device_id === null ? null : shortDeviceId(scan.device_id),
+                            overLimit: Boolean(scan.over_limit),
+                          }),
+                        )}
+                      />
                     )
                   )}
                 </div>

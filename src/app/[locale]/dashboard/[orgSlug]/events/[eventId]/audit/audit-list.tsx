@@ -2,12 +2,29 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { DataTable } from "@/components/ui/data-table";
+import { Surface } from "@/components/ui/surface";
 import { AUDIT_PAGE_SIZE, type AuditLogEntry } from "@/lib/audit-log";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
 import { loadMoreAudit } from "./actions";
 import type { AuditMoreState } from "./types";
 
 const IDLE: AuditMoreState = { status: "idle" };
+
+// A formatted instant ends with its zone ("… 6:39 PM GMT-3"). Where the line is too narrow for
+// all of it (a phone), it breaks before the zone, never inside it.
+function Instant({ text }: { text: string }) {
+  const cut = text.lastIndexOf(" ");
+  if (cut === -1) return <span className="whitespace-nowrap">{text}</span>;
+  return (
+    <>
+      <span className="whitespace-nowrap">{text.slice(0, cut)}</span>{" "}
+      <span className="whitespace-nowrap">{text.slice(cut + 1)}</span>
+    </>
+  );
+}
 
 // The audit trail's list (2.9 Part 6, FRD-07): the page's first 50 rows, then "cargar más" —
 // one page per press, fetched by the action and APPENDED here, because the trail is what the
@@ -58,34 +75,49 @@ export function AuditList({
         ? initialEntries.length === AUDIT_PAGE_SIZE
         : true;
 
+  // A table on desktop, labeled rows on phone (DataTable). The changed keys sit under the action
+  // word they belong to, so the table stays three columns wide and fits beside the sidebar.
   return (
-    <section className="flex flex-col gap-3">
-      <ul className="flex flex-col gap-2">
-        {entries.map((entry) => {
-          // A time that cannot be shown draws no line rather than a wrong one — the same rule
-          // as the queue's rows.
-          const at = formatSaleInstant(entry.createdAt, timeZone, locale);
-          return (
-            <li key={entry.id} className="flex flex-col gap-0.5 rounded-xl border border-white/15 p-4">
-              <p className="break-all font-mono text-sm">{entry.action}</p>
-              {at !== null && <p className="text-sm opacity-70">{at}</p>}
-              <p className="break-all text-sm">{entry.actorEmail ?? t("systemActor")}</p>
-              {entry.metadataKeys.length > 0 && (
-                <p className="break-all text-sm opacity-70">{entry.metadataKeys.join(" · ")}</p>
-              )}
-            </li>
-          );
-        })}
-      </ul>
+    <div className="flex flex-col gap-4">
+      <Surface as="section" padded={false} className="overflow-hidden">
+        <DataTable
+          caption={t("title")}
+          columns={[
+            { key: "when", header: t("when") },
+            { key: "action", header: t("action") },
+            { key: "actor", header: t("actor") },
+          ]}
+          rows={entries.map((entry) => {
+            // A time that cannot be shown draws no line rather than a wrong one — the same rule
+            // as the queue's rows.
+            const at = formatSaleInstant(entry.createdAt, timeZone, locale);
+            return {
+              key: String(entry.id),
+              cells: {
+                when: at === null ? null : <Instant text={at} />,
+                action: (
+                  <>
+                    <span className="block font-mono">{entry.action}</span>
+                    {entry.metadataKeys.length > 0 && (
+                      <span className="block text-fg-muted">{entry.metadataKeys.join(" · ")}</span>
+                    )}
+                  </>
+                ),
+                actor: entry.actorEmail ?? t("systemActor"),
+              },
+            };
+          })}
+        />
+      </Surface>
 
       {state.status === "error" && (
-        <p role="alert" className="text-sm text-amber-300">
+        <Banner tone="warning" role="alert">
           {t("loadFailed")}
-        </p>
+        </Banner>
       )}
 
       {hasMore && (
-        <form action={formAction}>
+        <form action={formAction} className="flex flex-col">
           <input type="hidden" name="orgId" value={orgId} />
           <input type="hidden" name="eventId" value={eventId} />
           {/* The cursor: the last row already shown. A hidden input, the same reset-proof rule
@@ -95,15 +127,11 @@ export function AuditList({
             name="before"
             value={String(entries[entries.length - 1]?.id ?? "")}
           />
-          <button
-            type="submit"
-            disabled={pending}
-            className="self-start rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-50"
-          >
+          <Button type="submit" variant="secondary" loading={pending} className="w-full sm:w-auto sm:self-start">
             {t("loadMore")}
-          </button>
+          </Button>
         </form>
       )}
-    </section>
+    </div>
   );
 }

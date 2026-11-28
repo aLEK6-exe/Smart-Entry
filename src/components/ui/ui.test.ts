@@ -218,6 +218,18 @@ describe("Surface, Badge, Skeleton", () => {
     }
   });
 
+  it("Badge: outlined draws a line in the badge's own color, and a badge never carries two border colors", () => {
+    const borderColors = (markup: string) => classesOf(markup).filter((name) => name.startsWith("border-"));
+    for (const tone of ["success", "warning", "danger", "info"] as const) {
+      expect(borderColors(html(h(Badge, { tone }, "x")))).toEqual(["border-transparent"]);
+      expect(borderColors(html(h(Badge, { tone, outlined: true }, "x")))).toEqual([`border-${tone}`]);
+    }
+    for (const tone of ["neutral", "accent", "soft", "cyan"] as const) {
+      expect(borderColors(html(h(Badge, { tone }, "x")))).toHaveLength(1);
+      expect(borderColors(html(h(Badge, { tone, outlined: true }, "x")))).toHaveLength(1);
+    }
+  });
+
   it("Skeleton: hidden from assistive tech, opacity pulse only under motion-safe, size from the caller", () => {
     const markup = html(h(Skeleton, { className: "h-4 w-40" }));
     expect(markup).toContain('aria-hidden="true"');
@@ -384,9 +396,10 @@ describe("Tailwind compiles every class the components render", () => {
       ...([1, 2, 3] as const).flatMap((level) =>
         (["sm", "md", "lg"] as const).map((radius) => html(h(Surface, { level, radius }))),
       ),
-      ...(["neutral", "accent", "soft", "success", "warning", "danger", "info", "cyan"] as const).map((tone) =>
+      ...(["neutral", "accent", "soft", "success", "warning", "danger", "info", "cyan"] as const).flatMap((tone) => [
         html(h(Badge, { tone }, "x")),
-      ),
+        html(h(Badge, { tone, outlined: true }, "x")),
+      ]),
       html(h(Skeleton)),
       html(
         h(Field, { label: "a", hint: "b", error: "c", labelSuffix: "d" }, (control: FieldControlProps) =>

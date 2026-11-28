@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Link, redirect } from "@/i18n/navigation";
+import { Surface } from "@/components/ui/surface";
+import { redirect } from "@/i18n/navigation";
 import { coverPublicUrl } from "@/lib/event-cover";
 import { eventEditFormValues, isEventEditable } from "@/lib/event-edit";
 import { eventSettingsFromRow } from "@/lib/event-settings";
@@ -20,7 +21,6 @@ import { CoverSection } from "./cover-section";
 import { EditEventForm } from "./edit-event-form";
 import { LifecycleSection } from "./lifecycle-section";
 import { lifecycleView } from "./lifecycle-view";
-import { countAwaitingReview } from "../orders/load-review-orders";
 import { PublicLinkSection } from "./public-link-section";
 import { EventSettingsSection } from "./settings-section";
 
@@ -36,8 +36,6 @@ export default async function EditEventPage({
   const { locale, orgSlug, eventId } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("Events");
-  const tTickets = await getTranslations("Tickets");
-  const tOrders = await getTranslations("Orders");
 
   const supabase = await createClient();
   const {
@@ -84,28 +82,26 @@ export default async function EditEventPage({
     .maybeSingle();
   if (!event) notFound();
 
-  const backLink = (
-    <Link href={`/dashboard/${org.slug}`} className="text-sm opacity-70 underline">
-      {t("newBack", { name: org.name })}
-    </Link>
-  );
-
+  // The event's title (the h1), its status and the tabs are the event layout's. This page is the
+  // Settings tab, so it starts with its own title for screen readers only and has no back link and
+  // no links to the other pages of the event: the tabs are those links.
   if (!isEventEditable(event.status)) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-        <header className="flex flex-col gap-2">{backLink}</header>
-        <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4">
-          <h1 className="text-xl font-bold">{t("editLockedTitle")}</h1>
-          <p className="text-sm opacity-70">{t("editLockedBody")}</p>
-        </section>
+      <main className="flex flex-col gap-6">
+        <h2 className="sr-only">{t("editTitle")}</h2>
+        <Surface
+          as="section"
+          aria-labelledby="edit-locked-heading"
+          className="flex w-full max-w-2xl flex-col gap-1"
+        >
+          <h2 id="edit-locked-heading" className="font-display text-lg font-semibold text-fg">
+            {t("editLockedTitle")}
+          </h2>
+          <p className="font-body text-sm text-fg-muted">{t("editLockedBody")}</p>
+        </Surface>
       </main>
     );
   }
-
-  // ORD-14's dashboard half (2.5, Part 3): the queue is one link away, and the count says how much
-  // is waiting. A count that could not be read (null) must not hide the door — the link stays,
-  // without the number.
-  const awaitingReview = await countAwaitingReview(supabase, event.id);
 
   // Built here, on the server, so the select has the same options when the browser hydrates it.
   const timeZones = listTimeZones();
@@ -171,78 +167,68 @@ export default async function EditEventPage({
   let publicLink: ReactNode = null;
   if (saleState === "not_published") {
     publicLink = (
-      <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4">
-        <h2 className="text-lg font-bold">{t("publicLinkTitle")}</h2>
-        <p className="text-sm opacity-70">{t("publicLinkDraft")}</p>
-      </section>
+      <Surface as="section" aria-labelledby="public-link-heading" className="flex flex-col gap-1">
+        <h2 id="public-link-heading" className="font-display text-lg font-semibold text-fg">
+          {t("publicLinkTitle")}
+        </h2>
+        <p className="font-body text-sm text-fg-muted">{t("publicLinkDraft")}</p>
+      </Surface>
     );
   } else if (saleState !== null && publicUrl !== null) {
     publicLink = <PublicLinkSection url={publicUrl} shareHref={shareHref} />;
   }
 
+  // Two columns on desktop: the two forms in the wide one, the short cards that save at once in
+  // the narrow one, to their right. The short cards come FIRST in the markup, so on a phone, where
+  // everything stacks, the page still opens with the status and the public link and the cover
+  // still sits right above the event details; on desktop the two columns are placed by hand.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-      <header className="flex flex-col gap-2">
-        {backLink}
-        <h1 className="text-2xl font-bold">{t("editTitle")}</h1>
-        <p className="text-sm opacity-70">{org.name}</p>
-        {/* Only an event that can still be edited gets this far (isEventEditable above), and the same
-            rule holds for ticket types (canChangeTicketTypes), so the link is never shown for a locked one. */}
-        <Link
-          href={`/dashboard/${org.slug}/events/${event.id}/tickets`}
-          className="self-start text-sm underline"
-        >
-          {tTickets("link")}
-        </Link>
-        {/* The review queue (ORD-14): the link carries the awaiting count when there is one, so
-            the organizer reads their own work list right here. */}
-        <Link
-          href={`/dashboard/${org.slug}/events/${event.id}/orders`}
-          className="self-start text-sm underline"
-        >
-          {awaitingReview !== null && awaitingReview > 0
-            ? tOrders("awaiting", { count: awaitingReview })
-            : tOrders("link")}
-        </Link>
-      </header>
+    <main className="flex flex-col gap-6">
+      <h2 className="sr-only">{t("editTitle")}</h2>
 
-      {/* The status and its buttons (publish, close sales, cancel): every button saves at once. */}
-      <LifecycleSection
-        orgId={org.id}
-        eventId={event.id}
-        status={event.status}
-        moves={lifecycle.moves}
-        publishBlocked={lifecycle.publishBlocked}
-      />
+      <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)]">
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-2 lg:row-start-1">
+          {/* The status and its buttons (publish, close sales, cancel): every button saves at once. */}
+          <LifecycleSection
+            orgId={org.id}
+            eventId={event.id}
+            status={event.status}
+            moves={lifecycle.moves}
+            publishBlocked={lifecycle.publishBlocked}
+          />
 
-      {/* The public link and the two buttons that spread it (1.15, Part 5; DLV-05), right below the
-          status because publishing is what makes it real. */}
-      {publicLink}
+          {/* The public link and the two buttons that spread it (1.15, Part 5; DLV-05), right below
+              the status because publishing is what makes it real. */}
+          {publicLink}
 
-      <AgendaListingSection
-        orgId={org.id}
-        eventId={event.id}
-        listed={event.listed_publicly}
-        moderated={event.unlisted_by_admin_at !== null}
-      />
+          <AgendaListingSection
+            orgId={org.id}
+            eventId={event.id}
+            listed={event.listed_publicly}
+            moderated={event.unlisted_by_admin_at !== null}
+          />
 
-      {/* The cover saves at once and has nothing to do with the Save button of the form below. */}
-      <CoverSection orgId={org.id} eventId={event.id} coverUrl={coverUrl} />
+          {/* The cover saves at once and has nothing to do with the Save button of the event form. */}
+          <CoverSection orgId={org.id} eventId={event.id} coverUrl={coverUrl} />
+        </div>
 
-      <EditEventForm
-        orgId={org.id}
-        eventId={event.id}
-        values={eventEditFormValues(event)}
-        timeZones={timeZones}
-      />
+        <div className="flex min-w-0 flex-col gap-6 lg:col-start-1 lg:row-start-1">
+          <EditEventForm
+            orgId={org.id}
+            eventId={event.id}
+            values={eventEditFormValues(event)}
+            timeZones={timeZones}
+          />
 
-      {/* The sale settings are a form of their own with their own Save button: saving one form
-          never saves, or wipes, the other. */}
-      <EventSettingsSection
-        orgId={org.id}
-        eventId={event.id}
-        initial={eventSettingsFromRow(event)}
-      />
+          {/* The sale settings are a form of their own with their own Save button: saving one form
+              never saves, or wipes, the other. */}
+          <EventSettingsSection
+            orgId={org.id}
+            eventId={event.id}
+            initial={eventSettingsFromRow(event)}
+          />
+        </div>
+      </div>
     </main>
   );
 }

@@ -3,13 +3,13 @@
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useActionState, useState } from "react";
+import { Button } from "@/components/ui/button";
+import { cx } from "@/components/ui/cx";
+import { Field, Textarea } from "@/components/ui/field";
 import { approveOrder, rejectOrder } from "./actions";
 import type { ReviewActionState } from "./types";
 
 const IDLE: ReviewActionState = { status: "idle" };
-
-const textarea =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
 
 // The message under a failed press. A STALE press — the order was already reviewed in another tab,
 // or its hold elapsed between the read and the click — keeps the row on screen so the message can
@@ -22,16 +22,12 @@ function ErrorNote({ state }: { state: ReviewActionState }) {
 
   const stale = state.error === "not_reviewable" || state.error === "order_not_found";
   return (
-    <div role="alert" className="flex flex-col gap-2 text-sm text-amber-300">
+    <div role="alert" className="flex flex-col gap-2 font-body text-sm font-medium text-danger">
       <p>{t(`errors.${state.error}`)}</p>
       {stale && (
-        <button
-          type="button"
-          onClick={() => router.refresh()}
-          className="self-start rounded-lg bg-white/10 px-3 py-2 text-white"
-        >
+        <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
           {t("refresh")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -44,10 +40,14 @@ function EmailNote({ state }: { state: ReviewActionState }) {
   const t = useTranslations("Orders");
   if (state.status !== "idle" || state.email === undefined) return null;
   const tone =
-    state.email === "sent" ? "text-emerald-300" : state.email === "failed" ? "text-amber-300" : "opacity-70";
+    state.email === "sent"
+      ? "font-medium text-success"
+      : state.email === "failed"
+        ? "font-medium text-danger"
+        : "text-fg-muted";
   const key = state.email === "sent" ? "emailSent" : state.email === "failed" ? "emailFailed" : "emailSkipped";
   return (
-    <p role="status" className={`text-sm ${tone}`}>
+    <p role="status" className={cx("font-body text-sm", tone)}>
       {t(key)}
     </p>
   );
@@ -69,19 +69,13 @@ export function ApproveControl(props: RowProps) {
   const [confirming, setConfirming] = useState(false);
 
   if (!confirming) {
-    return (
-      <button
-        type="button"
-        onClick={() => setConfirming(true)}
-        className="self-start rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold"
-      >
-        {t("approveButton")}
-      </button>
-    );
+    return <Button onClick={() => setConfirming(true)}>{t("approveButton")}</Button>;
   }
   return <ConfirmApprove {...props} onCancel={() => setConfirming(false)} />;
 }
 
+// The confirm box is the caution box, not the destructive one: approving issues tickets, it
+// removes nothing. w-full, so in the row of controls it takes a line of its own.
 function ConfirmApprove({ orgId, eventId, orderId, onCancel }: RowProps & { onCancel: () => void }) {
   const t = useTranslations("Orders");
   const [state, action, pending] = useActionState(approveOrder, IDLE);
@@ -89,28 +83,19 @@ function ConfirmApprove({ orgId, eventId, orderId, onCancel }: RowProps & { onCa
   return (
     <form
       action={action}
-      className="flex flex-col gap-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 p-3"
+      className="flex w-full flex-col gap-3 rounded-ui-md border border-warning bg-warning-soft p-4 text-fg"
     >
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="orderId" value={orderId} />
-      <p className="text-sm">{t("approveConfirm")}</p>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-semibold disabled:opacity-60"
-        >
-          {pending ? t("approving") : t("confirmApprove")}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={pending}
-          className="rounded-xl bg-white/10 px-4 py-2 text-sm disabled:opacity-60"
-        >
+      <p className="font-body text-sm font-medium">{t("approveConfirm")}</p>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" loading={pending}>
+          {t("confirmApprove")}
+        </Button>
+        <Button variant="ghost" onClick={onCancel} disabled={pending}>
           {t("cancel")}
-        </button>
+        </Button>
       </div>
       <ErrorNote state={state} />
       <EmailNote state={state} />
@@ -130,13 +115,9 @@ export function RejectControl({ orgId, eventId, orderId }: RowProps) {
 
   if (!open) {
     return (
-      <button
-        type="button"
-        onClick={() => setOpen(true)}
-        className="self-start rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold"
-      >
+      <Button variant="secondary" onClick={() => setOpen(true)}>
         {t("rejectButton")}
-      </button>
+      </Button>
     );
   }
 
@@ -146,50 +127,49 @@ export function RejectControl({ orgId, eventId, orderId }: RowProps) {
 function RejectForm({ orgId, eventId, orderId, onCancel }: RowProps & { onCancel: () => void }) {
   const t = useTranslations("Orders");
   const [state, action, pending] = useActionState(rejectOrder, IDLE);
+  // A refused reason is said under the textarea it is about (Field marks the control invalid);
+  // every other refusal goes under the buttons, like the approval's.
+  const reasonInvalid = state.status === "error" && state.error === "reason_invalid";
 
   return (
-    <form action={action} className="flex flex-col gap-3 rounded-xl border border-white/15 p-3">
+    <form
+      action={action}
+      className="flex w-full flex-col gap-3 rounded-ui-md border border-danger bg-danger-soft p-4 text-fg"
+    >
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="orderId" value={orderId} />
-      <label className="flex flex-col gap-2 text-sm">
-        <span className="opacity-70">{t("reasonLabel")}</span>
-        <textarea
-          name="reason"
-          rows={4}
-          required
-          aria-invalid={state.status === "error" && state.error === "reason_invalid"}
-          placeholder={t("reasonPlaceholder")}
-          className={textarea}
-        />
-      </label>
-      <div className="flex gap-2">
-        <button
-          type="submit"
-          disabled={pending}
-          className="rounded-xl bg-red-600 px-4 py-2 text-sm font-semibold disabled:opacity-60"
-        >
-          {pending ? t("rejecting") : t("confirmReject")}
-        </button>
-        <button
-          type="button"
-          onClick={onCancel}
-          disabled={pending}
-          className="rounded-xl bg-white/10 px-4 py-2 text-sm disabled:opacity-60"
-        >
+      <Field
+        label={t("reasonLabel")}
+        required
+        error={reasonInvalid ? t("errors.reason_invalid") : undefined}
+      >
+        {(control) => (
+          <Textarea {...control} name="reason" rows={4} placeholder={t("reasonPlaceholder")} />
+        )}
+      </Field>
+      <div className="flex flex-wrap gap-2">
+        <Button type="submit" variant="danger" loading={pending}>
+          {t("confirmReject")}
+        </Button>
+        <Button variant="ghost" onClick={onCancel} disabled={pending}>
           {t("cancel")}
-        </button>
+        </Button>
       </div>
-      <ErrorNote state={state} />
+      {!reasonInvalid && <ErrorNote state={state} />}
       <EmailNote state={state} />
     </form>
   );
 }
 
-/** Both controls side by side on the rows that wait (the readable set is proof_submitted). */
+/**
+ * Both controls side by side on the rows that wait (the readable set is proof_submitted). The
+ * wrapper draws no box of its own (`contents`): the two sit in the row of controls the page lays
+ * out, beside the hold button, and an opened confirm box takes that row's whole width.
+ */
 export function ReviewControls(props: RowProps) {
   return (
-    <div className="flex flex-wrap items-center gap-2">
+    <div className="contents">
       <ApproveControl {...props} />
       <RejectControl {...props} />
     </div>

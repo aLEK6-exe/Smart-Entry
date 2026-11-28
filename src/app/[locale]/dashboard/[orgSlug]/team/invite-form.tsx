@@ -2,12 +2,12 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState, useRef, useState } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/field";
 import type { OrgRole } from "@/lib/permissions";
 import { createInvitation } from "./actions";
 import type { InviteState } from "./types";
-
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
 
 const IDLE: InviteState = { status: "idle" };
 
@@ -18,61 +18,57 @@ export function InviteForm({ orgId, roles }: { orgId: string; roles: OrgRole[] }
   const [role, setRole] = useState<OrgRole>(roles[0] ?? "door_staff"); // the page never renders this form with no roles
 
   return (
-    <div className="flex flex-col gap-4">
+    <div className="flex flex-col gap-5">
       {state.status === "created" && <CreatedLink state={state} />}
 
       {/* Changing the key after a success clears the email box for the next invitation. */}
       <form
         key={state.status === "created" ? state.link : "form"}
         action={action}
-        className="flex flex-col gap-4"
+        className="flex flex-col gap-5"
       >
         <input type="hidden" name="orgId" value={orgId} />
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("roleLabel")}</span>
-          <select
-            name="role"
-            value={role}
-            onChange={(event) => setRole(event.target.value as OrgRole)}
-            className={input}
-          >
-            {roles.map((value) => (
-              <option key={value} value={value}>
-                {tRoles(value)}
-              </option>
-            ))}
-          </select>
-          <span className="text-xs opacity-60">{t(`roleHelp.${role}`)}</span>
-        </label>
+        <Field label={t("roleLabel")} hint={t(`roleHelp.${role}`)}>
+          {(control) => (
+            <Select
+              {...control}
+              name="role"
+              value={role}
+              onChange={(event) => setRole(event.target.value as OrgRole)}
+            >
+              {roles.map((value) => (
+                <option key={value} value={value}>
+                  {tRoles(value)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
 
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("emailLabel")}</span>
-          <input
-            name="email"
-            type="email"
-            inputMode="email"
-            autoComplete="off"
-            autoCapitalize="none"
-            autoCorrect="off"
-            maxLength={254}
-            className={input}
-          />
-          <span className="text-xs opacity-60">{t("emailHelp")}</span>
-        </label>
+        <Field label={t("emailLabel")} hint={t("emailHelp")}>
+          {(control) => (
+            <Input
+              {...control}
+              name="email"
+              type="email"
+              inputMode="email"
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              maxLength={254}
+            />
+          )}
+        </Field>
 
         {state.status === "error" && (
-          <p role="alert" className="text-sm text-amber-300">
+          <Banner tone="danger" role="alert">
             {t(`errors.${state.error}`)}
-          </p>
+          </Banner>
         )}
 
-        <button
-          type="submit"
-          disabled={pending}
-          className="w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60"
-        >
-          {pending ? t("creating") : t("createInvite")}
-        </button>
+        <Button type="submit" loading={pending} className="w-full sm:w-auto sm:self-start">
+          {t("createInvite")}
+        </Button>
       </form>
     </div>
   );
@@ -102,41 +98,43 @@ function CreatedLink({ state }: { state: Extract<InviteState, { status: "created
   return (
     <section
       aria-live="polite"
-      className="flex flex-col gap-3 rounded-xl border border-emerald-400/40 bg-emerald-400/10 p-4"
+      className="flex flex-col gap-3 rounded-ui-md border border-success bg-success-soft p-4 text-fg"
     >
       <div>
-        <h3 className="font-semibold">{t("createdTitle")}</h3>
-        <p className="mt-1 text-sm opacity-80">
+        <h3 className="font-display text-base font-semibold">{t("createdTitle")}</h3>
+        <p className="mt-1 font-body text-sm">
           {state.email
             ? t("createdForEmail", { role: tRoles(state.role), email: state.email })
             : t("createdForLink", { role: tRoles(state.role) })}
         </p>
       </div>
-      <input
+      <Input
         ref={fieldRef}
         readOnly
         value={state.link}
         onFocus={(event) => event.currentTarget.select()}
         aria-label={t("linkLabel")}
-        className="w-full rounded-lg border border-white/20 bg-black/30 px-3 py-2 font-mono text-xs"
+        className="font-mono text-sm"
       />
-      <button
-        type="button"
-        onClick={copy}
-        className="w-full rounded-xl bg-white/15 px-4 py-3 text-base font-semibold"
-      >
-        {copied ? t("copied") : t("copyLink")}
-      </button>
-      {state.role === "rrpp" && state.email && (
-        <a
-          href={`mailto:${encodeURIComponent(state.email)}?subject=${encodeURIComponent(t("rrppEmailSubject"))}&body=${encodeURIComponent(t("rrppEmailBody", { link: state.link }))}`}
-          className="rounded-xl border border-white/20 px-4 py-3 text-center text-sm font-semibold"
-        >
-          {t("rrppEmailAction")}
-        </a>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <Button type="button" onClick={copy}>
+          {copied ? t("copied") : t("copyLink")}
+        </Button>
+        {state.role === "rrpp" && state.email && (
+          <a
+            href={`mailto:${encodeURIComponent(state.email)}?subject=${encodeURIComponent(t("rrppEmailSubject"))}&body=${encodeURIComponent(t("rrppEmailBody", { link: state.link }))}`}
+            className={buttonClasses("secondary")}
+          >
+            {t("rrppEmailAction")}
+          </a>
+        )}
+      </div>
+      {copyFailed && (
+        <p role="alert" className="font-body text-sm font-medium text-danger">
+          {t("copyFailed")}
+        </p>
       )}
-      {copyFailed && <p className="text-sm text-amber-300">{t("copyFailed")}</p>}
-      <p className="text-xs opacity-70">{t("onceWarning")}</p>
+      <p className="font-body text-sm text-fg-muted">{t("onceWarning")}</p>
     </section>
   );
 }

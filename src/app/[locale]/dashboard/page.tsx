@@ -1,4 +1,9 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/ui/page-header";
+import { Surface } from "@/components/ui/surface";
+import { textLinkClasses } from "@/components/ui/text-link";
 import { Link, redirect } from "@/i18n/navigation";
 import { loadMyMemberships } from "@/lib/my-memberships";
 import { can, type OrgRole } from "@/lib/permissions";
@@ -29,90 +34,100 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
     supabase.rpc("is_platform_admin"),
   ]);
 
+  // This page sits above the organization's shell, so it opts in to the Daylight scope itself
+  // (the class and the page background on its outermost element), like every migrated area
+  // until the scope moves to :root.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-      <header className="flex items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold">{t("title")}</h1>
-          <p className="mt-1 break-all text-sm opacity-70">
-            {t("signedInAs", { email: user?.email ?? "" })}
-          </p>
-        </div>
-        <form action={signOut}>
-          <button type="submit" className="rounded-lg bg-white/10 px-3 py-2 text-sm">
-            {t("signOut")}
-          </button>
-        </form>
-      </header>
+    <main className="theme-app min-h-dvh bg-page font-body text-fg">
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 sm:p-6 lg:py-12">
+        <PageHeader
+          title={t("title")}
+          subtitle={t("signedInAs", { email: user?.email ?? "" })}
+          actions={
+            <form action={signOut}>
+              <Button type="submit" variant="secondary">
+                {t("signOut")}
+              </Button>
+            </form>
+          }
+        />
 
-      {platformAdmin === true && (
-        <Link href="/admin" className="w-fit underline">{t("moderation")}</Link>
-      )}
+        {platformAdmin === true && (
+          <Link href="/admin" className={textLinkClasses("standalone", "self-start")}>
+            {t("moderation")}
+          </Link>
+        )}
 
-      {memberships.length > 0 && (
-        <section className="flex flex-col gap-3">
-          <h2 className="font-semibold">{t("yourOrgs")}</h2>
-          <ul className="flex flex-col gap-2">
-            {memberships.map((membership) => {
-              const actor = { role: membership.role as OrgRole };
-              const org = membership.organizations;
-              const canTeam = org !== null && can(actor, "manage_team");
-              // Owners only. The settings page itself answers 404 to everyone else.
-              const canSettings = org !== null && can(actor, "manage_organization");
-              const slug = (
-                <p className="truncate font-mono text-xs opacity-60">{org?.slug}</p>
-              );
-              return (
-                <li
-                  key={membership.id}
-                  className="flex items-center justify-between gap-3 rounded-xl border border-white/15 p-4"
-                >
-                  {org ? (
-                    <Link href={`/dashboard/${org.slug}`} className="min-w-0">
-                      <p className="truncate font-medium underline">{org.name}</p>
-                      {slug}
-                    </Link>
-                  ) : (
-                    <div className="min-w-0">{slug}</div>
-                  )}
-                  <div className="flex shrink-0 flex-col items-end gap-2">
-                    <span className="rounded-full bg-white/10 px-3 py-1 text-xs">
-                      {t(`roles.${membership.role}`)}
-                    </span>
-                    {org && (canTeam || canSettings) && (
-                      <div className="flex gap-3">
-                        {canTeam && (
-                          <Link href={`/dashboard/${org.slug}/team`} className="text-sm underline">
-                            {t("manageTeam")}
-                          </Link>
-                        )}
-                        {canSettings && (
+        {memberships.length > 0 && (
+          <section aria-labelledby="orgs-heading" className="flex flex-col gap-3">
+            <h2 id="orgs-heading" className="font-display text-lg font-semibold text-fg">
+              {t("yourOrgs")}
+            </h2>
+            <ul className="flex flex-col gap-3">
+              {memberships.map((membership) => {
+                const actor = { role: membership.role as OrgRole };
+                const org = membership.organizations;
+                const canTeam = org !== null && can(actor, "manage_team");
+                // Owners only. The settings page itself answers 404 to everyone else.
+                const canSettings = org !== null && can(actor, "manage_organization");
+                const slug = <p className="truncate font-mono text-xs text-fg-muted">{org?.slug}</p>;
+                return (
+                  <Surface
+                    as="li"
+                    key={membership.id}
+                    className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3"
+                  >
+                    {org ? (
+                      <div className="flex min-w-0 items-center gap-3">
+                        <span
+                          aria-hidden="true"
+                          className="inline-flex size-10 shrink-0 items-center justify-center rounded-ui-sm bg-accent font-display text-base font-bold text-white"
+                        >
+                          {org.name.trim().charAt(0).toUpperCase()}
+                        </span>
+                        <div className="min-w-0">
                           <Link
-                            href={`/dashboard/${org.slug}/settings`}
-                            className="text-sm underline"
+                            href={`/dashboard/${org.slug}`}
+                            className="block truncate rounded-ui-sm font-display text-base font-bold text-fg underline-offset-4 hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
                           >
-                            {t("manageSettings")}
+                            {org.name}
                           </Link>
-                        )}
+                          {slug}
+                        </div>
                       </div>
+                    ) : (
+                      <div className="min-w-0">{slug}</div>
                     )}
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </section>
-      )}
+                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
+                      <Badge tone="soft">{t(`roles.${membership.role}`)}</Badge>
+                      {org && canTeam && (
+                        <Link href={`/dashboard/${org.slug}/team`} className={textLinkClasses()}>
+                          {t("manageTeam")}
+                        </Link>
+                      )}
+                      {org && canSettings && (
+                        <Link href={`/dashboard/${org.slug}/settings`} className={textLinkClasses()}>
+                          {t("manageSettings")}
+                        </Link>
+                      )}
+                    </div>
+                  </Surface>
+                );
+              })}
+            </ul>
+          </section>
+        )}
 
-      <section className="flex flex-col gap-4">
-        <div>
-          <h2 className="text-xl font-bold">
-            {memberships.length === 0 ? t("noOrgTitle") : t("addOrgTitle")}
-          </h2>
-          <p className="mt-1 text-sm opacity-70">{t("noOrgBody")}</p>
-        </div>
-        <CreateOrgForm />
-      </section>
+        <Surface as="section" aria-labelledby="create-org-heading" className="flex flex-col gap-5">
+          <div>
+            <h2 id="create-org-heading" className="font-display text-lg font-semibold text-fg">
+              {memberships.length === 0 ? t("noOrgTitle") : t("addOrgTitle")}
+            </h2>
+            <p className="mt-1 font-body text-sm text-fg-muted">{t("noOrgBody")}</p>
+          </div>
+          <CreateOrgForm />
+        </Surface>
+      </div>
     </main>
   );
 }

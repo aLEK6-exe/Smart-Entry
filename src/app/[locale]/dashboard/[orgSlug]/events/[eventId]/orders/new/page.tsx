@@ -2,8 +2,9 @@ import type { Metadata } from "next";
 import type { ReactNode } from "react";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
+import { Banner } from "@/components/ui/banner";
 import { Surface } from "@/components/ui/surface";
+import { textLinkClasses } from "@/components/ui/text-link";
 import { Link, redirect } from "@/i18n/navigation";
 import { eventSaleState } from "@/lib/public-event";
 import { can, type OrgRole } from "@/lib/permissions";
@@ -17,10 +18,11 @@ import { CompForm } from "./comp-form";
 // create_comp_orders; a payment_reviewer gets the same 404 as a wrong address, because a page
 // whose every press the door would refuse must not exist for them).
 //
-// WHAT IT SHOWS: the event's title, the source radios (the one organizer-only field), the
-// quantity pickers for every type on sale NOW (the door composes create_order, so a closed
-// window or an off-sale event refuses the comp with the buyer's own words — the page shows the
-// same banners instead of a form that cannot succeed), the buyer fields and the live total. The
+// WHAT IT SHOWS (under the event's title and tabs, which are the layout's): the source radios
+// (the one organizer-only field), the quantity pickers for every type on sale NOW (the door
+// composes create_order, so a closed window or an off-sale event refuses the comp with the
+// buyer's own words — the page shows the same banners instead of a form that cannot succeed),
+// the buyer fields and the live total. The
 // sale facts come through the same public door the checkout uses (`loadPublicEvent`): the
 // security-definer function reads no auth.uid(), so the organizer's session changes nothing, and
 // the answer is exactly what the buyer's browser sees — live remaining included, which no
@@ -47,7 +49,6 @@ export default async function NewOrderPage({ params }: PageProps) {
   const { locale, orgSlug, eventId } = await params;
   setRequestLocale(locale);
   const t = await getTranslations("CompOrder");
-  const tEvents = await getTranslations("Events");
   const tRrpp = await getTranslations("Orders.rrpp");
   const tPublic = await getTranslations("PublicEvent");
 
@@ -94,38 +95,28 @@ export default async function NewOrderPage({ params }: PageProps) {
     .maybeSingle();
   if (!event || typeof event.slug !== "string") notFound();
 
+  // The way back: the Orders tab this page sits under.
+  const queueHref = `/dashboard/${org.slug}/events/${event.id}/orders`;
+  const frame = { title: t("title"), backHref: queueHref, backLabel: t("backToQueue") };
+
   const result = await loadPublicEvent(event.slug);
   if (result.status === "error") {
     return (
-      <Shell>
-        <p role="alert" className="font-body text-sm text-danger">
+      <Shell {...frame}>
+        <Banner tone="warning" role="alert">
           {t("loadFailed")}
-        </p>
+        </Banner>
       </Shell>
     );
   }
-
-  const queueHref = `/dashboard/${org.slug}/events/${event.id}/orders`;
 
   // A not-found public answer (a draft, a suspended organization, a wrong slug) is the buyer's
   // own banner word for it: the comp door would refuse the same sale with event_not_on_sale,
   // and the page says so instead of drawing a form that cannot succeed.
   if (result.status === "not_found") {
     return (
-      <Shell>
-        <header className="flex flex-col gap-1.5">
-          <Link href={queueHref} className="text-sm text-fg-muted">
-            ← {tEvents("newBack", { name: org.name })}
-          </Link>
-          <p className="font-display text-xl font-bold text-balance">{event.title}</p>
-        </header>
-        <Surface level={2} className="flex flex-col gap-1">
-          <p className="font-display text-lg font-semibold text-balance">{tPublic("bannerClosedTitle")}</p>
-          <p className="text-sm text-fg-muted">{t("notOnSaleBody")}</p>
-          <Link href={queueHref} className="mt-1 text-sm underline">
-            {t("backToQueue")}
-          </Link>
-        </Surface>
+      <Shell {...frame}>
+        <Notice title={tPublic("bannerClosedTitle")} lines={[t("notOnSaleBody")]} />
       </Shell>
     );
   }
@@ -151,38 +142,17 @@ export default async function NewOrderPage({ params }: PageProps) {
   }
 
   return (
-    <Shell>
-      <header className="flex flex-col gap-1.5">
-        <Link href={queueHref} className="text-sm text-fg-muted">
-          ← {tEvents("newBack", { name: org.name })}
-        </Link>
-        <h1 className="font-display text-2xl font-bold text-balance">{t("title")}</h1>
-        <p className="font-body text-sm text-fg-muted">{publicEvent.title}</p>
-        <p className="font-body text-sm text-fg-muted">{t("intro")}</p>
-      </header>
-
+    <Shell {...frame} intro={t("intro")}>
       {banner !== null ? (
-        <Surface level={2} className="flex flex-col gap-1">
-          <p className="font-display text-lg font-semibold text-balance">{banner.title}</p>
-          <p className="text-sm text-fg-muted">{banner.body}</p>
-          <p className="mt-1 text-sm text-fg-muted">{t("notOnSaleBody")}</p>
-          <Link href={queueHref} className="mt-1 text-sm underline">
-            {t("backToQueue")}
-          </Link>
-        </Surface>
+        <Notice title={banner.title} lines={[banner.body, t("notOnSaleBody")]} />
       ) : onSaleTypes.length === 0 ? (
-        <Surface level={2} className="flex flex-col gap-1">
-          <p className="font-display text-lg font-semibold text-balance">{tPublic("nothingOnSale")}</p>
-          <Link href={queueHref} className="mt-1 text-sm underline">
-            {t("backToQueue")}
-          </Link>
-        </Surface>
+        <Notice title={tPublic("nothingOnSale")} lines={[]} />
       ) : (
         <>
           {ticketTypes.unreadable > 0 && (
-            <p role="alert" className="font-body text-sm text-danger">
+            <Banner tone="warning" role="alert">
               {tPublic("someUnreadable")}
-            </p>
+            </Banner>
           )}
           <CompForm
             orgId={org.id}
@@ -205,16 +175,50 @@ export default async function NewOrderPage({ params }: PageProps) {
   );
 }
 
-// The page's shell: the same atmosphere the public form lives in (the form reuses the buyer
-// side's own components, and they speak the design tokens, not the dashboard's hand-rolled
-// classes) — the checkout page's own container, one glance wide.
-function Shell({ children }: { children: ReactNode }) {
+// The page's frame (UI redesign). The event's title and the tabs are the layout's; this page is
+// not a tab (it sits under Orders), so it names itself with a visible h2 and links back to the
+// queue. One reading column wide: the form's own width.
+function Shell({
+  title,
+  intro,
+  backHref,
+  backLabel,
+  children,
+}: {
+  title: string;
+  intro?: string;
+  backHref: string;
+  backLabel: string;
+  children: ReactNode;
+}) {
   return (
-    <main className="atmosphere relative min-h-dvh font-body text-fg">
-      <AmbientGlow />
-      <div className="relative z-10 mx-auto flex w-full max-w-xl flex-col gap-8 px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
+    <main className="flex flex-col gap-6">
+      <div className="flex w-full max-w-2xl flex-col gap-6">
+        <div>
+          <div className="flex flex-wrap items-center justify-between gap-x-4">
+            <h2 className="font-display text-xl font-semibold text-fg">{title}</h2>
+            <Link href={backHref} className={textLinkClasses()}>
+              {backLabel}
+            </Link>
+          </div>
+          {intro !== undefined && <p className="font-body text-sm text-fg-muted">{intro}</p>}
+        </div>
         {children}
       </div>
     </main>
+  );
+}
+
+// What the page says instead of the form when the sale's own rules would refuse the order.
+function Notice({ title, lines }: { title: string; lines: readonly string[] }) {
+  return (
+    <Surface as="section" className="flex flex-col gap-1">
+      <h3 className="font-display text-base font-semibold text-fg">{title}</h3>
+      {lines.map((line) => (
+        <p key={line} className="font-body text-sm text-fg-muted">
+          {line}
+        </p>
+      ))}
+    </Surface>
   );
 }

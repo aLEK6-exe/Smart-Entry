@@ -1,6 +1,8 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Link, redirect } from "@/i18n/navigation";
+import { Banner } from "@/components/ui/banner";
+import { EmptyState } from "@/components/ui/empty-state";
+import { redirect } from "@/i18n/navigation";
 import { can, type OrgRole } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
 import { AuditList } from "./audit-list";
@@ -11,7 +13,7 @@ import { loadAuditLogPage } from "./load-audit-log";
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 // The audit view (step 2.9 Part 6, FRD-07): `/dashboard/{org}/events/{event}/audit`, one event's
-// append-only trail, newest first, 50 rows at a time. Linked from the orders page; the page has
+// append-only trail, newest first, 50 rows at a time. One of the event's tabs; the page has
 // NO write of any kind — the log's write half is the doors' habit, and this view exists so the
 // organizer can READ what those doors wrote.
 //
@@ -74,30 +76,18 @@ export default async function AuditPage({
   const entries = await loadAuditLogPage(supabase, event.id, null);
   const timezone = typeof event.timezone === "string" ? event.timezone : "";
 
+  // The event's title and the tabs are the layout's (the Activity tab names this page on
+  // screen), so the page's own title is only for assistive tech.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-      <header className="flex flex-col gap-2">
-        {/* The way back is the queue, the page that links here: the trail is read beside the
-            work it records. */}
-        <Link
-          href={`/dashboard/${org.slug}/events/${event.id}/orders`}
-          className="text-sm opacity-70 underline"
-        >
-          {t("back")}
-        </Link>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <p className="break-words text-sm opacity-70">{event.title}</p>
-      </header>
+    <main className="flex flex-col gap-6">
+      <h2 className="sr-only">{t("title")}</h2>
 
       {entries === null ? (
-        <p role="alert" className="text-sm text-amber-300">
+        <Banner tone="warning" role="alert">
           {t("loadFailed")}
-        </p>
+        </Banner>
       ) : entries.length === 0 ? (
-        <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4">
-          <h2 className="font-semibold">{t("emptyTitle")}</h2>
-          <p className="text-sm opacity-70">{t("emptyBody")}</p>
-        </section>
+        <EmptyState title={t("emptyTitle")} body={t("emptyBody")} />
       ) : (
         <AuditList
           initialEntries={entries}

@@ -3,6 +3,8 @@
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useId, useState, useTransition } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
 import type {
   TicketTypeOptionsError,
   TicketTypeOptionsFormError,
@@ -17,14 +19,8 @@ import type { DeleteTicketTypeState, HideMoveTicketTypeState } from "./types";
 
 const IDLE: HideMoveTicketTypeState = { status: "idle" };
 
-// Same look as the buttons of the lifecycle section.
-const secondaryButton =
-  "rounded-xl border border-white/20 px-4 py-3 text-base font-semibold disabled:opacity-60";
-const dangerButton =
-  "rounded-xl border border-red-400/50 px-4 py-3 text-base font-semibold text-red-200 disabled:opacity-60";
-// Up and Down are narrower: six buttons have to wrap cleanly at 375 px.
-const moveButton =
-  "rounded-xl border border-white/20 px-3 py-3 text-base font-semibold disabled:opacity-60";
+// The heading of an opened panel (the edit form, the options form), so it says which one is open.
+const panelHeading = "font-display text-base font-semibold break-words text-fg";
 
 // An error that says the page on screen is out of date (a small local copy of the rule of
 // ticket-type-form.tsx, for the wider TicketTypeOptionsError): its message comes with Refresh.
@@ -176,92 +172,94 @@ export function TicketTypeRow({
       facts={facts}
     >
       {state.status === "error" && shownError !== null && (
-        <div role="alert" className="flex flex-col gap-2 text-sm text-amber-300">
-          <p>{t(`errors.${shownError}`, errorValues(shownError, currency))}</p>
-          {shownError === "ticket_type_in_use" && <p className="opacity-80">{t("inUseHint")}</p>}
+        <div role="alert" className="flex flex-col gap-3">
+          <Banner tone="danger">{t(`errors.${shownError}`, errorValues(shownError, currency))}</Banner>
+          {shownError === "ticket_type_in_use" && (
+            <p className="font-body text-sm text-fg">{t("inUseHint")}</p>
+          )}
           {STALE_ERRORS.has(shownError) && (
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="self-start rounded-lg bg-white/10 px-3 py-2 text-white"
-            >
+            <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
               {t("refreshButton")}
-            </button>
+            </Button>
           )}
         </div>
       )}
 
+      {/* Six buttons at most, in two groups: what changes the type (Edit, Options, Hide or Show),
+          then its place and Delete, which sits apart at the end. From the sm breakpoint the groups
+          share one line when it holds them and take one line each when it does not (the Spanish
+          words are longer). On a phone the groups dissolve into a grid of two columns: three
+          columns would cut the longer words at 360 px. */}
       {mode === "view" && (
-        <div className="flex flex-wrap gap-3">
-          <button
-            type="button"
-            onClick={() => {
-              setState(IDLE);
-              setMode("editing");
-            }}
-            disabled={busy}
-            aria-label={t("editLabel", { name: ticketType.name })}
-            className={secondaryButton}
-          >
-            {t("editButton")}
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setState(IDLE);
-              setMode("options");
-            }}
-            disabled={busy}
-            aria-label={t("optionsLabel", { name: ticketType.name })}
-            className={secondaryButton}
-          >
-            {t("optionsButton")}
-          </button>
-          <button
-            type="button"
-            onClick={() => change(setTicketTypeActive, { isActive: isActive ? "false" : "true" })}
-            disabled={busy}
-            aria-label={t(isActive ? "hideLabel" : "showLabel", { name: ticketType.name })}
-            className={secondaryButton}
-          >
-            {t(isActive ? "hideButton" : "showButton")}
-          </button>
-          {position > 0 && (
-            <button
-              type="button"
-              onClick={() => change(moveTicketType, { direction: "up" })}
+        <div className="grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+          <div className="contents sm:flex sm:gap-2">
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setState(IDLE);
+                setMode("editing");
+              }}
               disabled={busy}
-              aria-label={t("moveUpLabel", { name: ticketType.name })}
-              className={moveButton}
+              aria-label={t("editLabel", { name: ticketType.name })}
             >
-              <span aria-hidden="true">↑ </span>
-              {t("moveUpButton")}
-            </button>
-          )}
-          {position < count - 1 && (
-            <button
-              type="button"
-              onClick={() => change(moveTicketType, { direction: "down" })}
+              {t("editButton")}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setState(IDLE);
+                setMode("options");
+              }}
               disabled={busy}
-              aria-label={t("moveDownLabel", { name: ticketType.name })}
-              className={moveButton}
+              aria-label={t("optionsLabel", { name: ticketType.name })}
             >
-              <span aria-hidden="true">↓ </span>
-              {t("moveDownButton")}
-            </button>
-          )}
-          <button
-            type="button"
-            onClick={() => {
-              setState(IDLE);
-              setMode("confirming");
-            }}
-            disabled={busy}
-            aria-label={t("deleteLabel", { name: ticketType.name })}
-            className={dangerButton}
-          >
-            {t("deleteButton")}
-          </button>
+              {t("optionsButton")}
+            </Button>
+            <Button
+              variant="secondary"
+              onClick={() => change(setTicketTypeActive, { isActive: isActive ? "false" : "true" })}
+              disabled={busy}
+              aria-label={t(isActive ? "hideLabel" : "showLabel", { name: ticketType.name })}
+            >
+              {t(isActive ? "hideButton" : "showButton")}
+            </Button>
+          </div>
+          <div className="contents sm:flex sm:grow sm:flex-wrap sm:gap-2">
+            {position > 0 && (
+              <Button
+                variant="secondary"
+                onClick={() => change(moveTicketType, { direction: "up" })}
+                disabled={busy}
+                aria-label={t("moveUpLabel", { name: ticketType.name })}
+              >
+                <span aria-hidden="true">↑</span>
+                {t("moveUpButton")}
+              </Button>
+            )}
+            {position < count - 1 && (
+              <Button
+                variant="secondary"
+                onClick={() => change(moveTicketType, { direction: "down" })}
+                disabled={busy}
+                aria-label={t("moveDownLabel", { name: ticketType.name })}
+              >
+                <span aria-hidden="true">↓</span>
+                {t("moveDownButton")}
+              </Button>
+            )}
+            <Button
+              variant="secondary"
+              onClick={() => {
+                setState(IDLE);
+                setMode("confirming");
+              }}
+              disabled={busy}
+              aria-label={t("deleteLabel", { name: ticketType.name })}
+              className="sm:ml-auto"
+            >
+              {t("deleteButton")}
+            </Button>
+          </div>
         </div>
       )}
 
@@ -269,67 +267,70 @@ export function TicketTypeRow({
         <div
           role="alertdialog"
           aria-labelledby={titleId}
-          className="flex flex-col gap-3 rounded-xl border border-red-400/40 p-4"
+          className="flex flex-col gap-3 rounded-ui-md border border-danger bg-danger-soft p-4 text-fg"
         >
-          <p id={titleId} className="break-words font-semibold">
-            {t("deleteTitle", { name: ticketType.name })}
-          </p>
-          <p className="text-sm opacity-80">{t("deleteBody")}</p>
-          <div className="flex flex-wrap gap-3">
-            <button type="button" onClick={remove} disabled={busy} className={dangerButton}>
-              {busy ? t("deleting") : t("deleteConfirm")}
-            </button>
-            <button
-              type="button"
-              onClick={() => setMode("view")}
-              disabled={busy}
-              className={secondaryButton}
-            >
+          <div className="flex flex-col gap-1">
+            <p id={titleId} className="font-body text-sm font-semibold break-words">
+              {t("deleteTitle", { name: ticketType.name })}
+            </p>
+            <p className="font-body text-sm">{t("deleteBody")}</p>
+          </div>
+          <div className="flex flex-wrap gap-2">
+            <Button variant="danger" onClick={remove} loading={busy}>
+              {t("deleteConfirm")}
+            </Button>
+            <Button variant="ghost" onClick={() => setMode("view")} disabled={busy}>
               {t("deleteKeep")}
-            </button>
+            </Button>
           </div>
         </div>
       )}
 
       {mode === "editing" && (
-        <TicketTypeForm
-          orgId={orgId}
-          eventId={eventId}
-          ticketTypeId={ticketType.id}
-          currency={currency}
-          initial={ticketTypeFormValues(ticketType, currency)}
-          action={updateTicketType}
-          submitText={t("saveButton")}
-          pendingText={t("saving")}
-          savedText={t("saved")}
-          edit={{
-            onClose: () => setMode("view"),
-            cancelText: t("cancelButton"),
-            closeText: t("closeButton"),
-            refreshText: t("refreshButton"),
-          }}
-        />
-      )}
-      {mode === "options" &&
-        (optionsInitial === null ? (
-          <div className="flex flex-col gap-3">
-            <p role="note" className="rounded-xl border border-amber-400/40 p-4 text-sm text-amber-200">
-              {t("unreadable")}
-            </p>
-            <button type="button" onClick={() => setMode("view")} className={secondaryButton}>
-              {t("closeButton")}
-            </button>
-          </div>
-        ) : (
-          <TicketTypeOptionsForm
+        <div className="flex flex-col gap-4">
+          <h4 className={panelHeading}>{t("editLabel", { name: ticketType.name })}</h4>
+          <TicketTypeForm
             orgId={orgId}
             eventId={eventId}
             ticketTypeId={ticketType.id}
-            timezone={timezone}
-            initial={optionsInitial}
-            onClose={() => setMode("view")}
+            currency={currency}
+            initial={ticketTypeFormValues(ticketType, currency)}
+            action={updateTicketType}
+            submitText={t("saveButton")}
+            savedText={t("saved")}
+            edit={{
+              onClose: () => setMode("view"),
+              cancelText: t("cancelButton"),
+              closeText: t("closeButton"),
+              refreshText: t("refreshButton"),
+            }}
           />
-        ))}
+        </div>
+      )}
+      {mode === "options" && (
+        <div className="flex flex-col gap-4">
+          <h4 className={panelHeading}>{t("optionsLabel", { name: ticketType.name })}</h4>
+          {optionsInitial === null ? (
+            <>
+              <div role="note">
+                <Banner tone="warning">{t("unreadable")}</Banner>
+              </div>
+              <Button variant="secondary" onClick={() => setMode("view")} className="self-start">
+                {t("closeButton")}
+              </Button>
+            </>
+          ) : (
+            <TicketTypeOptionsForm
+              orgId={orgId}
+              eventId={eventId}
+              ticketTypeId={ticketType.id}
+              timezone={timezone}
+              initial={optionsInitial}
+              onClose={() => setMode("view")}
+            />
+          )}
+        </div>
+      )}
     </TicketTypeItem>
   );
 }

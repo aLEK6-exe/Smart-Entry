@@ -2,9 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useEffect, useState } from "react";
+import { useActionState, useEffect, useId, useState } from "react";
 import { Link } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
+import { Banner } from "@/components/ui/banner";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
 import { cx } from "@/components/ui/cx";
@@ -29,6 +30,15 @@ import { createCompCashOrder } from "./actions";
 import type { CompState } from "./types";
 
 const IDLE: CompState = { status: "idle" };
+
+// The heading of each card of the form: an h3, under the page's own h2.
+const SECTION_HEADING = "font-display text-base font-semibold text-fg";
+
+// A radio option (the dashboard's pattern): the native control in the accent color, inside a
+// label at least 44 px tall. Every option here is two lines, a name and what it means, so the
+// control lines up with the first one.
+const RADIO_LABEL = "flex min-h-11 cursor-pointer items-start gap-3 py-1.5 font-body text-sm text-fg";
+const RADIO_INPUT = "mt-0.5 size-5 shrink-0 accent-accent";
 
 // Errors that say the page on screen is out of date (the checkout's own set) — plus the comp
 // form's own authority word: the page rendered only after proving the organizer owns or manages
@@ -109,6 +119,9 @@ export function CompForm({
   const tPublic = useTranslations("PublicEvent");
   const tRrpp = useTranslations("Orders.rrpp");
   const router = useRouter();
+  const ticketsHeadingId = useId();
+  const summaryHeadingId = useId();
+  const buyerHeadingId = useId();
 
   const [actionCount, setActionCount] = useState(0);
   const [state, formAction, pending] = useActionState(
@@ -210,78 +223,79 @@ export function CompForm({
   }
 
   return (
-    <form action={formAction} className="flex flex-col gap-8">
+    <form action={formAction} className="flex w-full max-w-2xl flex-col gap-6">
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       {/* The submitted source is the hidden input, not the radios (the same reset-proof rule as
           the quantities and the modes); the radios' own name is only their grouping. */}
       <input type="hidden" name="source" value={source} />
 
-      {/* ORD-11's one organizer-only field: the source. The form cannot send the third enum
-          word ('buyer' — the buyer's own door's word), and the action refuses anything but
-          these two before the door is ever called. */}
-      <fieldset className="flex flex-col gap-2">
-        <legend className="font-body text-sm font-medium text-fg">{t("sourceLabel")}</legend>
-        {(["comp", "cash"] as const).map((option) => (
-          <label
-            key={option}
-            className={cx(
-              "flex min-h-11 cursor-pointer items-start gap-3 rounded-ui-sm border bg-surface-3 px-3.5 py-2.5",
-              source === option ? "border-neon-cyan" : "border-line-strong",
-            )}
-          >
-            <input
-              type="radio"
-              name="source-picker"
-              checked={source === option}
-              onChange={() => setSource(option)}
-              className="mt-1 size-4 shrink-0 accent-neon-cyan"
-            />
-            <span className="flex min-w-0 flex-col">
-              <span className="font-body text-sm font-medium text-fg">
-                {option === "comp" ? t("sourceComp") : t("sourceCash")}
+      <Surface as="section" className="flex flex-col gap-5">
+        {/* ORD-11's one organizer-only field: the source. The form cannot send the third enum
+            word ('buyer' — the buyer's own door's word), and the action refuses anything but
+            these two before the door is ever called. */}
+        <fieldset className="flex flex-col">
+          <legend className={cx(SECTION_HEADING, "mb-2")}>{t("sourceLabel")}</legend>
+          {(["comp", "cash"] as const).map((option) => (
+            <label key={option} className={RADIO_LABEL}>
+              <input
+                type="radio"
+                name="source-picker"
+                checked={source === option}
+                onChange={() => setSource(option)}
+                className={RADIO_INPUT}
+              />
+              <span className="flex min-w-0 flex-col">
+                <span className="font-medium">{option === "comp" ? t("sourceComp") : t("sourceCash")}</span>
+                <span className="text-fg-muted">
+                  {option === "comp" ? t("sourceCompHelp") : t("sourceCashHelp")}
+                </span>
               </span>
-              <span className="font-body text-sm text-fg-muted">
-                {option === "comp" ? t("sourceCompHelp") : t("sourceCashHelp")}
-              </span>
-            </span>
-          </label>
-        ))}
-      </fieldset>
+            </label>
+          ))}
+        </fieldset>
 
-      {source === "cash" && (promoters === null ? (
-        <p role="status" className="text-sm text-fg-muted">{tRrpp("loadFailed")}</p>
-      ) : promoters.length > 0 && (
-        <Field label={t("cashPromoter")} hint={t("cashPromoterHelp")}>
-          {(control) => (
-            <Select
-              {...control}
-              key={actionCount}
-              name="rrppMembershipId"
-              value={rrppMembershipId}
-              onChange={(event) => setRrppMembershipId(event.target.value)}
-            >
-              <option key="unattributed" value="">{tRrpp("none")}</option>
-              {promoters.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
-            </Select>
-          )}
-        </Field>
-      ))}
+        {source === "cash" && (promoters === null ? (
+          <Banner tone="warning" role="status">
+            {tRrpp("loadFailed")}
+          </Banner>
+        ) : promoters.length > 0 && (
+          <Field label={t("cashPromoter")} hint={t("cashPromoterHelp")}>
+            {(control) => (
+              <Select
+                {...control}
+                key={actionCount}
+                name="rrppMembershipId"
+                value={rrppMembershipId}
+                onChange={(event) => setRrppMembershipId(event.target.value)}
+              >
+                <option key="unattributed" value="">{tRrpp("none")}</option>
+                {promoters.map(({ id, label }) => <option key={id} value={id}>{label}</option>)}
+              </Select>
+            )}
+          </Field>
+        ))}
+      </Surface>
 
       {/* The quantities, the checkout's own shape: only the types on sale NOW, the select
           bounded by the sale's own numbers, the submitted value on the hidden input. */}
-      <section className="flex flex-col gap-3">
-        <h2 className="font-display text-xl font-bold">{t("ticketsHeading")}</h2>
+      <Surface as="section" aria-labelledby={ticketsHeadingId} className="flex flex-col gap-4">
+        <h3 id={ticketsHeadingId} className={SECTION_HEADING}>
+          {t("ticketsHeading")}
+        </h3>
         <ul className="flex flex-col gap-3">
           {types.map((type) => {
             const quantity = quantities[type.id] ?? 0;
             const mode = lineMode(type.id);
             return (
-              <Surface as="li" key={type.id} level={2} className="flex flex-col gap-2">
-                <div className="flex items-start justify-between gap-4">
-                  <div className="flex min-w-0 flex-col gap-1">
-                    <p className="font-display text-lg font-semibold break-words">{type.name}</p>
-                    <p className="text-sm text-fg-muted">
+              <li
+                key={type.id}
+                className="flex flex-col gap-3 rounded-ui-sm border border-line bg-surface-2 p-3"
+              >
+                <div className="flex items-center justify-between gap-4">
+                  <div className="flex min-w-0 flex-col">
+                    <p className="font-body text-base font-semibold break-words text-fg">{type.name}</p>
+                    <p className="font-body text-sm tabular-nums text-fg-muted">
                       {publicPriceText(type.priceMinor, event.currency, tPublic("free"), locale)}
                     </p>
                   </div>
@@ -307,28 +321,22 @@ export function CompForm({
                   <>
                     <input type="hidden" name={`mode-${type.id}`} value={mode} />
                     {modePickerVisible(quantity, structureSettings) && (
-                      <fieldset key={`mode-${type.id}:${actionCount}`} className="flex flex-col gap-2">
-                        <legend className="font-body text-sm font-medium text-fg">{t("modeLabel")}</legend>
+                      <fieldset key={`mode-${type.id}:${actionCount}`} className="flex flex-col">
+                        <legend className="mb-1 font-body text-sm font-medium text-fg">{t("modeLabel")}</legend>
                         {(["separate", "group"] as const).map((option) => (
-                          <label
-                            key={option}
-                            className={cx(
-                              "flex min-h-11 cursor-pointer items-start gap-3 rounded-ui-sm border bg-surface-3 px-3.5 py-2.5",
-                              mode === option ? "border-neon-cyan" : "border-line-strong",
-                            )}
-                          >
+                          <label key={option} className={RADIO_LABEL}>
                             <input
                               type="radio"
                               name={`mode-picker-${type.id}`}
                               checked={mode === option}
                               onChange={() => setMode(type.id, option)}
-                              className="mt-1 size-4 shrink-0 accent-neon-cyan"
+                              className={RADIO_INPUT}
                             />
                             <span className="flex min-w-0 flex-col">
-                              <span className="font-body text-sm font-medium text-fg">
+                              <span className="font-medium">
                                 {option === "separate" ? t("modeSeparate") : t("modeGroup")}
                               </span>
-                              <span className="font-body text-sm text-fg-muted">
+                              <span className="text-fg-muted">
                                 {option === "separate" ? t("modeSeparateHelp") : t("modeGroupHelp")}
                               </span>
                             </span>
@@ -369,41 +377,44 @@ export function CompForm({
                   <div role="alert" className="flex flex-col gap-2">
                     <p className="font-body text-sm font-medium text-danger">{lineError(type.id)}</p>
                     {state.status === "error" && state.lineTypeId === type.id && STALE_ERRORS.has(state.error) && (
-                      <button
-                        type="button"
-                        onClick={() => router.refresh()}
-                        className="font-body text-sm text-fg-muted underline"
-                      >
+                      <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
                         {t("refresh")}
-                      </button>
+                      </Button>
                     )}
                   </div>
                 )}
-              </Surface>
+              </li>
             );
           })}
         </ul>
-      </section>
+      </Surface>
 
       {/* The live summary, the event's cap the only live guard left. */}
-      <section className="flex flex-col gap-2">
-        <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
+      <Surface as="section" aria-labelledby={summaryHeadingId} className="flex flex-col gap-3">
+        <h3 id={summaryHeadingId} className={SECTION_HEADING}>
+          {t("summaryHeading")}
+        </h3>
         {selected.length === 0 ? (
           <p className="font-body text-sm text-fg-muted">{t("summaryEmpty")}</p>
         ) : (
-          <ul className="flex flex-col gap-1.5">
+          <ul className="flex flex-col divide-y divide-line">
             {selected.map((line) => (
-              <li key={line.id} className="flex items-baseline justify-between gap-4 font-body text-sm">
+              <li
+                key={line.id}
+                className="flex items-baseline justify-between gap-4 py-3 font-body text-sm text-fg first:pt-0"
+              >
                 <span className="min-w-0">
                   {t("summaryLine", { quantity: line.quantity, name: line.name })}
                   <span className="text-fg-muted"> · {line.structureText}</span>
                 </span>
-                <span className="shrink-0 tabular-nums text-fg-muted">{line.totalText}</span>
+                <span className="shrink-0 whitespace-nowrap tabular-nums text-fg-muted">{line.totalText}</span>
               </li>
             ))}
-            <li className="mt-1 flex items-baseline justify-between gap-4 border-t border-line pt-2">
-              <span className="font-body text-sm font-semibold">{t("totalLabel")}</span>
-              <span className="font-display text-lg font-bold tabular-nums">{totalText}</span>
+            <li className="flex items-baseline justify-between gap-4 pt-3">
+              <span className="font-body text-sm font-semibold text-fg">{t("totalLabel")}</span>
+              <span className="font-display text-lg font-bold whitespace-nowrap tabular-nums text-fg">
+                {totalText}
+              </span>
             </li>
           </ul>
         )}
@@ -412,11 +423,13 @@ export function CompForm({
             {t("errors.too_many_entries", errorValues("too_many_entries", event.maxEntriesPerOrder))}
           </p>
         )}
-      </section>
+      </Surface>
 
       {/* The buyer, the checkout's own fields and the same early rules. */}
-      <section className="flex flex-col gap-4">
-        <h2 className="font-display text-xl font-bold">{t("buyerHeading")}</h2>
+      <Surface as="section" aria-labelledby={buyerHeadingId} className="flex flex-col gap-5">
+        <h3 id={buyerHeadingId} className={SECTION_HEADING}>
+          {t("buyerHeading")}
+        </h3>
         <Field label={t("nameLabel")} error={errorText("name") ?? undefined}>
           {(control) => (
             <Input
@@ -471,26 +484,27 @@ export function CompForm({
             />
           )}
         </Field>
-      </section>
+      </Surface>
 
       {formError !== null && (
-        <div role="alert" className="flex flex-col gap-3">
-          <p className="font-body text-sm font-medium text-danger">
+        <div className="flex flex-col gap-3">
+          <Banner tone="danger" role="alert">
             {t(`errors.${formError}`, errorValues(formError, event.maxEntriesPerOrder))}
-          </p>
+          </Banner>
           {STALE_ERRORS.has(formError) && (
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="font-body text-sm text-fg-muted underline"
-            >
+            <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
               {t("refresh")}
-            </button>
+            </Button>
           )}
         </div>
       )}
 
-      <Button type="submit" loading={pending} disabled={selected.length === 0 || overCap} className="w-full">
+      <Button
+        type="submit"
+        loading={pending}
+        disabled={selected.length === 0 || overCap}
+        className="w-full sm:w-auto sm:self-start"
+      >
         {t("submit")}
       </Button>
     </form>
@@ -530,38 +544,42 @@ function CompConfirmation({
 
   const totalText = publicPriceText(order.totalMinor, order.currency, tPublic("free"), locale);
 
-  return (
-    <div className="flex flex-col gap-8">
-      <Surface level={1} radius="lg" className="flex flex-col gap-3">
-        <h1 className="font-display text-2xl font-bold text-balance">{t("createdTitle")}</h1>
-        <p className="font-body text-sm text-fg-muted">{t("createdBody")}</p>
-        <p className="font-body text-sm text-fg">
-          {t("ticketsIssued", { count: order.ticketsIssued })}
-        </p>
-        <p
-          role="status"
-          className={`font-body text-sm ${
-            state.email === "sent"
-              ? "text-emerald-300"
-              : state.email === "failed"
-                ? "text-amber-300"
-                : "text-fg-muted"
-          }`}
-        >
-          {t(state.email === "sent" ? "emailSent" : state.email === "failed" ? "emailFailed" : "emailSkipped")}
-        </p>
-      </Surface>
+  // What the e-mail did: sent and skipped are a line of the success box; a failed send is its
+  // own caution under it, because the organizer has something left to do (resend from the queue).
+  const emailText = t(
+    state.email === "sent" ? "emailSent" : state.email === "failed" ? "emailFailed" : "emailSkipped",
+  );
 
-      <Surface level={2} className="flex flex-col gap-5">
+  return (
+    <div className="flex w-full max-w-2xl flex-col gap-4">
+      <section className="flex flex-col gap-4 rounded-ui-md border border-success bg-success-soft p-4 text-fg">
+        <div>
+          <h3 className="font-display text-base font-semibold">{t("createdTitle")}</h3>
+          <p className="mt-1 font-body text-sm">{t("createdBody")}</p>
+          <p className="mt-1 font-body text-sm font-medium">
+            {t("ticketsIssued", { count: order.ticketsIssued })}
+          </p>
+        </div>
         <CopyRow label={t("referenceLabel")} value={order.reference} big />
         {totalText !== null && <CopyRow label={t("amountLabel")} value={totalText} />}
-      </Surface>
+        {state.email !== "failed" && (
+          <p
+            role="status"
+            className={cx("font-body text-sm", state.email === "sent" ? "font-medium text-success" : "text-fg-muted")}
+          >
+            {emailText}
+          </p>
+        )}
+      </section>
 
-      <Link
-        href={queueHref}
-        className="font-body text-sm font-medium text-fg-muted"
-      >
-        ← {t("backToQueue")}
+      {state.email === "failed" && (
+        <Banner tone="warning" role="status">
+          {emailText}
+        </Banner>
+      )}
+
+      <Link href={queueHref} className={buttonClasses("secondary", "w-full sm:w-auto sm:self-start")}>
+        {t("backToQueue")}
       </Link>
     </div>
   );

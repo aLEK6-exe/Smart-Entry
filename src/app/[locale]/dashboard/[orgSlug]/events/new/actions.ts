@@ -78,10 +78,12 @@ export async function createEvent(
   });
   if (error) return { status: "error", error: mapEventError(error) };
 
-  // The organization home lists the events: make sure it shows the new draft.
+  // The events list and the organization's Overview both show the events: make sure they show
+  // the new draft.
   revalidatePath("/[locale]/dashboard/[orgSlug]", "page");
+  revalidatePath("/[locale]/dashboard/[orgSlug]/events", "page");
 
-  redirect({ href: `/dashboard/${org.slug}`, locale: await getLocale() });
+  redirect({ href: `/dashboard/${org.slug}/events`, locale: await getLocale() });
   // redirect() throws and never returns; this line only satisfies the return type.
   return { status: "idle" };
 }

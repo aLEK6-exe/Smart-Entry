@@ -1,7 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useState } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select } from "@/components/ui/field";
 import { DEFAULT_TIMEZONE } from "@/lib/constants";
 import {
   EVENT_TITLE_MAX,
@@ -14,9 +17,6 @@ import {
 import { SLUG_MAX, SLUG_MIN, slugify } from "@/lib/slug";
 import { createEvent } from "./actions";
 import type { CreateEventState } from "./types";
-
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
 
 const IDLE: CreateEventState = { status: "idle" };
 
@@ -37,31 +37,6 @@ function limitsFor(field: EventErrorField | null): { min: number; max: number } 
   if (field === "slug") return { min: SLUG_MIN, max: SLUG_MAX };
   if (field === "starts" || field === "ends") return { min: EVENT_YEAR_MIN, max: EVENT_YEAR_MAX };
   return { min: 0, max: 0 };
-}
-
-function Field({
-  label,
-  help,
-  error,
-  children,
-}: {
-  label: string;
-  help?: string;
-  error?: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex flex-col gap-2 text-sm">
-      <span className="opacity-70">{label}</span>
-      {children}
-      {help && <span className="text-xs opacity-60">{help}</span>}
-      {error && (
-        <span role="alert" className="text-sm text-amber-300">
-          {error}
-        </span>
-      )}
-    </label>
-  );
 }
 
 /**
@@ -99,10 +74,10 @@ export function NewEventForm({
   const [currency, setCurrency] = useState(defaultCurrency);
 
   const errorField = state.status === "error" ? eventErrorField(state.error) : null;
-  const errorText = (field: EventErrorField): string | null =>
+  const errorText = (field: EventErrorField): string | undefined =>
     state.status === "error" && errorField === field
       ? t(`errors.${state.error}`, limitsFor(field))
-      : null;
+      : undefined;
   const formError =
     state.status === "error" && (errorField === null || !SHOWN_FIELDS.includes(errorField))
       ? state.error
@@ -114,110 +89,118 @@ export function NewEventForm({
   const linkSlug = typedSlug === "" ? slugify(title) : typedSlug;
 
   return (
-    <form action={action} className="flex flex-col gap-4">
+    <form action={action} className="flex flex-col gap-5">
       <input type="hidden" name="orgId" value={orgId} />
 
       <Field label={t("titleLabel")} error={errorText("title")}>
-        <input
-          name="title"
-          value={title}
-          onChange={(event) => {
-            setTitle(event.target.value);
-            if (!slugEdited) setSlug(slugify(event.target.value));
-          }}
-          autoComplete="off"
-          aria-invalid={errorField === "title" ? true : undefined}
-          className={input}
-        />
+        {(control) => (
+          <Input
+            {...control}
+            name="title"
+            value={title}
+            onChange={(event) => {
+              setTitle(event.target.value);
+              if (!slugEdited) setSlug(slugify(event.target.value));
+            }}
+            autoComplete="off"
+          />
+        )}
       </Field>
 
-      <Field label={t("slugLabel")} help={t("slugHelp", limitsFor("slug"))} error={errorText("slug")}>
-        <input
-          name="slug"
-          value={slug}
-          onChange={(event) => {
-            setSlug(event.target.value.toLowerCase());
-            setSlugEdited(true);
-          }}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-invalid={errorField === "slug" ? true : undefined}
-          className={`${input} font-mono`}
-        />
-        <span className="text-xs opacity-60">
-          {t("publicLink")} <span className="break-all font-mono">/e/{linkSlug || "…"}</span>
-        </span>
+      <Field label={t("slugLabel")} hint={t("slugHelp", limitsFor("slug"))} error={errorText("slug")}>
+        {(control) => (
+          <>
+            <Input
+              {...control}
+              name="slug"
+              value={slug}
+              onChange={(event) => {
+                setSlug(event.target.value.toLowerCase());
+                setSlugEdited(true);
+              }}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+              className="font-mono"
+            />
+            <p className="font-body text-sm text-fg-muted">
+              {t("publicLink")} <span className="font-mono break-all text-fg">/e/{linkSlug || "…"}</span>
+            </p>
+          </>
+        )}
       </Field>
 
-      <Field label={t("startsLabel")} error={errorText("starts")}>
-        <input
-          type="datetime-local"
-          name="startsAt"
-          value={startsAt}
-          onChange={(event) => setStartsAt(event.target.value)}
-          aria-invalid={errorField === "starts" ? true : undefined}
-          className={input}
-        />
+      <div className="grid gap-5 sm:grid-cols-2">
+        <Field label={t("startsLabel")} error={errorText("starts")}>
+          {(control) => (
+            <Input
+              {...control}
+              type="datetime-local"
+              name="startsAt"
+              value={startsAt}
+              onChange={(event) => setStartsAt(event.target.value)}
+            />
+          )}
+        </Field>
+
+        <Field label={t("endsLabel")} error={errorText("ends")}>
+          {(control) => (
+            <Input
+              {...control}
+              type="datetime-local"
+              name="endsAt"
+              value={endsAt}
+              onChange={(event) => setEndsAt(event.target.value)}
+            />
+          )}
+        </Field>
+      </div>
+
+      <Field label={t("timezoneLabel")} hint={t("timezoneHelp")} error={errorText("timezone")}>
+        {(control) => (
+          <Select
+            {...control}
+            name="timezone"
+            value={timeZone}
+            onChange={(event) => setTimeZone(event.target.value)}
+          >
+            {timeZones.map((zone) => (
+              <option key={zone} value={zone}>
+                {zone}
+              </option>
+            ))}
+          </Select>
+        )}
       </Field>
 
-      <Field label={t("endsLabel")} error={errorText("ends")}>
-        <input
-          type="datetime-local"
-          name="endsAt"
-          value={endsAt}
-          onChange={(event) => setEndsAt(event.target.value)}
-          aria-invalid={errorField === "ends" ? true : undefined}
-          className={input}
-        />
-      </Field>
-
-      <Field label={t("timezoneLabel")} help={t("timezoneHelp")} error={errorText("timezone")}>
-        <select
-          name="timezone"
-          value={timeZone}
-          onChange={(event) => setTimeZone(event.target.value)}
-          aria-invalid={errorField === "timezone" ? true : undefined}
-          className={input}
-        >
-          {timeZones.map((zone) => (
-            <option key={zone} value={zone}>
-              {zone}
-            </option>
-          ))}
-        </select>
-      </Field>
-
-      <Field label={t("currencyLabel")} help={t("currencyHelp")} error={errorText("currency")}>
-        <input
-          name="currency"
-          value={currency}
-          onChange={(event) => setCurrency(event.target.value)}
-          autoComplete="off"
-          autoCapitalize="characters"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-invalid={errorField === "currency" ? true : undefined}
-          // Capitals are only shown here. The text is upper-cased when it is saved, after its
-          // shape is checked (upper-casing first would let a letter like "ß" turn into "SS").
-          className={`${input} font-mono uppercase`}
-        />
+      <Field label={t("currencyLabel")} hint={t("currencyHelp")} error={errorText("currency")}>
+        {(control) => (
+          <Input
+            {...control}
+            name="currency"
+            value={currency}
+            onChange={(event) => setCurrency(event.target.value)}
+            autoComplete="off"
+            autoCapitalize="characters"
+            autoCorrect="off"
+            spellCheck={false}
+            // Capitals are only shown here. The text is upper-cased when it is saved, after its
+            // shape is checked (upper-casing first would let a letter like "ß" turn into "SS").
+            className="font-mono uppercase sm:max-w-40"
+          />
+        )}
       </Field>
 
       {formError && (
-        <p role="alert" className="text-sm text-amber-300">
+        <Banner tone="danger" role="alert">
           {t(`errors.${formError}`, limitsFor(null))}
-        </p>
+        </Banner>
       )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60"
-      >
-        {pending ? t("creating") : t("create")}
-      </button>
+      <Button type="submit" loading={pending} className="w-full sm:w-auto sm:self-start">
+        {t("create")}
+      </Button>
     </form>
   );
 }

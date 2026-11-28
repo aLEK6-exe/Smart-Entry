@@ -578,7 +578,6 @@ A lightweight platform where event organizers create events, sell tickets throug
 - Processing online payments, holding funds, payouts, or acting as merchant of record.
 - Native iOS/Android apps in the app stores.
 - Seating maps, ticket resale or transfer, and automated refunds. Recipient names on tickets are labels for the door, not a transfer feature.
-- Cross-event and organization-level analytics (the per-event Analytics tab in §5.10 *is* in scope).
 
 ---
 
@@ -626,6 +625,7 @@ A lightweight platform where event organizers create events, sell tickets throug
 | Create comp / cash orders, void tickets | · | ✔ | ✔ | · | · | · |
 | View event sales dashboard (all) | ✔ | ✔ | ✔ | · | · | · |
 | View event **Analytics** tab (staff stats, scan history, alerts) | ✔ | ✔ | ✔ | · | · | · |
+| View organization overview and cross-event analytics | · | ✔ | ✔ | · | · | · |
 | Acknowledge / resolve over-admission alerts | · | ✔ | ✔ | · | · | · |
 | View **own** attributed sales | · | · | · | · | · | ✔ |
 | Reassign order attribution | · | ✔ | ✔ | · | · | · |
@@ -636,6 +636,8 @@ A lightweight platform where event organizers create events, sell tickets throug
 | Unlist event from public agenda | ✔ | · | · | · | · | · |
 
 \* Door Staff manual admit is allowed only if the Manager enables it per event, and a reason is always logged.
+
+The organization's cross-event order list (RPT-12) follows "View all orders & payment proofs" for members of the organization. The organization-wide pages are for members: a platform admin who is not a member uses the admin back office.
 
 ---
 
@@ -834,6 +836,10 @@ A normal ticket has 1 entry, so it goes straight from `issued` to `used`. A grou
 | RPT-08 | **Check-in progress and flow**: entries admitted / total, entries still unused, entries per 15 minutes (door-flow chart), peak time, per gate. | S |
 | RPT-09 | **Over-admission warnings** (FRD-09): red banner on the event dashboard and Analytics tab with the open-alert count and total excess entries; an Alerts list with a detail view per ticket (who, where, when); Acknowledge / Resolve with a note (audit-logged); email + dashboard-badge notification on a new alert (same mechanism as ORD-14). Never auto-closed. | M |
 | RPT-10 | **Data freshness panel**: the event's devices with last sync and pending-scan count, and a banner ("N devices haven't synced: totals and over-admission checks are incomplete") while any device has pending scans or hasn't synced for X minutes (default 30) during or after the event. | M |
+| RPT-11 | **Organization overview** at the organization's root (Owner/Manager): approved revenue (one figure per currency, never added together), entries sold against capacity, payments awaiting review (links to RPT-12) and entries admitted, across all events; the upcoming events with their sold-against-capacity figure; the newest payments awaiting review (up to five), each linking to its event's orders page. Members without it land on Orders (Reviewer) or Events (RRPP, Door). | M |
+| RPT-12 | **Organization orders**: the orders of every event in one list (Owner/Manager/Reviewer) with the event's title, filtered by status and event, opening on "awaiting review"; 50 per page, newest first. Read-only: each row links to its event's orders page, where the review happens. | M |
+| RPT-13 | **Organization tickets** (Owner/Manager): ticket types grouped by event with price, entries sold, capacity and stock left; each group links to the event's Tickets tab, where editing stays; past and cancelled events are collapsed. | M |
+| RPT-14 | **Organization analytics** (Owner/Manager): one row per event with status, date, entries sold, capacity, approved revenue, entries admitted and check-in rate, and one totals row per currency; each row links to the event's Analytics tab. The figures equal the per-event ones (RPT-04, RPT-05). | M |
 
 ---
 
@@ -1003,7 +1009,7 @@ flowchart LR
 
 ## 10. Out of Scope for MVP (Backlog)
 
-Online payment gateway and payouts · automated refunds · platform fee billing · Apple/Google Wallet · WhatsApp Business API delivery · rotating dynamic QR · ticket transfer/resale · seating maps · guest lists/comp requests · native apps · cross-event and organization-level analytics (the per-event Analytics tab is in scope) · multi-day/season passes · organizer public profiles.
+Online payment gateway and payouts · automated refunds · platform fee billing · Apple/Google Wallet · WhatsApp Business API delivery · rotating dynamic QR · ticket transfer/resale · seating maps · guest lists/comp requests · native apps · charts over time, date-range comparisons and exports across events (the organization-wide pages of RPT-11 to RPT-14 are in scope) · multi-day/season passes · organizer public profiles.
 
 ---
 

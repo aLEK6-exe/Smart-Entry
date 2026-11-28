@@ -91,9 +91,11 @@ async function removeObject(supabase: Supabase, path: string): Promise<void> {
   }
 }
 
-// The organization home shows the events and the edit page shows the cover, so both are stale.
+// The events list and the organization's Overview show the events and the edit page shows the
+// cover, so all three are stale.
 function revalidateEventPages(): void {
   revalidatePath("/[locale]/dashboard/[orgSlug]", "page");
+  revalidatePath("/[locale]/dashboard/[orgSlug]/events", "page");
   revalidatePath("/[locale]/dashboard/[orgSlug]/events/[eventId]/edit", "page");
 }
 

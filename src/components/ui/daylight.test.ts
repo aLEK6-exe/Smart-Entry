@@ -22,6 +22,7 @@ import { ProgressRing } from "./progress-ring";
 import { SalesChart } from "./sales-chart";
 import { StatCard } from "./stat-card";
 import { Tabs } from "./tabs";
+import { textLinkClasses } from "./text-link";
 import { ThemeToggle } from "./theme-toggle";
 
 // NavLink and LocaleSwitch read the pathname and the locale from next-intl, which needs a running
@@ -234,9 +235,22 @@ describe("DataTable", () => {
     expect(markup.match(/bg-warning-soft/g)?.length).toBe(1);
   });
 
+  it("a total row is set apart from the rows it adds up", () => {
+    const totals = html(
+      h(DataTable, {
+        caption: "Events",
+        columns,
+        rows: [...rows, { key: "total", cells: { name: "Total", sync: null, pending: "3" }, tone: "total" as const }],
+      }),
+    );
+    expect(totals.match(/<tr class="[^"]*font-semibold/g)?.length).toBe(1);
+    expect(markup).not.toMatch(/<tr class="[^"]*font-semibold/);
+  });
+
   it("Tailwind compiles the classes of this task's components", async () => {
     const all = [
       markup,
+      html(h(DataTable, { caption: "c", columns, rows: [{ key: "t", cells: { name: "Total" }, tone: "total" }] })),
       html(h(PageHeader, { title: "a", subtitle: "b", badge: "c", actions: "d" })),
       html(h(StatCard, { label: "a", value: "b", hint: "c", icon: "coins", tone: "warning", action: "d" })),
       html(h(StatCard, { label: "a", value: "b", icon: "chart", tone: "info" })),
@@ -383,6 +397,7 @@ describe("AppShell", () => {
         {
           navLabel: "Main navigation",
           menuLabel: "Menu",
+          moreLabel: "More",
           brand: h("span", { id: "brand" }, "Acme"),
           items,
           footer: h("span", { id: "footer" }, "Sign out"),
@@ -390,6 +405,27 @@ describe("AppShell", () => {
         h("p", { id: "content" }, "Page"),
       ),
     );
+
+  // An owner's seven sections: more than the phone tab bar's four places.
+  const manyItems = [
+    { href: "/dashboard/acme", label: "Overview", icon: "home" as const, exact: true },
+    { href: "/dashboard/acme/events", label: "Events", icon: "calendar" as const },
+    { href: "/dashboard/acme/orders", label: "Orders", icon: "receipt" as const },
+    { href: "/dashboard/acme/tickets", label: "Tickets", icon: "ticket" as const },
+    { href: "/dashboard/acme/analytics", label: "Analytics", icon: "chart" as const },
+    { href: "/dashboard/acme/team", label: "Team", icon: "users" as const },
+    { href: "/dashboard/acme/settings", label: "Settings", icon: "settings" as const },
+  ];
+  const bigShell = (shown = manyItems) =>
+    html(
+      h(
+        AppShell,
+        { navLabel: "Main navigation", menuLabel: "Menu", moreLabel: "More", brand: "Acme", items: shown, footer: "f" },
+        "c",
+      ),
+    );
+  /** The phone tab bar: the last navigation in the markup. */
+  const bottomBar = (markup: string) => markup.slice(markup.lastIndexOf("<nav"));
 
   it("renders the sidebar, the phone header and the bottom bar around the content", () => {
     nav.pathname = "/dashboard/acme";
@@ -413,6 +449,41 @@ describe("AppShell", () => {
     const markup = shell();
     expect(markup.match(/>Events</g)?.length).toBe(2);
     expect(markup.match(/>Team</g)?.length).toBe(2);
+    expect(markup).not.toContain(">More<");
+  });
+
+  it("four sections fit the phone tab bar, so there is no More", () => {
+    const markup = bigShell(manyItems.slice(0, 4));
+    expect(markup).not.toContain("<details class=\"relative min-w-0 flex-1\"");
+    expect(bottomBar(markup).match(/<a /g)?.length).toBe(4);
+  });
+
+  it("with more than four, the phone tab bar shows the first three and More, which holds the rest", () => {
+    nav.pathname = "/dashboard/acme";
+    const bar = bottomBar(bigShell());
+    const [direct, more] = bar.split("<details");
+    expect(direct?.match(/<a /g)?.length).toBe(3);
+    for (const label of ["Overview", "Events", "Orders"]) expect(direct, label).toContain(`>${label}<`);
+    expect(more).toContain(">More<");
+    expect(more?.match(/<a /g)?.length).toBe(4);
+    for (const label of ["Tickets", "Analytics", "Team", "Settings"]) expect(more, label).toContain(`>${label}<`);
+    // The sidebar still lists all seven.
+    expect(bigShell().match(/>Settings</g)?.length).toBe(2);
+  });
+
+  it("More is marked while one of the sections inside it is showing, and only then", () => {
+    const summary = (markup: string) => /<summary class="([^"]*)"><svg[^>]*>.*?<\/svg><span[^>]*>More</.exec(bottomBar(markup))?.[1];
+    nav.pathname = "/dashboard/acme/analytics";
+    expect(summary(bigShell())).toContain("text-accent-text");
+    nav.pathname = "/dashboard/acme/orders";
+    expect(summary(bigShell())).toContain("text-fg-muted");
+    expect(summary(bigShell())).not.toContain("text-accent-text");
+  });
+
+  it("More is a 44 px target with a visible focus ring", () => {
+    const bar = bottomBar(bigShell());
+    expect(bar).toMatch(/<summary class="[^"]*min-h-14/);
+    expect(bar).toMatch(/<summary class="[^"]*focus-visible:outline-accent-text/);
   });
 });
 
@@ -434,9 +505,53 @@ describe("LocaleSwitch", () => {
         html(h(NavLink, { href: "/y", label: "Y", variant })),
       ]),
       html(h(Tabs, { label: "t", items: [{ href: "/x", label: "X" }] })),
-      html(h(AppShell, { navLabel: "n", menuLabel: "m", brand: "b", items: [], footer: "f" }, "c")),
+      html(h(AppShell, { navLabel: "n", menuLabel: "m", moreLabel: "o", brand: "b", items: [], footer: "f" }, "c")),
+      html(
+        h(
+          AppShell,
+          {
+            navLabel: "n",
+            menuLabel: "m",
+            moreLabel: "o",
+            brand: "b",
+            footer: "f",
+            items: ["a", "b", "c", "d", "e"].map((name) => ({ href: `/${name}`, label: name, icon: "home" as const })),
+          },
+          "c",
+        ),
+      ),
       html(h(LocaleSwitch, { label: "l" })),
     ].join("");
     expect(await missingClasses(all)).toEqual([]);
+  });
+});
+
+describe("textLinkClasses", () => {
+  it("a standalone link is a 44 px target; a link inside a sentence is always underlined", () => {
+    const standalone = textLinkClasses().split(" ");
+    expect(standalone).toContain("min-h-11");
+    expect(standalone).toContain("hover:underline");
+    expect(standalone).not.toContain("underline");
+
+    const inline = textLinkClasses("inline").split(" ");
+    expect(inline).toContain("underline");
+    expect(inline).not.toContain("min-h-11");
+  });
+
+  it("both kinds wear the accent text color and the focus ring, and className goes last", () => {
+    for (const kind of ["standalone", "inline"] as const) {
+      const classes = textLinkClasses(kind, "ml-auto");
+      expect(classes).toContain("text-accent-text");
+      expect(classes).toContain("focus-visible:outline-2");
+      expect(classes).toContain("focus-visible:outline-accent-text");
+      expect(classes.endsWith(" ml-auto")).toBe(true);
+    }
+  });
+
+  it("Tailwind compiles its classes", async () => {
+    const markup = html(
+      h("p", null, h("a", { className: textLinkClasses() }, "x"), h("a", { className: textLinkClasses("inline") }, "y")),
+    );
+    expect(await missingClasses(markup)).toEqual([]);
   });
 });

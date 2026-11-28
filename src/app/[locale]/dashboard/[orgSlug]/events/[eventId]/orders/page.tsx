@@ -1,10 +1,18 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
+import { Button, buttonClasses } from "@/components/ui/button";
+import { cx } from "@/components/ui/cx";
+import { EmptyState } from "@/components/ui/empty-state";
+import { Field, Select } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icon";
+import { Surface } from "@/components/ui/surface";
 import { getPathname, Link, redirect } from "@/i18n/navigation";
 import { DEFAULT_FORMAT_LOCALE } from "@/lib/constants";
 import { readEmailLogRows, type EmailLogEntry } from "@/lib/email-log";
-import { ORDER_STATUSES, orderBadgeTone, orderHolding } from "@/lib/order-status";
+import { ORDER_STATUSES, orderHolding } from "@/lib/order-status";
+import { orderStatusTone } from "@/lib/order-status-tone";
 import { PROOF_BUCKET } from "@/lib/payment-proof";
 import { can, type OrgRole } from "@/lib/permissions";
 import {
@@ -30,9 +38,23 @@ import { VoidControl } from "./void-control";
 // is turned away here, before any query, with the same 404 as an event that does not exist.
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-// The edit form's own input style: the queue's filter selects are the dashboard's inputs too.
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
+// The label over a fact of an order (buyer, total, the dates) and the fact under it.
+const FACT_LABEL = "font-body text-sm text-fg-muted";
+const FACT_VALUE = "font-body text-sm text-fg";
+
+// A clock ends with its timezone ("GMT-3"), and a browser may break the line after that hyphen,
+// leaving a lone "3" below. The last word of the text is kept whole, so a narrow column wraps at
+// a space instead. Presentation only: the text is the same, letter for letter.
+function KeepLastWord({ text }: { text: string }) {
+  const cut = text.lastIndexOf(" ");
+  if (cut < 0) return text;
+  return (
+    <>
+      {text.slice(0, cut + 1)}
+      <span className="whitespace-nowrap">{text.slice(cut + 1)}</span>
+    </>
+  );
+}
 
 // Step 2.5, Part 3: the review queue's READ side. One page, one query: every order of the event
 // with its lines and its proofs (load-review-orders.ts, through the signed-in organizer's client,
@@ -54,7 +76,8 @@ export default async function OrdersPage({
   const { status: rawStatus, type: rawType, rrpp: rawRrpp } = await searchParams;
   setRequestLocale(locale);
   const t = await getTranslations("Orders");
-  const tEvents = await getTranslations("Events");
+  // The filter card's spoken name is the organization-wide orders page's own word.
+  const tOrgOrders = await getTranslations("OrgOrders");
   const tRrpp = await getTranslations("Orders.rrpp");
   // The status words and the rejection label are the buyer's page's own words (order-status.ts
   // decides the tone): the buyer's page and the organizer's queue are one product, not two.
@@ -98,9 +121,6 @@ export default async function OrdersPage({
   // lie, and the page refuses to draw it.
   const canVoid = can({ role }, "void_tickets");
   const canComp = can({ role }, "create_comp_orders");
-  // 2.9 Part 6: the audit view's link — owner/manager only (the audit read policy's own set);
-  // the reviewer's queue stays exactly as it was.
-  const canViewAudit = can({ role }, "view_audit_log");
   const canReassign = can({ role }, "reassign_order_attribution");
 
   if (!UUID_PATTERN.test(eventId)) notFound();
@@ -220,98 +240,101 @@ export default async function OrdersPage({
   });
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-      <header className="flex flex-col gap-2">
-        <Link href={`/dashboard/${org.slug}`} className="text-sm opacity-70 underline">
-          {tEvents("newBack", { name: org.name })}
-        </Link>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <p className="break-words text-sm opacity-70">{event.title}</p>
-        {/* ORD-14's count, the queue's own header: how much work is waiting, whatever filter the
-            rows below are showing. Zero says nothing — the rows already say it. */}
-        {awaiting > 0 && <p className="text-sm">{t("awaiting", { count: awaiting })}</p>}
-        {/* 2.9 Part 4, ORD-11: the comp/cash form's door, for the two roles the database's door
-            admits. The queue stays the reviewer's page it always was; this one link widens only
-            for owners and managers. */}
-        {canComp && (
-          <Link
-            href={`/dashboard/${org.slug}/events/${event.id}/orders/new`}
-            className="text-sm underline"
-          >
-            {t("newOrderLink")}
-          </Link>
-        )}
-        {/* 2.9 Part 6, FRD-07: the event's audit trail, read beside the work it records. The
-            link widens only for owners and managers — the door's own set — and the page it
-            opens has no write of any kind. */}
-        {canViewAudit && (
-          <Link
-            href={`/dashboard/${org.slug}/events/${event.id}/audit`}
-            className="text-sm underline"
-          >
-            {t("auditLink")}
-          </Link>
-        )}
-      </header>
+    // The event's title, status and tabs are the layout's; this page is the Orders tab's content.
+    <main className="flex flex-col gap-6">
+      <h2 className="sr-only">{t("title")}</h2>
+
+      {(awaiting > 0 || canComp) && (
+        <div className="flex flex-wrap items-center justify-end gap-2">
+          {/* ORD-14's count, the queue's own header: how much work is waiting, whatever filter the
+              rows below are showing. Zero says nothing — the rows already say it. */}
+          {awaiting > 0 && (
+            <p className="mr-auto font-body text-sm font-medium text-fg">{t("awaiting", { count: awaiting })}</p>
+          )}
+          {/* 2.9 Part 4, ORD-11: the comp/cash form's door, for the two roles the database's door
+              admits. The queue stays the reviewer's page it always was; this one link widens only
+              for owners and managers. */}
+          {canComp && (
+            <Link
+              href={`/dashboard/${org.slug}/events/${event.id}/orders/new`}
+              className={buttonClasses("secondary")}
+            >
+              <Icon name="plus" />
+              {t("newOrderLink")}
+            </Link>
+          )}
+        </div>
+      )}
 
       {loadFailed ? (
-        <p role="alert" className="text-sm text-amber-300">
+        <Banner tone="warning" role="alert">
           {t("loadFailed")}
-        </p>
+        </Banner>
       ) : (
         <>
-          {canReassign && team === null && <p role="alert" className="text-sm text-danger">{tRrpp("loadFailed")}</p>}
-          <form method="get" action={formAction} className="flex flex-col gap-3">
-            <label className="flex flex-col gap-2 text-sm">
-              <span className="opacity-70">{t("filterStatus")}</span>
-              <select name="status" defaultValue={statusFilter} className={input}>
-                <option value="awaiting">{t("filterAwaiting")}</option>
-                {ORDER_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {tOrder(`statuses.${status}`)}
-                  </option>
-                ))}
-                <option value="all">{t("filterAll")}</option>
-              </select>
-            </label>
-            <label className="flex flex-col gap-2 text-sm">
-              <span className="opacity-70">{t("filterType")}</span>
-              <select name="type" defaultValue={typeFilter ?? ""} className={input}>
-                <option value="">{t("filterAll")}</option>
-                {[...typeNames.entries()].map(([id, name]) => (
-                  <option key={id} value={id}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            {referralLabels.size > 0 && (
-              <label className="flex flex-col gap-2 text-sm">
-                <span className="opacity-70">{tRrpp("filter")}</span>
-                <select name="rrpp" defaultValue={rrppFilter ?? ""} className={input}>
-                  <option value="">{t("filterAll")}</option>
-                  <option value="none">{tRrpp("none")}</option>
-                  {[...referralLabels].map(([id, label]) => <option value={id} key={id}>{label}</option>)}
-                </select>
-              </label>
-            )}
-            <button
-              type="submit"
-              className="self-start rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold"
+          {canReassign && team === null && (
+            <Banner tone="warning" role="alert">
+              {tRrpp("loadFailed")}
+            </Banner>
+          )}
+          <Surface as="section" aria-label={tOrgOrders("filters")}>
+            <form
+              method="get"
+              action={formAction}
+              className="flex flex-col gap-4 sm:flex-row sm:flex-wrap sm:items-end"
             >
-              {t("filterApply")}
-            </button>
-          </form>
+              <Field label={t("filterStatus")} className="sm:w-56">
+                {(control) => (
+                  <Select name="status" defaultValue={statusFilter} {...control}>
+                    <option value="awaiting">{t("filterAwaiting")}</option>
+                    {ORDER_STATUSES.map((status) => (
+                      <option key={status} value={status}>
+                        {tOrder(`statuses.${status}`)}
+                      </option>
+                    ))}
+                    <option value="all">{t("filterAll")}</option>
+                  </Select>
+                )}
+              </Field>
+              <Field label={t("filterType")} className="min-w-0 sm:min-w-48 sm:flex-1">
+                {(control) => (
+                  <Select name="type" defaultValue={typeFilter ?? ""} {...control}>
+                    <option value="">{t("filterAll")}</option>
+                    {[...typeNames.entries()].map(([id, name]) => (
+                      <option key={id} value={id}>
+                        {name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </Field>
+              {referralLabels.size > 0 && (
+                <Field label={tRrpp("filter")} className="min-w-0 sm:min-w-48 sm:flex-1">
+                  {(control) => (
+                    <Select name="rrpp" defaultValue={rrppFilter ?? ""} {...control}>
+                      <option value="">{t("filterAll")}</option>
+                      <option value="none">{tRrpp("none")}</option>
+                      {[...referralLabels].map(([id, label]) => (
+                        <option value={id} key={id}>
+                          {label}
+                        </option>
+                      ))}
+                    </Select>
+                  )}
+                </Field>
+              )}
+              <Button type="submit" variant="secondary">
+                {t("filterApply")}
+              </Button>
+            </form>
+          </Surface>
 
           {orders.length === 0 ? (
-            <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4">
-              <h2 className="font-semibold">{t("emptyTitle")}</h2>
-              <p className="text-sm opacity-70">{t("emptyBody")}</p>
-            </section>
+            <EmptyState title={t("emptyTitle")} body={t("emptyBody")} headingLevel={3} />
           ) : filtered.length === 0 ? (
-            <p className="text-sm opacity-70">{t("emptyFiltered")}</p>
+            <EmptyState title={t("emptyFiltered")} headingLevel={3} />
           ) : (
-            <ul className="flex flex-col gap-2">
+            <ul className="flex flex-col gap-3">
               {filtered.map((order) => {
                 // A time or amount that cannot be shown draws no line rather than a wrong one —
                 // the same rule as the buyer's page.
@@ -325,127 +348,173 @@ export default async function OrdersPage({
                 // never a block — the same screenshot twice is what the organizer wants to SEE.
                 const duplicate = order.proof !== null && duplicates.has(order.proof.fileHash);
                 const referralLabel = referralLabels.get(order.rrppMembershipId ?? "") ?? tRrpp("none");
+                // A proof-less order says so (pending_payment rows are in the queue under the
+                // status filter); a proof whose TIME cannot be shown draws no line rather than a
+                // wrong one — the same rule as placed and deadline.
+                const proofLine =
+                  order.proof === null
+                    ? t("proofNone")
+                    : proofAt !== null
+                      ? t("proofUploaded", { time: proofAt })
+                      : null;
+                // Part 4's write side: the two presses and the preview live only on the rows that
+                // wait (proof_submitted) — history has nothing to decide and nothing to zoom in on.
+                const reviewable = isReviewableStatus(order.status);
+                const proofUrl = reviewable && order.proof !== null ? proofUrls.get(order.id) : undefined;
+                // A row with no press at all (a voided order) draws no empty row of controls.
+                const hasControls =
+                  reviewable ||
+                  orderHolding(order.status) ||
+                  order.status === "expired" ||
+                  order.status === "approved";
                 return (
-                  <li key={order.id} className="flex flex-col gap-2 rounded-xl border border-white/15 p-4">
-                    <div className="flex items-start justify-between gap-3">
-                      <p className="min-w-0 break-all font-mono text-sm">{order.reference}</p>
-                      <Badge tone={orderBadgeTone(order.status)}>
+                  // One card per order, read top to bottom the way the decision is made: which
+                  // order and where it stands, who and how much, the proof, then the presses.
+                  <Surface as="li" key={order.id} className="flex min-w-0 flex-col gap-4">
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                      <h3 className="min-w-0 font-mono text-base font-semibold break-all text-fg">
+                        {order.reference}
+                      </h3>
+                      <Badge tone={orderStatusTone(order.status)}>
                         {tOrder(`statuses.${order.status}`)}
                       </Badge>
                     </div>
-                    <div className="flex flex-col gap-0.5 text-sm">
-                      <p>
-                        <span className="opacity-70">{t("buyer")}: </span>
-                        {order.buyerName}
-                      </p>
-                      <p className="opacity-70">{order.buyerEmail}</p>
-                      {order.buyerPhone !== "" && <p className="opacity-70">{order.buyerPhone}</p>}
-                    </div>
-                    <ul className="flex flex-col gap-0.5 text-sm">
-                      {order.lines.map((line) => (
-                        <li key={line.ticketTypeId}>
-                          {t("lineQuantity", {
-                            count: line.quantity,
-                            name: typeNames.get(line.ticketTypeId) ?? t("typeMissing"),
-                          })}
-                          <span className="opacity-70">
-                            {" · "}
-                            {t("unitPrice", { price: price(line.unitPriceMinor, order.currency) })}
-                          </span>
-                        </li>
-                      ))}
-                    </ul>
-                    <p className="text-sm">
-                      <span className="opacity-70">{t("total")}: </span>
-                      <span className="font-semibold">{price(order.totalMinor, order.currency)}</span>
-                    </p>
-                    {canReassign && team !== null && (promoters.length > 0 || order.rrppMembershipId !== null) ? (
-                      <RrppAssignment
-                        orgId={org.id}
-                        eventId={event.id}
-                        orderId={order.id}
-                        current={order.rrppMembershipId}
-                        currentLabel={referralLabel}
-                        promoters={promoters}
-                      />
-                    ) : order.rrppMembershipId !== null && (
-                      <p className="text-sm text-fg-muted">{tRrpp("current", { label: referralLabel })}</p>
-                    )}
-                    {placed !== null && (
-                      <p className="text-sm opacity-70">
-                        {t("placed")}: {placed}
-                      </p>
-                    )}
-                    {deadline !== null && (
-                      <p className="text-sm opacity-70">
-                        {t("deadline")}: {deadline}
-                      </p>
-                    )}
-                    {/* A proof-less order says so (pending_payment rows are in the queue under the
-                        status filter); a proof whose TIME cannot be shown draws no line rather
-                        than a wrong one — the same rule as placed and deadline. */}
-                    {order.proof === null && (
-                      <p className="text-sm">
-                        <span className="opacity-70">{t("proof")}: </span>
-                        {t("proofNone")}
-                      </p>
-                    )}
-                    {order.proof !== null && proofAt !== null && (
-                      <p className="text-sm">
-                        <span className="opacity-70">{t("proof")}: </span>
-                        {t("proofUploaded", { time: proofAt })}
-                      </p>
-                    )}
-                    {duplicate && <p className="text-sm text-amber-300">{t("duplicate")}</p>}
-                    {/* Part 4's write side: the two presses and the preview live only on the rows
-                        that wait (proof_submitted) — history has nothing to decide and nothing to
-                        zoom in on. */}
-                    {isReviewableStatus(order.status) && (
-                      <div className="flex flex-col gap-2">
-                        <ReviewControls
-                          orgId={org.id}
-                          eventId={event.id}
-                          orderId={order.id}
-                        />
-                        {proofUrls.has(order.id) && order.proof !== null && (
-                          <ProofPreview
-                            url={proofUrls.get(order.id)!}
-                            mimeType={order.proof.mimeType}
-                          />
+
+                    {/* The facts beside the proof on desktop; on a phone the proof goes under. */}
+                    <div className="flex flex-col gap-4 md:flex-row md:items-start md:gap-6">
+                      <div className="flex min-w-0 flex-1 flex-col gap-4">
+                        {/* On a wide screen the dates are a third column, never narrower than a
+                            clock with its timezone on one line. */}
+                        <div className="grid gap-4 xl:grid-cols-[minmax(0,2fr)_minmax(15.5rem,1fr)] xl:gap-6">
+                          <dl className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+                            <div className="min-w-0">
+                              <dt className={FACT_LABEL}>{t("buyer")}</dt>
+                              <dd className={cx(FACT_VALUE, "mt-0.5 flex flex-col")}>
+                                <span className="text-base font-semibold break-words">{order.buyerName}</span>
+                                <span className="break-all text-fg-muted">{order.buyerEmail}</span>
+                                {order.buyerPhone !== "" && (
+                                  <span className="text-fg-muted">{order.buyerPhone}</span>
+                                )}
+                              </dd>
+                            </div>
+                            <div className="min-w-0">
+                              <dt className={FACT_LABEL}>{t("total")}</dt>
+                              <dd className={cx(FACT_VALUE, "mt-0.5 flex flex-col gap-1")}>
+                                <span className="font-display text-xl font-semibold whitespace-nowrap tabular-nums">
+                                  {price(order.totalMinor, order.currency)}
+                                </span>
+                                <ul className="flex flex-col gap-0.5">
+                                  {order.lines.map((line) => (
+                                    <li key={line.ticketTypeId}>
+                                      {t("lineQuantity", {
+                                        count: line.quantity,
+                                        name: typeNames.get(line.ticketTypeId) ?? t("typeMissing"),
+                                      })}
+                                      <span className="text-fg-muted">
+                                        {" · "}
+                                        {t("unitPrice", { price: price(line.unitPriceMinor, order.currency) })}
+                                      </span>
+                                    </li>
+                                  ))}
+                                </ul>
+                              </dd>
+                            </div>
+                          </dl>
+                          {(placed !== null || deadline !== null || proofLine !== null) && (
+                            <dl className="grid content-start gap-x-6 gap-y-3 sm:grid-cols-2 xl:grid-cols-1">
+                              {placed !== null && (
+                                <div className="min-w-0">
+                                  <dt className={FACT_LABEL}>{t("placed")}</dt>
+                                  <dd className={FACT_VALUE}>
+                                    <KeepLastWord text={placed} />
+                                  </dd>
+                                </div>
+                              )}
+                              {deadline !== null && (
+                                <div className="min-w-0">
+                                  <dt className={FACT_LABEL}>{t("deadline")}</dt>
+                                  <dd className={FACT_VALUE}>
+                                    <KeepLastWord text={deadline} />
+                                  </dd>
+                                </div>
+                              )}
+                              {proofLine !== null && (
+                                <div className="min-w-0">
+                                  <dt className={FACT_LABEL}>{t("proof")}</dt>
+                                  <dd className={FACT_VALUE}>
+                                    <KeepLastWord text={proofLine} />
+                                  </dd>
+                                </div>
+                              )}
+                            </dl>
+                          )}
+                        </div>
+                        {canReassign && team !== null && (promoters.length > 0 || order.rrppMembershipId !== null) ? (
+                          <div className="w-full sm:max-w-md">
+                            <RrppAssignment
+                              orgId={org.id}
+                              eventId={event.id}
+                              orderId={order.id}
+                              current={order.rrppMembershipId}
+                              currentLabel={referralLabel}
+                              promoters={promoters}
+                            />
+                          </div>
+                        ) : order.rrppMembershipId !== null && (
+                          <p className="font-body text-sm text-fg-muted">
+                            {tRrpp("current", { label: referralLabel })}
+                          </p>
                         )}
                       </div>
-                    )}
-                    {/* 2.8 Part 3, ORD-06: the hold doors. "Extender plazo" on every row that
-                        still holds — pending, awaiting or rejected, whatever filter shows it —
-                        because the buyer's clock is the organizer's to move; "Reabrir pedido" on
-                        an expired row, because the stock the expiry released may still be there.
-                        Both are one press (hold-controls.tsx says why) and both answer under
-                        themselves when the door refuses. */}
-                    {orderHolding(order.status) && (
-                      <ExtendHoldButton orgId={org.id} eventId={event.id} orderId={order.id} />
-                    )}
-                    {order.status === "expired" && (
-                      <ReopenExpiredButton orgId={org.id} eventId={event.id} orderId={order.id} />
-                    )}
+                      {proofUrl !== undefined && order.proof !== null && (
+                        <ProofPreview url={proofUrl} mimeType={order.proof.mimeType} />
+                      )}
+                    </div>
+
+                    {/* ORD-15's warning sits right above the presses: it is the last thing read
+                        before a proof is approved. The danger tone, because a proof seen twice is
+                        the queue's fraud signal — still a warning, never a block. */}
+                    {duplicate && <Banner tone="danger">{t("duplicate")}</Banner>}
                     {/* Why it was rejected, in the organizer's own words, verbatim (ORD-10): the
                         buyer's page already shows this same text to the buyer. */}
                     {order.status === "rejected" &&
                       order.rejectReason !== null &&
                       order.rejectReason !== "" && (
-                        <div className="flex flex-col gap-0.5 text-sm">
-                          <span className="opacity-70">{tOrder("rejectReasonLabel")}</span>
-                          <p className="whitespace-pre-line">{order.rejectReason}</p>
+                        <div className="rounded-ui-sm border border-line bg-surface-2 p-3">
+                          <p className={FACT_LABEL}>{tOrder("rejectReasonLabel")}</p>
+                          <p className={cx(FACT_VALUE, "mt-0.5 break-words whitespace-pre-line")}>
+                            {order.rejectReason}
+                          </p>
                         </div>
                       )}
-                    {/* 2.7 Part 5, DLV-03's organizer half: the resend on an approved row (the
-                        sender itself re-checks the status, so a stale press sends nothing).
-                        2.9 Part 4, ORD-12: beside it, the void press — owner/manager only (the
-                        reviewer who may approve may not un-approve), one press in a disclosure
-                        with an optional reason (void-control.tsx says why). */}
-                    {order.status === "approved" && (
-                      <div className="flex flex-col gap-2">
-                        <ResendTicketsButton orgId={org.id} eventId={event.id} orderId={order.id} />
-                        {canVoid && (
+                    {hasControls && (
+                      // One row of presses, wrapping on a phone. An opened confirm box (approve,
+                      // reject, void) takes the row's whole width.
+                      <div className="flex flex-wrap items-start gap-2">
+                        {reviewable && (
+                          <ReviewControls orgId={org.id} eventId={event.id} orderId={order.id} />
+                        )}
+                        {/* 2.8 Part 3, ORD-06: the hold doors. "Extender plazo" on every row that
+                            still holds — pending, awaiting or rejected, whatever filter shows it —
+                            because the buyer's clock is the organizer's to move; "Reabrir pedido" on
+                            an expired row, because the stock the expiry released may still be there.
+                            Both are one press (hold-controls.tsx says why) and both answer under
+                            themselves when the door refuses. */}
+                        {orderHolding(order.status) && (
+                          <ExtendHoldButton orgId={org.id} eventId={event.id} orderId={order.id} />
+                        )}
+                        {order.status === "expired" && (
+                          <ReopenExpiredButton orgId={org.id} eventId={event.id} orderId={order.id} />
+                        )}
+                        {/* 2.7 Part 5, DLV-03's organizer half: the resend on an approved row (the
+                            sender itself re-checks the status, so a stale press sends nothing).
+                            2.9 Part 4, ORD-12: beside it, the void press — owner/manager only (the
+                            reviewer who may approve may not un-approve), one press in a disclosure
+                            with an optional reason (void-control.tsx says why). */}
+                        {order.status === "approved" && (
+                          <ResendTicketsButton orgId={org.id} eventId={event.id} orderId={order.id} />
+                        )}
+                        {order.status === "approved" && canVoid && (
                           <VoidControl orgId={org.id} eventId={event.id} orderId={order.id} />
                         )}
                       </div>
@@ -455,29 +524,35 @@ export default async function OrdersPage({
                         never an address (the log is append-only). Owners and managers only: the
                         query above already decided, through RLS, who holds this trail. */}
                     {emailLogs.has(order.id) && (
-                      <div className="flex flex-col gap-1 rounded-xl border border-white/15 p-3 text-sm">
-                        <span className="opacity-70">{t("logHeading")}</span>
-                        <ul className="flex flex-col gap-0.5">
+                      <div className="rounded-ui-sm border border-line bg-surface-2 p-3">
+                        <p className="font-body text-sm font-medium text-fg">{t("logHeading")}</p>
+                        <ul className="mt-2 flex flex-col divide-y divide-line">
                           {emailLogs.get(order.id)!.map((entry) => {
                             const at = instant(entry.createdAt);
                             return (
-                              <li key={entry.id}>
-                                {t(`logTypes.${entry.type}`)}
-                                {" · "}
-                                <span
-                                  className={
+                              <li
+                                key={entry.id}
+                                className="flex flex-wrap items-center gap-x-2 gap-y-1 py-2 font-body text-sm text-fg first:pt-0 last:pb-0"
+                              >
+                                <span>{t(`logTypes.${entry.type}`)}</span>
+                                <Badge
+                                  tone={
                                     entry.status === "failed"
-                                      ? "text-amber-300"
+                                      ? "danger"
                                       : entry.status === "sent"
-                                        ? "text-emerald-300"
-                                        : "opacity-70"
+                                        ? "success"
+                                        : "neutral"
                                   }
                                 >
                                   {t(`logStatuses.${entry.status}`)}
-                                </span>
-                                {at !== null && <span className="opacity-70"> · {at}</span>}
+                                </Badge>
+                                {at !== null && (
+                                  <span className="text-fg-muted">
+                                    <KeepLastWord text={at} />
+                                  </span>
+                                )}
                                 {entry.error !== null && (
-                                  <span className="opacity-70"> · {entry.error}</span>
+                                  <span className="min-w-0 break-words text-fg-muted">{entry.error}</span>
                                 )}
                               </li>
                             );
@@ -485,7 +560,7 @@ export default async function OrdersPage({
                         </ul>
                       </div>
                     )}
-                  </li>
+                  </Surface>
                 );
               })}
             </ul>

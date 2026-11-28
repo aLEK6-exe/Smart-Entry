@@ -2,14 +2,14 @@
 
 Date: 2026-11-26
 
-> **Paused (2026-11-26).** The owner stopped the redesign. Do not start rollout step 3 or any later visual step until they ask to resume. Product work continues from `requirements.md` section 0, at step 6.1.
+> **Resumed (2026-11-27).** The owner asked to continue the redesign. Rollout steps 3 (the organization-wide pages) and 4 (the organizer pages) are built and checked. The next step is **rollout step 5: buyer pages**.
 
 Read this before writing any more UI. The specs and the foundation plan are still the source of truth for how to build; this file only says what is already on `main` and what to do next.
 
 ## Saved state
 
 - Repo that has the work: https://github.com/aLEK6-exe/Smart-Entry (`smart-entry` remote).
-- `main` is `cbba331` ("Merge remote main into the Daylight redesign"). That commit's tree is the redesign. The feature commit under it is `e91573f`.
+- `main` contains the redesign: `cbba331` ("Merge remote main into the Daylight redesign") is in its history, with later product commits on top. The feature commit under the merge is `e91573f`.
 - Branch `ui-redesign` is at `e91573f` and was pushed. It does not contain the merge commit; the content is the same.
 - `origin` (`xinfLive/smartentry`) and `codex` (`aLEK6-exe/smartentry`) were not updated. Do not push to them unless the owner asks.
 - Do not force-push.
@@ -18,50 +18,62 @@ Read this before writing any more UI. The specs and the foundation plan are stil
 
 ## What is done
 
-Rollout steps 1 and 2 of `docs/superpowers/specs/2026-11-26-ui-redesign-daylight-design.md` are implemented. Tasks 1–12 of `2026-11-26-ui-redesign-foundation-and-reference-page.md` are done. Do not rebuild them.
+Rollout steps 1, 2, 3 and 4 of `docs/superpowers/specs/2026-11-26-ui-redesign-daylight-design.md` are implemented. Tasks 1–12 of `2026-11-26-ui-redesign-foundation-and-reference-page.md` are done, and so is `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`. Do not rebuild them.
 
 On disk that means:
 
 - Design tokens, light/dark/legacy theme, no-flash script, and the theme toggle.
 - Shared Daylight components (button, badge, field, surface, page header, stat card, empty state, banner, data table, sales chart, progress dial, nav link, tabs, app shell, locale switch, icons).
-- Organization shell: sidebar on desktop, bottom tabs on phone. Content opts into Daylight only through `MigratedScope`.
-- Events list at `/dashboard/[orgSlug]` and the event overview at `/dashboard/[orgSlug]/events/[eventId]`, including the event tab bar.
-- `isMigratedRoute` in `src/app/[locale]/dashboard/[orgSlug]/migrated-routes.ts` returns true only for the organization root and an event overview (not `/events/new`, not an event's subpages). Unmigrated pages still render the old dark look inside the new shell. That is temporary. When every page is migrated, delete `migrated-routes.ts` and `migrated-scope.tsx` and move the tokens to `:root`.
+- Organization shell: sidebar on desktop, bottom tabs on phone. Every page under it is Daylight: the organization's layout puts `.theme-app` on the content area, once.
+- Events list at `/dashboard/[orgSlug]/events` (moved there in step 3) and the event overview at `/dashboard/[orgSlug]/events/[eventId]`, including the event tab bar.
+- Step 3, the organization-wide pages: Overview at `/dashboard/[orgSlug]`, and cross-event Orders (`/orders`), Tickets (`/tickets`) and Analytics (`/analytics`). Overview, Tickets and Analytics read `get_org_analytics` through `org-analytics.ts`; Orders reads `orders` under row-level security through `org-orders.ts`. All four are read-only.
+- The organization root redirects a member without `view_analytics`: a payment reviewer to Orders, a promoter or door staff member to Events (`org-home.ts`).
+- Phone bar: Overview, Events, Orders and "More" (`src/components/ui/more-menu.tsx` holds the rest).
+- `requirements.md`: the §1.3 non-goal is removed, RPT-11 to RPT-14 are in §5.10, and §3.1 has the new row and note.
+- Step 4, the organizer pages, all rebuilt on the shared components with no change to what they do: new event, team, organization settings, the organization picker at `/dashboard` (it sits above the shell, so its own `<main>` carries `.theme-app`), and every tab of an event: Orders with its review controls, the comp/cash order form, Tickets, Analytics (the report), Commissions, Activity, My sales and Settings. The per-page back links, headings and link rows are gone; the event layout's header and tabs replace them.
+- `migrated-routes.ts`, its test and `migrated-scope.tsx` are deleted: nothing under the shell is unmigrated. The tokens still move to `:root` only when the last area of the product is migrated.
+- New shared pieces from step 4: `textLinkClasses` (`src/components/ui/text-link.ts`) and `Badge`'s `outlined` prop.
+- The 41 message keys step 4 left without a reader (the removed back links, and the "Saving…" labels the button's spinner replaced) are deleted from both message files.
 
-Verified on this tree before the commit: `npm run check` (0 errors, 4 pre-existing warnings, 2281 tests) and `npm run e2e` (7 passed). The visual pass used a local-only draft event with no sales, so charts with real rows, covers, the alert banner, and non-owner roles were covered by unit tests, not by the browser.
+Verified for steps 1 and 2 before their commit: `npm run check` (0 errors, 4 pre-existing warnings, 2281 tests) and `npm run e2e` (7 passed). That visual pass used a local-only draft event with no sales, so charts with real rows, covers, the alert banner, and non-owner roles were covered by unit tests, not by the browser.
+
+Verified for step 3 on 2026-11-27: `npm run db:test` (42 files, 2301 tests, including `org_analytics.test.sql`), `npm run check` (0 errors, the same 4 warnings, 2323 tests), and a browser pass of the five organization pages in both themes at 360 px and 1280 px as owner, payment reviewer and promoter, with seeded sales in two currencies (see "Local test data"). That pass also proved the orders paging (50, then the remaining 46), both filters, the role redirects and the 404s against the real local stack. `npm run e2e` was not run for step 3.
+
+Verified for step 4 on 2026-11-27: `npm run check` (0 errors, the same 4 warnings, 2342 tests), and a browser pass of every organizer page in both themes at 360 px and 1280 px: 24 pages as owner (four of them in Spanish), the Orders tab as payment reviewer, My sales and Commissions as promoter, and the 404s each role must get. No page scrolls sideways and none has a class of the old look left. Form names, hidden inputs, actions, permission checks and data reads were compared file by file with the committed version and are unchanged, except the awaiting-review count on the Settings tab and the audit-permission check on the Orders tab, which only fed links that were removed. `npm run db:test` and `npm run e2e` were not run for step 4 (no database change).
+
+Not seen in the browser in step 4, because seeing them means changing the shared test data: the success state of approve, reject, void, extend, reopen, resend and reassign on the Orders tab; publish, close sales and cancel on the Settings tab; acknowledge and resolve on an alert. Their confirm steps and validation errors were opened and cancelled.
 
 The owner approved the specs ("looks good"), then asked to merge before a separate review of the built pages because they ran out of credits. Task 12's "stop and wait for review" already happened as a merge. Do not revert `main` to wait for that review.
 
 ## What to do next
 
-Paused. When the owner asks to resume, start at **rollout step 3**: `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`.
+Start **rollout step 5: buyer pages** (section 7 of the Daylight spec): event, ticket type, checkout, order, resend, ticket. Delete `gradient-accent`, `glow-accent`, atmosphere, and `AmbientGlow` only once nothing uses them. Then continue the visual spec in order: public pages (this is why `http://localhost:3000/` is still the old UI), platform admin, scanner (result colors stay the fixed green/red/amber), emails.
 
-Already landed from that spec, and nothing else:
+Each step ends with `npm run check` and a visual check in both themes at 360 px and 1280 px. A migrated area outside the organization's shell puts `.theme-app` and the page background on its own outermost element, as `/dashboard` does.
 
-- `supabase/migrations/20261215120000_org_analytics.sql` (`public.get_org_analytics`)
-- `supabase/tests/database/org_analytics.test.sql`
+## Found during step 4, not fixed
 
-`npm run db:test` was **not** run after those files appeared. Run it on the local Supabase stack before building the pages. If it fails, fix the function before any UI depends on it.
-
-Not built yet, all in that spec:
-
-- Move the events list from `/dashboard/[orgSlug]` to `/dashboard/[orgSlug]/events`, and point the shell's Events link there.
-- Overview at the organization root, plus cross-event Orders, Tickets, and Analytics.
-- Phone bar: Overview, Events, Orders, and "More".
-- Redirects for roles that cannot see Overview (payment reviewer to Orders, promoter and door staff to Events).
-- Remove the `requirements.md` §1.3 non-goal "cross-event and organization-level analytics", and add the §3.1 rows the spec names. That edit was intentionally not done in the visual plan.
-
-Then continue the visual spec in order: organizer pages, buyer pages (delete `gradient-accent`, `glow-accent`, atmosphere, and `AmbientGlow` only once nothing uses them), public pages (this is why `http://localhost:3000/` is still the old UI), platform admin, scanner (result colors stay the fixed green/red/amber), emails.
-
-Each step ends with `npm run check` and a visual check in both themes at 360 px and 1280 px. Add the new routes to `isMigratedRoute` as they migrate.
-
+- **A select or checkbox snaps back after a form answers.** In a form wired with `<form action>`, a controlled `<select>` or checkbox returns to the value the page loaded with once the server action answers, while the component's state keeps what the person chose. Reproduced on the new-event form: choose another timezone, save with an empty title, and the timezone shows the default again. The next save sends what the select shows. It affects the timezone on new event and event details, the three checkboxes and the names select of the sale settings, and the visibility select of a ticket type's options. The wiring is the same in the commit before the redesign, so it is not new; it is form-state logic, so step 4 did not touch it.
 ## Left as-is on the reference screens
 
 - The phone header menu can sit on top of the event title. It stays inside a 390 px viewport.
 - An empty events list shows "New event" twice: once in the header and once in the empty state.
 - Event subpages still show their old heading and back link under the new tabs, until those pages are migrated.
 - A hydration warning in the Cursor browser overlay comes from `data-cursor-ref` attributes the browser tool injects. It is not an app bug.
+- On the organization Orders page at 1280 px the seven columns are tight: a long buyer email wraps inside its cell. References and totals never break.
+- Totals use the currency code ("USD 150.00") and single prices the locale's symbol ("$50.00"), as on the per-event pages. Both can appear on the Overview.
+- In a full-page screenshot the area under the sticky sidebar is black. It is the screenshot, not the page: the sidebar is as tall as the viewport and stays in place while scrolling.
+- On an event's Settings tab the short cards (status, public link, agenda, cover) come first in the page's order and sit in the right column on desktop, so keyboard focus walks the right column before the forms on the left. On phone the order is the natural one.
+- On the Orders tab the proof opens on a press ("View proof"), as before: the list downloads no proof file by itself.
+- A 404 page logs a development-only console warning about a script tag (the no-flash theme script of the root layout). It predates step 4.
 
 ## Local test data
 
-Only in the local database, safe to delete if the owner asks: user `redesign-check@example.test`, organization "Redesign Check" (`redesign-check`), draft event "Neon Nights" (`370f57f0-151e-4c74-bd12-3dff67d9ec4b`). Sign-in is email OTP; the code arrives in Mailpit at `http://127.0.0.1:54324`. Do not query membership emails from the database.
+Only in the local database, safe to delete if the owner asks. The database was restored empty on 2026-11-27, so the earlier `redesign-check@example.test` user and its draft event no longer exist.
+
+- Organization "Redesign Check" (`redesign-check`) with five events: Neon Nights (PYG, published), Sunset Rooftop Sessions (USD, published), Warehouse 001 (PYG, ended, with scans), Cancelled Fest (cancelled) and Draft Party (draft, no ticket types); 96 orders in a mix of statuses.
+- Users: `redesign-owner@example.test` (owner), `redesign-reviewer@example.test` (payment reviewer), `redesign-promoter@example.test` (promoter).
+- Added for step 4: a proof image (a made-up bank receipt, in the local `payment-proofs` bucket) on each of the 16 orders awaiting review; reviews, hold deadlines and reject reasons; a 10% commission rule for the promoter, with 17 Neon Nights orders credited to them and 6 commissions; a comp, a cash, a voided and an expired order on Neon Nights; on Warehouse 001 two devices, 24 scans of every result and two over-admission alerts (one open, one acknowledged); 17 audit entries; two pending invitations; three e-mail log rows.
+- Made through the app while checking step 4: one comp order on Sunset Rooftop Sessions (reference `1FDZ2XD9`), and audit entries on Draft Party from ticket types and a cover that were created and removed again.
+
+Sign-in is email OTP; the code arrives in Mailpit at `http://127.0.0.1:54324`. Do not query membership emails from the database.

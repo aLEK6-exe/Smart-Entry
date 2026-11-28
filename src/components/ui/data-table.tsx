@@ -17,8 +17,11 @@ export type DataTableRow = {
   key: string;
   /** The cell of each column, by the column's key. */
   cells: Record<string, React.ReactNode>;
-  /** "warning" tints the row (a stale device, a row tied to an alert). */
-  tone?: "warning";
+  /**
+   * "warning" tints the row (a stale device, a row tied to an alert). "total" sets a row of
+   * sums apart from the rows it adds up.
+   */
+  tone?: "warning" | "total";
 };
 
 export type DataTableProps = {
@@ -59,6 +62,7 @@ export function DataTable({ caption, columns, rows, className }: DataTableProps)
             className={cx(
               "block border-b border-line px-4 py-3 last:border-b-0 md:table-row md:p-0",
               row.tone === "warning" && "bg-warning-soft",
+              row.tone === "total" && "bg-surface-2 font-semibold",
             )}
           >
             {columns.map((column) => {

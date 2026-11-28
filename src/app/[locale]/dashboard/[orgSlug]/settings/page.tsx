@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { Link, redirect } from "@/i18n/navigation";
+import { PageHeader } from "@/components/ui/page-header";
+import { redirect } from "@/i18n/navigation";
 import { readBankDetails } from "@/lib/org-settings";
 import { can, type OrgRole } from "@/lib/permissions";
 import { createClient } from "@/lib/supabase/server";
@@ -47,14 +48,8 @@ export default async function SettingsPage({
   if (!can({ role }, "manage_organization")) notFound();
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-8 p-6">
-      <header className="flex flex-col gap-2">
-        <Link href={`/dashboard/${org.slug}`} className="text-sm opacity-70 underline">
-          {t("back", { name: org.name })}
-        </Link>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <p className="text-sm opacity-70">{org.name}</p>
-      </header>
+    <main className="mx-auto flex w-full max-w-6xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader title={t("title")} subtitle={org.name} />
 
       <SettingsForm
         orgId={org.id}

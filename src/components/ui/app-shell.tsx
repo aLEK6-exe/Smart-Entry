@@ -3,15 +3,19 @@
 // NavLink's job.
 //
 // The chrome (sidebar, phone header, bottom bar) opts in to the Daylight scope with .theme-app.
-// The content area does NOT: while pages are being migrated the caller decides, per route,
-// whether the content is Daylight or still legacy. When the last page is migrated the scope
-// moves to :root and these classes go away.
+// The content area does NOT: the caller decides whether its pages are Daylight already (the
+// organization's dashboard is; an area that is still being migrated may not be). When the last
+// page of the product is migrated the scope moves to :root and these classes go away.
 //
 // The footer (account, language, theme, sign out) is rendered twice: at the bottom of the
 // sidebar, and inside the phone header's menu, which is a plain <details> and needs no script.
+//
+// The phone tab bar holds four places. When there are more sections than that, it shows the
+// first three and a "More" item that opens the rest (MoreMenu). The sidebar always shows all.
 
 import { cx } from "./cx";
 import { Icon, type IconName } from "./icon";
+import { MoreMenu } from "./more-menu";
 import { NavLink } from "./nav-link";
 
 export type ShellNavItem = {
@@ -28,6 +32,8 @@ export type AppShellProps = {
   navLabel: string;
   /** Names the phone menu's button. */
   menuLabel: string;
+  /** The phone tab bar's last item, shown when the sections do not all fit. */
+  moreLabel: string;
   /** The top of the sidebar: who this dashboard belongs to. */
   brand: React.ReactNode;
   items: readonly ShellNavItem[];
@@ -37,7 +43,13 @@ export type AppShellProps = {
 
 const CHROME = "theme-app bg-surface-1 font-body text-fg";
 
-export function AppShell({ navLabel, menuLabel, brand, items, footer, children }: AppShellProps) {
+/** How many places the phone tab bar has. */
+const BOTTOM_PLACES = 4;
+
+export function AppShell({ navLabel, menuLabel, moreLabel, brand, items, footer, children }: AppShellProps) {
+  const overflows = items.length > BOTTOM_PLACES;
+  const bottomItems = overflows ? items.slice(0, BOTTOM_PLACES - 1) : items;
+  const moreItems = overflows ? items.slice(BOTTOM_PLACES - 1) : [];
   return (
     <div className="flex min-h-dvh flex-col lg:flex-row">
       <aside
@@ -79,9 +91,10 @@ export function AppShell({ navLabel, menuLabel, brand, items, footer, children }
           "fixed inset-x-0 bottom-0 z-10 flex border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden",
         )}
       >
-        {items.map((item) => (
+        {bottomItems.map((item) => (
           <NavLink key={item.href} {...item} variant="bottom" />
         ))}
+        {moreItems.length > 0 ? <MoreMenu label={moreLabel} items={moreItems} /> : null}
       </nav>
     </div>
   );

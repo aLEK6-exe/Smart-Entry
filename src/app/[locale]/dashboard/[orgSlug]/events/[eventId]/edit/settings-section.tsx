@@ -1,7 +1,11 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useActionState, useState, type ReactNode } from "react";
+import { useActionState, useState } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Select, Textarea } from "@/components/ui/field";
+import { Surface } from "@/components/ui/surface";
 import { BANK_DETAIL_MAX, type BankDetailField, type BankDetails } from "@/lib/org-settings";
 import {
   HOLD_MINUTES_MAX,
@@ -16,9 +20,6 @@ import {
 } from "@/lib/event-settings";
 import { updateEventSettings } from "./settings-actions";
 import type { EventSettingsState } from "./settings-types";
-
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
 
 const IDLE: EventSettingsState = { status: "idle" };
 
@@ -81,33 +82,10 @@ function sameForm(a: FormValues, b: FormValues): boolean {
   );
 }
 
-function Field({
-  label,
-  help,
-  error,
-  children,
-}: {
-  label: string;
-  help?: string;
-  error?: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex flex-col gap-2 text-sm">
-      <span className="opacity-70">{label}</span>
-      {children}
-      {help && <span className="text-xs opacity-60">{help}</span>}
-      {error && (
-        <span role="alert" className="text-sm text-amber-300">
-          {error}
-        </span>
-      )}
-    </label>
-  );
-}
-
 // A controlled checkbox. It has no name on purpose: an unchecked checkbox sends nothing, and a
 // missing value is refused, so the value travels in a hidden input as "true" or "false".
+// The whole row is the label (a 44 px target): the native box in the accent color, then the name
+// of the option with its explanation under it.
 function CheckRow({
   name,
   checked,
@@ -122,17 +100,17 @@ function CheckRow({
   help: string;
 }) {
   return (
-    <label className="flex items-start gap-3 text-sm">
+    <label className="flex min-h-11 cursor-pointer items-start gap-3 py-0.5 font-body text-sm text-fg">
       <input type="hidden" name={name} value={String(checked)} />
       <input
         type="checkbox"
         checked={checked}
         onChange={(event) => onChange(event.target.checked)}
-        className="mt-1 h-5 w-5 shrink-0 accent-violet-600"
+        className="size-5 shrink-0 accent-accent"
       />
-      <span className="flex flex-col gap-1">
-        <span>{label}</span>
-        <span className="text-xs opacity-60">{help}</span>
+      <span className="flex flex-col gap-0.5">
+        <span className="font-medium">{label}</span>
+        <span className="text-fg-muted">{help}</span>
       </span>
     </label>
   );
@@ -189,192 +167,206 @@ export function EventSettingsSection({
     }));
 
   const errorField = state.status === "error" ? eventSettingsErrorField(state.error) : null;
-  const errorText = (field: EventSettingsErrorField): string | null =>
+  const errorText = (field: EventSettingsErrorField): string | undefined =>
     state.status === "error" && errorField === field
       ? t(`settingsErrors.${state.error}`, limitsFor(field))
-      : null;
+      : undefined;
   const formError = state.status === "error" && errorField === null ? state.error : null;
   const saved = state.status === "saved" && savedForm !== null && sameForm(form, savedForm);
 
+  const proofError = errorText("proof_required");
+  const entryError = errorText("entry_options");
+
   return (
-    <form action={action} className="flex flex-col gap-4">
-      <input type="hidden" name="orgId" value={orgId} />
-      <input type="hidden" name="eventId" value={eventId} />
-
+    <Surface as="section" aria-labelledby="sale-settings-heading" className="flex flex-col gap-5">
       <div>
-        <h2 className="text-xl font-bold">{t("settingsTitle")}</h2>
-        <p className="mt-1 text-sm opacity-70">{t("settingsBody")}</p>
+        <h2 id="sale-settings-heading" className="font-display text-lg font-semibold text-fg">
+          {t("settingsTitle")}
+        </h2>
+        <p className="mt-1 font-body text-sm text-fg-muted">{t("settingsBody")}</p>
       </div>
 
-      <Field
-        label={t("settingsHoldLabel")}
-        help={t("settingsHoldHelp", limitsFor("hold_minutes"))}
-        error={errorText("hold_minutes")}
-      >
-        <input
-          name="holdMinutes"
-          value={form.holdMinutes}
-          onChange={(event) => setForm((current) => ({ ...current, holdMinutes: event.target.value }))}
-          inputMode="numeric"
-          autoComplete="off"
-          aria-invalid={errorField === "hold_minutes" ? true : undefined}
-          className={input}
-        />
-      </Field>
+      <form action={action} className="flex flex-col gap-5">
+        <input type="hidden" name="orgId" value={orgId} />
+        <input type="hidden" name="eventId" value={eventId} />
 
-      <div className="flex flex-col gap-2">
-        <CheckRow
-          name="proofRequired"
-          checked={form.proofRequired}
-          onChange={(proofRequired) => setForm((current) => ({ ...current, proofRequired }))}
-          label={t("settingsProofLabel")}
-          help={t("settingsProofHelp")}
-        />
-        {errorText("proof_required") && (
-          <p role="alert" className="text-sm text-amber-300">
-            {errorText("proof_required")}
-          </p>
-        )}
-      </div>
-
-      <Field
-        label={t("settingsMaxLabel")}
-        help={t("settingsMaxHelp", limitsFor("max_entries"))}
-        error={errorText("max_entries")}
-      >
-        <input
-          name="maxEntriesPerOrder"
-          value={form.maxEntriesPerOrder}
-          onChange={(event) =>
-            setForm((current) => ({ ...current, maxEntriesPerOrder: event.target.value }))
-          }
-          inputMode="numeric"
-          autoComplete="off"
-          aria-invalid={errorField === "max_entries" ? true : undefined}
-          className={input}
-        />
-      </Field>
-
-      <fieldset className="flex flex-col gap-3">
-        <legend className="text-sm opacity-70">{t("settingsEntryLegend")}</legend>
-        <CheckRow
-          name="allowSeparate"
-          checked={form.allowSeparate}
-          onChange={(allowSeparate) => setForm((current) => ({ ...current, allowSeparate }))}
-          label={t("settingsSeparateLabel")}
-          help={t("settingsSeparateHelp")}
-        />
-        <CheckRow
-          name="allowGroup"
-          checked={form.allowGroup}
-          onChange={(allowGroup) => setForm((current) => ({ ...current, allowGroup }))}
-          label={t("settingsGroupLabel")}
-          help={t("settingsGroupHelp")}
-        />
-        <p className="text-xs opacity-60">{t("settingsEntryHelp")}</p>
-        {errorText("entry_options") && (
-          <p role="alert" className="text-sm text-amber-300">
-            {errorText("entry_options")}
-          </p>
-        )}
-      </fieldset>
-
-      <Field label={t("settingsNamesLabel")} error={errorText("recipient_names")}>
-        <select
-          name="recipientNames"
-          value={form.recipientNames}
-          onChange={(event) =>
-            setForm((current) => ({
-              ...current,
-              recipientNames: event.target.value as RecipientNamesMode,
-            }))
-          }
-          aria-invalid={errorField === "recipient_names" ? true : undefined}
-          className={input}
+        <Field
+          label={t("settingsHoldLabel")}
+          hint={t("settingsHoldHelp", limitsFor("hold_minutes"))}
+          error={errorText("hold_minutes")}
         >
-          {RECIPIENT_NAMES_MODES.map((mode) => (
-            <option key={mode} value={mode}>
-              {t(`settingsNamesOptions.${mode}`)}
-            </option>
-          ))}
-        </select>
-      </Field>
+          {(control) => (
+            <Input
+              {...control}
+              name="holdMinutes"
+              value={form.holdMinutes}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, holdMinutes: event.target.value }))
+              }
+              inputMode="numeric"
+              autoComplete="off"
+              className="tabular-nums sm:max-w-40"
+            />
+          )}
+        </Field>
 
-      <div className="mt-2">
-        <h3 className="text-lg font-bold">{t("settingsOverrideTitle")}</h3>
-        <p className="mt-1 text-sm opacity-70">{t("settingsOverrideBody")}</p>
-      </div>
+        <div className="flex flex-col gap-1.5">
+          <CheckRow
+            name="proofRequired"
+            checked={form.proofRequired}
+            onChange={(proofRequired) => setForm((current) => ({ ...current, proofRequired }))}
+            label={t("settingsProofLabel")}
+            help={t("settingsProofHelp")}
+          />
+          {proofError && (
+            <p role="alert" className="font-body text-sm font-medium text-danger">
+              {proofError}
+            </p>
+          )}
+        </div>
 
-      <Field label={ts("bankLabel")} error={errorText("bank")}>
-        <input
-          name="bank"
-          value={form.bankDetailsOverride.bank}
-          onChange={(event) => setBank("bank", event.target.value)}
-          autoComplete="off"
-          aria-invalid={errorField === "bank" ? true : undefined}
-          className={input}
-        />
-      </Field>
-
-      <Field label={ts("holderLabel")} error={errorText("holder")}>
-        <input
-          name="holder"
-          value={form.bankDetailsOverride.holder}
-          onChange={(event) => setBank("holder", event.target.value)}
-          autoComplete="off"
-          aria-invalid={errorField === "holder" ? true : undefined}
-          className={input}
-        />
-      </Field>
-
-      <Field label={ts("accountLabel")} help={ts("accountHelp")} error={errorText("account")}>
-        <input
-          name="account"
-          value={form.bankDetailsOverride.account}
-          onChange={(event) => setBank("account", event.target.value)}
-          autoComplete="off"
-          autoCapitalize="none"
-          autoCorrect="off"
-          spellCheck={false}
-          aria-invalid={errorField === "account" ? true : undefined}
-          className={input}
-        />
-      </Field>
-
-      <Field label={ts("notesLabel")} help={ts("notesHelp")} error={errorText("notes")}>
-        <textarea
-          name="notes"
-          value={form.bankDetailsOverride.notes}
-          onChange={(event) => setBank("notes", event.target.value)}
-          rows={4}
-          aria-invalid={errorField === "notes" ? true : undefined}
-          className={`${input} resize-y`}
-        />
-      </Field>
-
-      <p className="text-xs opacity-60">{ts("bankWarning")}</p>
-
-      {formError && (
-        <p role="alert" className="text-sm text-amber-300">
-          {t(`settingsErrors.${formError}`, limitsFor(null))}
-        </p>
-      )}
-      {saved && (
-        <p
-          role="status"
-          className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm"
+        <Field
+          label={t("settingsMaxLabel")}
+          hint={t("settingsMaxHelp", limitsFor("max_entries"))}
+          error={errorText("max_entries")}
         >
-          {t("settingsSaved")}
-        </p>
-      )}
+          {(control) => (
+            <Input
+              {...control}
+              name="maxEntriesPerOrder"
+              value={form.maxEntriesPerOrder}
+              onChange={(event) =>
+                setForm((current) => ({ ...current, maxEntriesPerOrder: event.target.value }))
+              }
+              inputMode="numeric"
+              autoComplete="off"
+              className="tabular-nums sm:max-w-40"
+            />
+          )}
+        </Field>
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60"
-      >
-        {pending ? t("saving") : t("settingsSave")}
-      </button>
-    </form>
+        {/* The same order as a Field: the name of the group, its hint, the controls, the error. */}
+        <fieldset className="flex flex-col gap-1.5">
+          <legend className="mb-1.5 font-body text-sm font-medium text-fg">
+            {t("settingsEntryLegend")}
+          </legend>
+          <p className="font-body text-sm text-fg-muted">{t("settingsEntryHelp")}</p>
+          <CheckRow
+            name="allowSeparate"
+            checked={form.allowSeparate}
+            onChange={(allowSeparate) => setForm((current) => ({ ...current, allowSeparate }))}
+            label={t("settingsSeparateLabel")}
+            help={t("settingsSeparateHelp")}
+          />
+          <CheckRow
+            name="allowGroup"
+            checked={form.allowGroup}
+            onChange={(allowGroup) => setForm((current) => ({ ...current, allowGroup }))}
+            label={t("settingsGroupLabel")}
+            help={t("settingsGroupHelp")}
+          />
+          {entryError && (
+            <p role="alert" className="font-body text-sm font-medium text-danger">
+              {entryError}
+            </p>
+          )}
+        </fieldset>
+
+        <Field label={t("settingsNamesLabel")} error={errorText("recipient_names")}>
+          {(control) => (
+            <Select
+              {...control}
+              name="recipientNames"
+              value={form.recipientNames}
+              onChange={(event) =>
+                setForm((current) => ({
+                  ...current,
+                  recipientNames: event.target.value as RecipientNamesMode,
+                }))
+              }
+            >
+              {RECIPIENT_NAMES_MODES.map((mode) => (
+                <option key={mode} value={mode}>
+                  {t(`settingsNamesOptions.${mode}`)}
+                </option>
+              ))}
+            </Select>
+          )}
+        </Field>
+
+        <div className="border-t border-line pt-5">
+          <h3 className="font-display text-base font-semibold text-fg">{t("settingsOverrideTitle")}</h3>
+          <p className="mt-1 font-body text-sm text-fg-muted">{t("settingsOverrideBody")}</p>
+        </div>
+
+        <Field label={ts("bankLabel")} error={errorText("bank")}>
+          {(control) => (
+            <Input
+              {...control}
+              name="bank"
+              value={form.bankDetailsOverride.bank}
+              onChange={(event) => setBank("bank", event.target.value)}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+
+        <Field label={ts("holderLabel")} error={errorText("holder")}>
+          {(control) => (
+            <Input
+              {...control}
+              name="holder"
+              value={form.bankDetailsOverride.holder}
+              onChange={(event) => setBank("holder", event.target.value)}
+              autoComplete="off"
+            />
+          )}
+        </Field>
+
+        <Field label={ts("accountLabel")} hint={ts("accountHelp")} error={errorText("account")}>
+          {(control) => (
+            <Input
+              {...control}
+              name="account"
+              value={form.bankDetailsOverride.account}
+              onChange={(event) => setBank("account", event.target.value)}
+              autoComplete="off"
+              autoCapitalize="none"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          )}
+        </Field>
+
+        <Field label={ts("notesLabel")} hint={ts("notesHelp")} error={errorText("notes")}>
+          {(control) => (
+            <Textarea
+              {...control}
+              name="notes"
+              value={form.bankDetailsOverride.notes}
+              onChange={(event) => setBank("notes", event.target.value)}
+              rows={4}
+            />
+          )}
+        </Field>
+
+        <Banner tone="info">{ts("bankWarning")}</Banner>
+
+        {formError && (
+          <Banner tone="danger" role="alert">
+            {t(`settingsErrors.${formError}`, limitsFor(null))}
+          </Banner>
+        )}
+        {saved && (
+          <Banner tone="success" role="status">
+            {t("settingsSaved")}
+          </Banner>
+        )}
+
+        <Button type="submit" loading={pending} className="w-full sm:w-auto sm:self-start">
+          {t("settingsSave")}
+        </Button>
+      </form>
+    </Surface>
   );
 }

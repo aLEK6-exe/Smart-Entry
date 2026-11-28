@@ -1,10 +1,15 @@
 import { notFound } from "next/navigation";
 import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
+import { DataTable } from "@/components/ui/data-table";
+import { EmptyState } from "@/components/ui/empty-state";
+import { StatCard } from "@/components/ui/stat-card";
 import { Surface } from "@/components/ui/surface";
-import { Link, redirect } from "@/i18n/navigation";
+import { redirect } from "@/i18n/navigation";
 import { isUuid } from "@/lib/encoding";
-import { ORDER_STATUSES, orderBadgeTone } from "@/lib/order-status";
+import { ORDER_STATUSES } from "@/lib/order-status";
+import { orderStatusTone } from "@/lib/order-status-tone";
 import { can, type OrgRole } from "@/lib/permissions";
 import { readRrppCode } from "@/lib/rrpp";
 import { createClient } from "@/lib/supabase/server";
@@ -42,87 +47,85 @@ export default async function RrppSalesPage({
     .eq("org_id", org.id).eq("id", eventId).neq("status", "draft").maybeSingle();
   if (!event) notFound();
 
-  const [sales, t, tEvents, tCommissions, statusLabel, format] = await Promise.all([
+  const [sales, t, tOrders, tOrgOrders, statusLabel, format] = await Promise.all([
     loadRrppSales(supabase, event.id),
     getTranslations("RrppSales"),
-    getTranslations("Events"),
-    getTranslations("RrppCommissions"),
+    getTranslations("Orders"),
+    getTranslations("OrgOrders"),
     getTranslations("Order.statuses"),
     getFormatter(),
   ]);
 
+  // The event's title and the tabs (My sales, Commissions) are the layout's; this page is the
+  // content.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-2xl flex-col gap-6 p-6">
-      <header className="flex flex-col gap-2">
-        <Link
-          href={`/dashboard/${orgSlug}`}
-          className="inline-flex min-h-11 items-center self-start text-sm text-fg-muted underline"
-        >
-          {tEvents("newBack", { name: org.name })}
-        </Link>
-        <h1 className="break-words text-2xl font-bold">{event.title}</h1>
-      </header>
+    <main className="flex flex-col gap-6">
+      <h2 className="sr-only">{t("title")}</h2>
 
-      <RrppEventLink
-        code={readRrppCode(membership?.rrpp_code)}
-        event={{ ...event, startsAt: event.starts_at, endsAt: event.ends_at }}
-        locale={locale}
-      />
+      {/* The promoter's own link. RrppEventLink draws nothing when there is no code or the event
+          is not on sale, and an empty card is not drawn either. */}
+      <Surface className="empty:hidden">
+        <RrppEventLink
+          code={readRrppCode(membership?.rrpp_code)}
+          event={{ ...event, startsAt: event.starts_at, endsAt: event.ends_at }}
+          locale={locale}
+        />
+      </Surface>
 
-      <section aria-labelledby="rrpp-sales-heading" className="flex flex-col gap-3">
-        <div className="flex flex-wrap items-center justify-between gap-x-4">
-          <h2 id="rrpp-sales-heading" className="text-xl font-bold">{t("title")}</h2>
-          <Link
-            href={`/dashboard/${orgSlug}/events/${event.id}/commissions`}
-            prefetch={false}
-            className="inline-flex min-h-11 items-center text-sm underline"
-          >
-            {tCommissions("title")}
-          </Link>
-        </div>
-        {sales === null ? (
-          <p role="alert" className="text-sm">{t("loadFailed")}</p>
-        ) : sales.orders.length === 0 ? (
-          <p className="text-sm text-fg-muted">{t("empty")}</p>
-        ) : (
-          <>
-            <section aria-labelledby="rrpp-totals-heading" className="flex flex-col gap-2">
-              <h3 id="rrpp-totals-heading" className="font-semibold">{t("entriesByStatus")}</h3>
-              <dl className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                {ORDER_STATUSES.map((status) => (
-                  <Surface key={status} className="flex flex-col gap-1">
-                    <dt className="text-sm text-fg-muted">{statusLabel(status)}</dt>
-                    <dd className="text-xl font-semibold tabular-nums">
-                      {format.number(sales.entriesByStatus[status])}
-                    </dd>
-                  </Surface>
-                ))}
-              </dl>
-            </section>
-
-            <ul aria-label={t("orders")} className="flex flex-col gap-2">
-              {sales.orders.map((order) => (
-                <Surface as="li" key={order.id} className="flex flex-col gap-2">
-                  <div className="flex flex-wrap items-start justify-between gap-2">
-                    <div className="min-w-0">
-                      <p className="break-words font-medium">{order.buyerName}</p>
-                      <p className="break-all font-mono text-xs text-fg-muted">{order.reference}</p>
-                    </div>
-                    <Badge tone={orderBadgeTone(order.status)}>{statusLabel(order.status)}</Badge>
-                  </div>
-                  <ul className="flex flex-col gap-1 text-sm">
-                    {order.items.map((item) => (
-                      <li key={item.id} className="break-words">
-                        {t("lineQuantity", { count: format.number(item.quantity), name: item.ticketType })}
-                      </li>
-                    ))}
-                  </ul>
-                </Surface>
+      {sales === null ? (
+        <Banner tone="warning" role="alert">
+          {t("loadFailed")}
+        </Banner>
+      ) : sales.orders.length === 0 ? (
+        <EmptyState title={t("empty")} />
+      ) : (
+        <>
+          <section aria-labelledby="rrpp-totals-heading" className="flex flex-col gap-3">
+            <h2 id="rrpp-totals-heading" className="font-display text-lg font-semibold text-fg">
+              {t("entriesByStatus")}
+            </h2>
+            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+              {ORDER_STATUSES.map((status) => (
+                <StatCard
+                  key={status}
+                  label={statusLabel(status)}
+                  value={format.number(sales.entriesByStatus[status])}
+                />
               ))}
-            </ul>
-          </>
-        )}
-      </section>
+            </div>
+          </section>
+
+          <section aria-labelledby="rrpp-orders-heading" className="flex flex-col gap-3">
+            <h2 id="rrpp-orders-heading" className="font-display text-lg font-semibold text-fg">
+              {t("orders")}
+            </h2>
+            <Surface padded={false} className="overflow-hidden">
+              <DataTable
+                caption={t("orders")}
+                columns={[
+                  { key: "reference", header: tOrgOrders("order") },
+                  { key: "buyer", header: tOrders("buyer") },
+                  { key: "tickets", header: tOrgOrders("tickets") },
+                  { key: "status", header: tOrders("filterStatus") },
+                ]}
+                rows={sales.orders.map((order) => ({
+                  key: order.id,
+                  cells: {
+                    reference: <span className="font-mono font-semibold whitespace-nowrap">{order.reference}</span>,
+                    buyer: order.buyerName,
+                    tickets: order.items.map((item) => (
+                      <span key={item.id} className="block">
+                        {t("lineQuantity", { count: format.number(item.quantity), name: item.ticketType })}
+                      </span>
+                    )),
+                    status: <Badge tone={orderStatusTone(order.status)}>{statusLabel(order.status)}</Badge>,
+                  },
+                }))}
+              />
+            </Surface>
+          </section>
+        </>
+      )}
     </main>
   );
 }

@@ -64,9 +64,10 @@ export async function moveEvent(formData: FormData): Promise<LifecycleState> {
   const { error } = await supabase.rpc(fn, args);
   if (error) return { status: "error", error: mapEventLifecycleError(error) };
 
-  // The organization home lists the events with their status; the edit page shows the status and
-  // the buttons.
+  // The events list and the organization's Overview show the events with their status; the edit
+  // page shows the status and the buttons.
   revalidatePath("/[locale]/dashboard/[orgSlug]", "page");
+  revalidatePath("/[locale]/dashboard/[orgSlug]/events", "page");
   revalidatePath("/[locale]/dashboard/[orgSlug]/events/[eventId]/edit", "page");
 
   return { status: "done", move };

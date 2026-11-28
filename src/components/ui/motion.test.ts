@@ -197,6 +197,7 @@ describe("rules of step 1.13 Part 3.1.1, read from the source", () => {
     expect(clients).toEqual([
       "animated-number.tsx",
       "locale-switch.tsx",
+      "more-menu.tsx",
       "nav-link.tsx",
       "reveal.tsx",
       "theme-toggle.tsx",

@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useActionState } from "react";
+import { Button } from "@/components/ui/button";
 import { extendOrderHold, reopenExpiredOrder } from "./actions";
 import type { HoldActionState } from "./types";
 
@@ -26,16 +27,12 @@ function HoldErrorNote({ state }: { state: HoldActionState }) {
     state.error === "hold_elapsed" ||
     state.error === "not_expired";
   return (
-    <div role="alert" className="flex flex-col gap-2 text-sm text-amber-300">
+    <div role="alert" className="flex flex-col gap-2 font-body text-sm font-medium text-danger">
       <p>{t(`errors.${state.error}`)}</p>
       {stale && (
-        <button
-          type="button"
-          onClick={() => router.refresh()}
-          className="self-start rounded-lg bg-white/10 px-3 py-2 text-white"
-        >
+        <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
           {t("refresh")}
-        </button>
+        </Button>
       )}
     </div>
   );
@@ -45,7 +42,7 @@ function HoldOkNote({ state }: { state: HoldActionState }) {
   const t = useTranslations("Orders");
   if (state.status !== "idle" || state.ok === undefined) return null;
   return (
-    <p role="status" className="text-sm text-emerald-300">
+    <p role="status" className="font-body text-sm font-medium text-success">
       {t(state.ok === "extended" ? "extendedOk" : "reopenedOk")}
     </p>
   );
@@ -66,28 +63,22 @@ type DoorProps = {
 function HoldDoorForm({
   action,
   label,
-  pendingLabel,
   ...props
 }: DoorProps & {
   action: (previous: HoldActionState, formData: FormData) => Promise<HoldActionState>;
   label: string;
-  pendingLabel: string;
 }) {
   const [state, formAction, pending] = useActionState(action, IDLE);
   const { orgId, eventId, orderId } = props;
 
   return (
-    <form action={formAction} className="flex flex-col gap-2">
+    <form action={formAction} className="flex max-w-full min-w-0 flex-col gap-2">
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="orderId" value={orderId} />
-      <button
-        type="submit"
-        disabled={pending}
-        className="self-start rounded-xl bg-white/10 px-4 py-2 text-sm font-semibold disabled:opacity-60"
-      >
-        {pending ? pendingLabel : label}
-      </button>
+      <Button type="submit" variant="secondary" loading={pending} className="self-start">
+        {label}
+      </Button>
       <HoldErrorNote state={state} />
       <HoldOkNote state={state} />
     </form>
@@ -97,25 +88,11 @@ function HoldDoorForm({
 /** "Extender plazo" on every row that still holds (ORD-06): the buyer gets more time to pay. */
 export function ExtendHoldButton(props: DoorProps) {
   const t = useTranslations("Orders");
-  return (
-    <HoldDoorForm
-      {...props}
-      action={extendOrderHold}
-      label={t("extendButton")}
-      pendingLabel={t("extending")}
-    />
-  );
+  return <HoldDoorForm {...props} action={extendOrderHold} label={t("extendButton")} />;
 }
 
 /** "Reabrir pedido" on an expired row (ORD-06): the stock is re-reserved, the buyer gets a new hold. */
 export function ReopenExpiredButton(props: DoorProps) {
   const t = useTranslations("Orders");
-  return (
-    <HoldDoorForm
-      {...props}
-      action={reopenExpiredOrder}
-      label={t("reopenButton")}
-      pendingLabel={t("reopening")}
-    />
-  );
+  return <HoldDoorForm {...props} action={reopenExpiredOrder} label={t("reopenButton")} />;
 }

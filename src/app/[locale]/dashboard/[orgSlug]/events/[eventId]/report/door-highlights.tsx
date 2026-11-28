@@ -41,19 +41,19 @@ export async function DoorFlow({
     (best, row) => best === null || row.entries > best.entries ? row : best, null,
   );
   return (
-    <Surface as="section" className="flex flex-col gap-2" aria-labelledby="door-flow">
-      <h3 id="door-flow" className="font-semibold">{t("flow")}</h3>
-      {peak === null || peak.entries === 0 ? <p className="text-sm text-fg-muted">{t("flowEmpty")}</p> : (
+    <Surface as="section" className="flex min-w-0 flex-col gap-3" aria-labelledby="door-flow">
+      <h3 id="door-flow" className="font-display text-base font-semibold text-fg">{t("flow")}</h3>
+      {peak === null || peak.entries === 0 ? <p className="font-body text-sm text-fg-muted">{t("flowEmpty")}</p> : (
         <>
-          <p className="text-sm text-fg-muted">{t("peak", { at: clock(peak.at), count: peak.entries })}</p>
+          <p className="font-body text-sm text-fg-muted">{t("peak", { at: clock(peak.at), count: peak.entries })}</p>
           <ol className="flex max-h-80 flex-col gap-2 overflow-y-auto">
             {rows.map((row) => (
-              <li key={row.at} className="grid grid-cols-[minmax(5rem,auto)_minmax(1rem,1fr)_auto] items-center gap-2 text-sm">
-                <time dateTime={row.at}>{clock(row.at)}</time>
-                <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-surface-3">
-                  <div className="h-full rounded-full bg-neon-cyan" style={{ width: `${row.entries / peak.entries * 100}%` }} />
+              <li key={row.at} className="grid grid-cols-[minmax(7.5rem,auto)_minmax(1rem,1fr)_minmax(1.5rem,auto)] items-center gap-3 font-body text-sm text-fg">
+                <time dateTime={row.at} className="whitespace-nowrap tabular-nums">{clock(row.at)}</time>
+                <div aria-hidden="true" className="h-2 overflow-hidden rounded-full bg-surface-2">
+                  <div className="h-full rounded-full bg-accent" style={{ width: `${row.entries / peak.entries * 100}%` }} />
                 </div>
-                <span className="tabular-nums">{format.number(row.entries)}</span>
+                <span className="text-right font-medium tabular-nums">{format.number(row.entries)}</span>
               </li>
             ))}
           </ol>

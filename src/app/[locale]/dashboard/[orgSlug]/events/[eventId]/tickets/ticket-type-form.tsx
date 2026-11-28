@@ -2,7 +2,10 @@
 
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
-import { useActionState, useState, type ChangeEvent, type ReactNode } from "react";
+import { useActionState, useState, type ChangeEvent } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input, Textarea } from "@/components/ui/field";
 import {
   TICKET_DESCRIPTION_MAX,
   TICKET_NAME_MAX,
@@ -17,9 +20,6 @@ import {
   type TicketTypeFormValues,
 } from "@/lib/ticket-types";
 import type { TicketTypeState } from "./types";
-
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
 
 const IDLE: TicketTypeState = { status: "idle" };
 
@@ -66,35 +66,10 @@ export function errorValues(error: TicketTypeError, currency: string): Record<st
   }
 }
 
-function Field({
-  label,
-  help,
-  error,
-  children,
-}: {
-  label: string;
-  help?: string;
-  error?: string | null;
-  children: ReactNode;
-}) {
-  return (
-    <label className="flex flex-col gap-2 text-sm">
-      <span className="opacity-70">{label}</span>
-      {children}
-      {help && <span className="text-xs opacity-60">{help}</span>}
-      {error && (
-        <span role="alert" className="text-sm text-amber-300">
-          {error}
-        </span>
-      )}
-    </label>
-  );
-}
-
 /**
  * The form of one ticket type: name, description, price and quantity. It is written for adding and
  * for editing (Part 4.2 gives it the values of a row, `updateTicketType` and its own texts): the
- * `action`, the starting values and the three texts come from outside, and `ticketTypeId`, when
+ * `action`, the starting values and the two texts come from outside, and `ticketTypeId`, when
  * there is one, travels as a hidden input.
  *
  * The inputs are controlled on purpose: React 19 empties a form after its action finishes, and a
@@ -106,7 +81,8 @@ function Field({
  *
  * The currency is shown but never sent: the action reads the event's own. After a save the fields
  * show the values the state carries (empty for an add) and the confirmation is shown only while
- * the form still matches them: any edit hides it.
+ * the form still matches them: any edit hides it. While a save is on its way the button shows the
+ * shared spinner and cannot be pressed again.
  */
 export function TicketTypeForm({
   orgId,
@@ -116,7 +92,6 @@ export function TicketTypeForm({
   initial,
   action,
   submitText,
-  pendingText,
   savedText,
   edit,
 }: {
@@ -127,7 +102,6 @@ export function TicketTypeForm({
   initial: TicketTypeFormValues;
   action: (previous: TicketTypeState, formData: FormData) => Promise<TicketTypeState>;
   submitText: string;
-  pendingText: string;
   savedText: string;
   // Opt-in (Part 4.2), for the form that lives in a row of the list. Without it the form is the
   // add form and nothing below changes. With it: a button that closes the form (Cancel, and Close
@@ -157,10 +131,10 @@ export function TicketTypeForm({
       setForm((current) => ({ ...current, [field]: event.target.value }));
 
   const errorField = state.status === "error" ? ticketTypeErrorField(state.error) : null;
-  const errorText = (field: TicketTypeField): string | null =>
+  const errorText = (field: TicketTypeField): string | undefined =>
     state.status === "error" && errorField === field
       ? t(`errors.${state.error}`, errorValues(state.error, currency))
-      : null;
+      : undefined;
   const formError = state.status === "error" && errorField === null ? state.error : null;
   const saved = state.status === "saved" && savedForm !== null && sameForm(form, savedForm);
 
@@ -175,117 +149,109 @@ export function TicketTypeForm({
         : t("priceHelpDecimals", { currency, decimals: exponent });
 
   return (
-    <form action={formAction} className="flex flex-col gap-4">
+    <form action={formAction} className="flex flex-col gap-5">
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       {ticketTypeId && <input type="hidden" name="ticketTypeId" value={ticketTypeId} />}
 
       <Field
         label={t("nameLabel")}
-        help={t("nameHelp", { max: TICKET_NAME_MAX })}
+        hint={t("nameHelp", { max: TICKET_NAME_MAX })}
         error={errorText("name")}
       >
-        <input
-          type="text"
-          name="name"
-          value={form.name}
-          onChange={set("name")}
-          autoComplete="off"
-          aria-invalid={errorField === "name" ? true : undefined}
-          className={input}
-        />
+        {(control) => (
+          <Input
+            {...control}
+            type="text"
+            name="name"
+            value={form.name}
+            onChange={set("name")}
+            autoComplete="off"
+          />
+        )}
       </Field>
 
       <Field
         label={t("descriptionLabel")}
-        help={t("descriptionHelp", { max: TICKET_DESCRIPTION_MAX })}
+        hint={t("descriptionHelp", { max: TICKET_DESCRIPTION_MAX })}
         error={errorText("description")}
       >
-        <textarea
-          name="description"
-          value={form.description}
-          onChange={set("description")}
-          rows={3}
-          aria-invalid={errorField === "description" ? true : undefined}
-          className={input}
-        />
+        {(control) => (
+          <Textarea
+            {...control}
+            name="description"
+            value={form.description}
+            onChange={set("description")}
+            rows={3}
+          />
+        )}
       </Field>
 
-      <Field label={t("priceLabel")} help={priceHelp} error={errorText("price")}>
-        <span className="flex items-center gap-2">
-          <input
-            type="text"
-            name="price"
-            inputMode="decimal"
-            value={form.price}
-            onChange={set("price")}
-            autoComplete="off"
-            aria-invalid={errorField === "price" ? true : undefined}
-            className={`${input} min-w-0 flex-1`}
-          />
-          {exponent !== null && (
-            <span className="shrink-0 text-sm font-semibold">{currency}</span>
-          )}
-        </span>
+      <Field label={t("priceLabel")} hint={priceHelp} error={errorText("price")}>
+        {(control) => (
+          <div className="flex items-center gap-2">
+            <Input
+              {...control}
+              type="text"
+              name="price"
+              inputMode="decimal"
+              value={form.price}
+              onChange={set("price")}
+              autoComplete="off"
+              className="min-w-0 flex-1"
+            />
+            {exponent !== null && (
+              <span className="shrink-0 font-body text-sm font-semibold text-fg">{currency}</span>
+            )}
+          </div>
+        )}
       </Field>
 
       <Field
         label={t("quantityLabel")}
-        help={t("quantityHelp", { min: TICKET_QUANTITY_MIN, max: TICKET_QUANTITY_MAX })}
+        hint={t("quantityHelp", { min: TICKET_QUANTITY_MIN, max: TICKET_QUANTITY_MAX })}
         error={errorText("quantity")}
       >
-        <input
-          type="text"
-          name="quantity"
-          inputMode="numeric"
-          value={form.quantity}
-          onChange={set("quantity")}
-          autoComplete="off"
-          aria-invalid={errorField === "quantity" ? true : undefined}
-          className={input}
-        />
+        {(control) => (
+          <Input
+            {...control}
+            type="text"
+            name="quantity"
+            inputMode="numeric"
+            value={form.quantity}
+            onChange={set("quantity")}
+            autoComplete="off"
+          />
+        )}
       </Field>
 
       {formError && (
-        <div role="alert" className="flex flex-col gap-2 text-sm text-amber-300">
-          <p>{t(`errors.${formError}`, errorValues(formError, currency))}</p>
+        <div role="alert" className="flex flex-col gap-3">
+          <Banner tone="danger">{t(`errors.${formError}`, errorValues(formError, currency))}</Banner>
           {edit && isStaleTicketTypeError(formError) && (
-            <button
-              type="button"
-              onClick={() => router.refresh()}
-              className="self-start rounded-lg bg-white/10 px-3 py-2 text-white"
-            >
+            <Button variant="secondary" onClick={() => router.refresh()} className="self-start">
               {edit.refreshText}
-            </button>
+            </Button>
           )}
         </div>
       )}
       {saved && (
-        <p
-          role="status"
-          className="rounded-xl border border-emerald-400/40 bg-emerald-400/10 px-4 py-3 text-sm"
-        >
+        <Banner tone="success" role="status">
           {savedText}
-        </p>
+        </Banner>
       )}
 
-      <button
-        type="submit"
-        disabled={pending}
-        className="w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60"
-      >
-        {pending ? pendingText : submitText}
-      </button>
-      {edit && (
-        <button
-          type="button"
-          onClick={edit.onClose}
-          disabled={pending}
-          className="w-full rounded-xl border border-white/20 px-4 py-3 text-base font-semibold disabled:opacity-60"
-        >
-          {saved ? edit.closeText : edit.cancelText}
-        </button>
-      )}
+      {/* Full width and stacked on a phone, side by side from the sm breakpoint. */}
+      <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap">
+        <Button type="submit" loading={pending}>
+          {submitText}
+        </Button>
+        {edit && (
+          <Button variant="secondary" onClick={edit.onClose} disabled={pending}>
+            {saved ? edit.closeText : edit.cancelText}
+          </Button>
+        )}
+      </div>
     </form>
   );
 }
