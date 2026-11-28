@@ -7,6 +7,7 @@ import { Link } from "@/i18n/navigation";
 import { eventSummaryLine } from "@/lib/event-when";
 import { eventSaleState } from "@/lib/public-event";
 import { readRrppCode, withRrppCode } from "@/lib/rrpp";
+import { PICKS_PARAM, readPicks } from "@/lib/ticket-picks";
 import { readTurnstileKey } from "@/lib/turnstile";
 import { loadPublicEvent } from "../load-event";
 import { SaleNotice } from "../sale-notice";
@@ -15,6 +16,12 @@ import { CheckoutForm } from "./checkout-form";
 // The checkout page (step 2.2, ORD-01..03): `/e/{slug}/checkout`, and `/e/{slug}/checkout?t={id}`
 // when the buyer arrived through a link-only type's own link (that type is then the one on sale
 // here, exactly as its page showed it).
+//
+// THE CHOICE ARRIVES WITH THE BUYER. The tickets are picked on the event page, and its Buy
+// button writes them into this address (`?q=…`, ticket-picks.ts). They are read here, cleaned
+// against the types on sale NOW, and handed to the form as where its quantities start. An
+// address with no picks, or with picks that no longer fit, still opens a working checkout: the
+// same − and + are on this page too.
 //
 // It is a SERVER page that reads through the same anonymous door as the event page
 // (`loadPublicEvent`). The page uses the buyer's referral when present.
@@ -54,7 +61,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
   const tPublic = await getTranslations("PublicEvent");
 
   // A type id that is not a uuid is not an id: the checkout then behaves like the plain one.
-  const { t: rawType, r } = await searchParams;
+  const { t: rawType, r, [PICKS_PARAM]: rawPicks } = await searchParams;
   const ticketTypeId = typeof rawType === "string" && UUID.test(rawType) ? rawType.toLowerCase() : null;
   const rrppCode = readRrppCode(r);
 
@@ -140,6 +147,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
               recipientNames: event.recipientNames,
             }}
             types={onSaleTypes}
+            initialQuantities={readPicks(rawPicks, onSaleTypes, event.allowSeparate)}
             ticketType={ticketTypeId}
             rrppCode={rrppCode}
             locale={locale}

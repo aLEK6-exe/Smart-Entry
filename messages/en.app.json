@@ -622,12 +622,15 @@
     "linkUnavailableBody": "This ticket is no longer sold through this link. Ask whoever shared it for a new link, or see the event's tickets.",
     "viewEvent": "View the event",
     "shareOnWhatsApp": "Share on WhatsApp",
-    "buy": "Buy"
+    "chooseTickets": "Choose your tickets",
+    "buyCount": "Buy {count, plural, one {# ticket} other {# tickets}}",
+    "quantityOf": "{name}: quantity",
+    "addOne": "Add one {name} ticket",
+    "removeOne": "Remove one {name} ticket"
   },
   "Checkout": {
     "heading": "Checkout",
     "back": "Back to the event",
-    "quantityLabel": "Quantity",
     "modeLabel": "How do you want these tickets?",
     "modeSeparate": "Separate tickets",
     "modeSeparateHelp": "One QR per person, each ticket with its own name.",

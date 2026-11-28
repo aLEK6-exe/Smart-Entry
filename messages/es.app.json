@@ -622,12 +622,15 @@
     "linkUnavailableBody": "La entrada ya no se vende por este enlace. Pedile el enlace nuevo a quien te lo compartió, o mirá las entradas del evento.",
     "viewEvent": "Ver el evento",
     "shareOnWhatsApp": "Compartir por WhatsApp",
-    "buy": "Comprar"
+    "chooseTickets": "Elegí tus entradas",
+    "buyCount": "Comprar {count, plural, one {# entrada} other {# entradas}}",
+    "quantityOf": "{name}: cantidad",
+    "addOne": "Agregar una entrada {name}",
+    "removeOne": "Quitar una entrada {name}"
   },
   "Checkout": {
     "heading": "Finalizar compra",
     "back": "Volver al evento",
-    "quantityLabel": "Cantidad",
     "modeLabel": "¿Cómo llevás estas entradas?",
     "modeSeparate": "Entradas individuales",
     "modeSeparateHelp": "Un código por persona, cada entrada con su nombre.",

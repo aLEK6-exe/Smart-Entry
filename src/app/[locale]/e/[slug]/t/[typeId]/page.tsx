@@ -15,6 +15,7 @@ import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { cardUrl, previewMetadata } from "../../preview";
 import { SaleNotice } from "../../sale-notice";
 import { ShareButton } from "../../share-button";
+import { TicketPicksProvider, TicketStepper } from "../../ticket-picks";
 import { TicketTypeCard } from "../../ticket-type-card";
 
 // The direct ticket type page: `/e/{slug}/t/{typeId}`.
@@ -102,9 +103,23 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
     banner = { title: t("bannerClosedTitle"), body: t("bannerClosedBody"), danger: false };
   }
 
+  // The one type of this page, when it can be bought now: it gets the same − and + as on the
+  // event page, and the Buy bar takes the choice into checkout.
+  const pickable = selling && type !== undefined && type.state === "on_sale" ? [type] : [];
+
   return (
     // flush: the cover runs to the edges of a phone, right under the bar.
     <SiteShell gap={8} flush>
+      <TicketPicksProvider
+        types={pickable.map((item) => ({
+          id: item.id,
+          priceMinor: item.priceMinor,
+          minPerOrder: item.minPerOrder,
+          maxSelectable: item.maxSelectable,
+        }))}
+        allowSeparate={event.allowSeparate}
+        startPicked
+      >
       <EventHero event={event} locale={locale} priceFromMinor={null} />
 
       {banner !== null && <SaleNotice title={banner.title} body={banner.body} danger={banner.danger} />}
@@ -126,6 +141,7 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
               currency={event.currency}
               timeZone={event.timezone}
               locale={locale}
+              control={type.state === "on_sale" ? <TicketStepper typeId={type.id} name={type.name} /> : null}
             />
           </ul>
           {ticketTypes.unreadable > 0 && (
@@ -141,8 +157,9 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
       {selling && type !== undefined && type.state === "on_sale" && (
         <BuyBar
           href={withRrppCode(`/e/${event.slug}/checkout?t=${type.id}`, rrppCode)}
-          label={t("buy")}
-          detail={publicPriceText(type.priceMinor, event.currency, t("free"), locale)}
+          currency={event.currency}
+          locale={locale}
+          freeLabel={t("free")}
         />
       )}
 
@@ -158,6 +175,7 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
       <footer className="border-t border-line pt-4 font-body text-sm text-fg-muted">
         {t("poweredBy", { app: APP_NAME })}
       </footer>
+      </TicketPicksProvider>
     </SiteShell>
   );
 }

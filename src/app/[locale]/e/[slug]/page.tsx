@@ -3,7 +3,7 @@ import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { SiteShell } from "@/components/site-shell";
 import { APP_NAME } from "@/lib/constants";
-import { eventSaleState, lowestPriceMinor, publicPriceFromText } from "@/lib/public-event";
+import { eventSaleState, lowestPriceMinor } from "@/lib/public-event";
 import { eventSummaryLine } from "@/lib/event-when";
 import { BuyBar } from "./buy-bar";
 import { EventHero } from "./event-hero";
@@ -13,6 +13,7 @@ import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { cardUrl, previewMetadata } from "./preview";
 import { SaleNotice } from "./sale-notice";
 import { ShareButton } from "./share-button";
+import { TicketPicksProvider, TicketStepper } from "./ticket-picks";
 import { TicketTypeCard } from "./ticket-type-card";
 
 // The public event page (step 1.14, Part 3). Its frame (the bar with the theme toggle, the one
@@ -23,11 +24,13 @@ import { TicketTypeCard } from "./ticket-type-card";
 // and opened on a phone (EVT-04): one column, a single `max-w-xl` that only widens a little on a
 // bigger screen, and nothing that needs a hover.
 //
-// WHAT IT SHOWS, and what it deliberately does not. The hero (cover, title, organizer, cheapest price,
-// when and where), the description, and the types with their state (TKT-05). No buy button and no
-// quantity picker: checkout is step 2.1, and this step shows the sale, it does not run it. When the
-// event cannot be sold at all (cancelled, over, closed) a banner replaces the types entirely, so a
-// buyer is never shown a price for something they cannot buy.
+// WHAT IT SHOWS. The hero (cover, title, organizer, cheapest price, when and where), the
+// description, and the types with their state (TKT-05). A type that can be bought now carries a
+// − and a +, and the Buy button under the list takes that choice into checkout (ORD-01): the
+// buyer picks here, where the tickets are described, and checkout opens on their details. The page
+// still sells nothing itself: the order is placed, and checked, in checkout. When the event cannot
+// be sold at all (cancelled, over, closed) a banner replaces the types entirely, so a buyer is
+// never shown a price for something they cannot buy.
 //
 // THE THREE ANSWERS of `loadPublicEvent` are handled differently on purpose: `not_found` is a 404 (a
 // wrong slug and a draft must look identical), but `error` is NOT: telling somebody their shared link
@@ -87,9 +90,22 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
     banner = { title: t("bannerClosedTitle"), body: t("bannerClosedBody"), danger: false };
   }
 
+  // The types a buyer can pick from now. The provider below holds the choice and draws no element
+  // of its own, so the Buy bar stays a direct child of the page's column (see buy-bar.tsx).
+  const pickable = selling ? types.filter((type) => type.state === "on_sale") : [];
+
   return (
     // flush: the cover runs to the edges of a phone, right under the bar.
     <SiteShell gap={8} flush>
+      <TicketPicksProvider
+        types={pickable.map((type) => ({
+          id: type.id,
+          priceMinor: type.priceMinor,
+          minPerOrder: type.minPerOrder,
+          maxSelectable: type.maxSelectable,
+        }))}
+        allowSeparate={event.allowSeparate}
+      >
       {/* No price when the event cannot be sold: a "from" amount on a cancelled event is an offer
           that does not exist. */}
       <EventHero
@@ -125,6 +141,7 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
                   currency={event.currency}
                   timeZone={event.timezone}
                   locale={locale}
+                  control={type.state === "on_sale" ? <TicketStepper typeId={type.id} name={type.name} /> : null}
                 />
               ))}
             </ul>
@@ -141,19 +158,19 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
           page of sold-out types gets no buy button, the same rule the card itself follows about
           pickers. Outside the tickets section on purpose: on a phone the bar sticks to the bottom
           of the screen, and it can only do that as a child of the page's column (buy-bar.tsx). */}
-      {selling && types.some((type) => type.state === "on_sale") && (
+      {pickable.length > 0 && (
         <BuyBar
           href={withRrppCode(`/e/${event.slug}/checkout`, rrppCode)}
-          label={t("buy")}
-          detail={publicPriceFromText(lowestPriceMinor(types), event.currency, t("free"), locale, (price) =>
-            t("priceFrom", { price }),
-          )}
+          currency={event.currency}
+          locale={locale}
+          freeLabel={t("free")}
         />
       )}
 
       <footer className="border-t border-line pt-4 font-body text-sm text-fg-muted">
         {t("poweredBy", { app: APP_NAME })}
       </footer>
+      </TicketPicksProvider>
     </SiteShell>
   );
 }

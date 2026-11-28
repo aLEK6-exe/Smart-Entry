@@ -712,7 +712,7 @@ A normal ticket has 1 entry, so it goes straight from `issued` to `used`. A grou
 
 | ID | Requirement | P |
 |---|---|:-:|
-| ORD-01 | Buyer selects quantities, sees total, enters name, email, and phone/WhatsApp. | M |
+| ORD-01 | Buyer selects quantities, sees total, enters name, email, and phone/WhatsApp. The quantities are chosen on the event page, with a − and a + on each ticket type on sale; the Buy button says how many and how much, and checkout opens with that choice (still adjustable there, with the same − and +). A checkout opened without a choice still works. | M |
 | ORD-02 | On submit: create order `pending_payment`, **reserve stock** for the hold period, and generate a short unique **order reference**. | M |
 | ORD-03 | Show organizer bank details, exact amount, and the reference to include in the transfer. Offer a "copy" button for each field. | M |
 | ORD-04 | Buyer uploads proof (image/PDF, ≤ 10 MB, client-side image compression). Must work from camera/gallery inside **WhatsApp and Instagram in-app browsers**. | M |

@@ -14,6 +14,10 @@ import { formatSaleInstant } from "@/lib/ticket-type-options";
 // neutral for all three states on purpose: the danger tone belongs to errors, and a sold-out type is
 // information, not a failure.
 //
+// THE STEPPER (ORD-01) comes in as a slot, `control`: the card stays a server component, and the
+// page passes the − 0 + of a type that can be bought now (ticket-picks.tsx). It sits where the
+// state badge of a type that cannot be bought sits, so the two never meet.
+//
 // The bounds are the ones a buyer can really choose NOW (min_per_order to `maxSelectable`, which is
 // already the least of the type's maximum, the remaining stock and the event's cap), so the number on
 // the card is one step 2.1 will not refuse. "De 1 a 1 por compra" is never shown: it says nothing.
@@ -26,9 +30,11 @@ export type TicketTypeCardProps = {
   timeZone: string;
   /** The page's language. */
   locale: string;
+  /** The quantity stepper of a type on sale. Left out for a type that cannot be bought now. */
+  control?: React.ReactNode;
 };
 
-export async function TicketTypeCard({ type, currency, timeZone, locale }: TicketTypeCardProps) {
+export async function TicketTypeCard({ type, currency, timeZone, locale, control }: TicketTypeCardProps) {
   const t = await getTranslations("PublicEvent");
 
   const onSale = type.state === "on_sale";
@@ -85,12 +91,14 @@ export async function TicketTypeCard({ type, currency, timeZone, locale }: Ticke
         </p>
       </div>
 
-      {(bounds !== null || stateLabel !== null) && (
-        // justify-end plus mr-auto on the bounds keeps the state badge in the same place on every
-        // card: a sold-out type has no bounds, and without this its badge would jump to the left.
+      {(bounds !== null || stateLabel !== null || control != null) && (
+        // justify-end plus mr-auto on the bounds keeps the state badge (or the stepper) in the same
+        // place on every card: a sold-out type has no bounds, and without this its badge would
+        // jump to the left.
         <div className="flex flex-wrap items-center justify-end gap-2">
           {bounds !== null && <span className="mr-auto font-body text-sm text-fg-muted">{bounds}</span>}
           {stateLabel !== null && <Badge tone="neutral">{stateLabel}</Badge>}
+          {control}
         </div>
       )}
     </Surface>

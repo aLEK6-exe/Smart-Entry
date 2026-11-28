@@ -4,7 +4,7 @@ import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
-import { Field, Input, Select } from "@/components/ui/field";
+import { Field, Input } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
 import { cx } from "@/components/ui/cx";
 import {
@@ -37,6 +37,8 @@ import type { BankDetailField } from "@/lib/org-settings";
 import { placeOrder } from "./actions";
 import { CopyRow } from "@/components/copy-row";
 import { ProofUpload } from "@/components/proof-upload";
+import { QuantityStepper } from "@/components/quantity-stepper";
+import { firstQuantity, quantityOptions, stepQuantity } from "@/lib/ticket-picks";
 import type { CheckoutState, PlacedOrderState } from "./types";
 
 const IDLE: CheckoutState = { status: "idle" };
@@ -142,9 +144,11 @@ type SummaryLine = {
  * form after its action, and a failed submit must never wipe what somebody just typed), no
  * maxLength (a browser cuts pasted text without saying so; a too-long value is refused with a
  * message under its own field) and nothing `required` (an empty field gets the site's own message,
- * in the site's language, not the browser's). The quantity is a select, never a number input: the
- * options are the bounds the event page already showed, so nobody can type a number the sale
- * refuses — and the phone's own picker opens on a phone.
+ * in the site's language, not the browser's). The quantity is a − and a +, never a number input:
+ * they step through the bounds the event page already showed (ticket-picks.ts), so nobody can
+ * type a number the sale refuses. The quantities START from what the buyer picked on the event
+ * page (`initialQuantities`, read from the address by the page), and the types they picked come
+ * first.
  *
  * After a successful submit the form is replaced by ORD-03: the reference, the exact amount and
  * the bank details, each with a copy button. The copy can fail (no clipboard outside a secure
@@ -174,7 +178,8 @@ type SummaryLine = {
  */
 export function CheckoutForm({
   event,
-  types,
+  types: typesOnSale,
+  initialQuantities,
   ticketType,
   rrppCode,
   locale,
@@ -183,6 +188,11 @@ export function CheckoutForm({
   event: CheckoutEventInfo;
   /** Only the types a buyer may pick now; everything else stays on the event page. */
   types: readonly PublicTicketTypeView[];
+  /**
+   * What the buyer picked on the event page, already cleaned by the page against `types`. Empty
+   * when they came straight here.
+   */
+  initialQuantities: Readonly<Record<string, number>>;
   /** The link-only type this checkout was opened on, when it was. */
   ticketType: string | null;
   rrppCode: string | null;
@@ -199,13 +209,27 @@ export function CheckoutForm({
   const tPublic = useTranslations("PublicEvent");
   const router = useRouter();
 
+  // The types the buyer arrived with come first, in the organizer's order; the rest follow, in
+  // the organizer's order too. WHICH types come first is decided once, from the address: the
+  // list must not jump around while the buyer presses − and +. The types themselves are always
+  // the page's latest: a Refresh after a stale error must show what is on sale now.
+  const [arrivedWith] = useState<ReadonlySet<string>>(() => new Set(Object.keys(initialQuantities)));
+  const types = useMemo<readonly PublicTicketTypeView[]>(
+    () => [
+      ...typesOnSale.filter((type) => arrivedWith.has(type.id)),
+      ...typesOnSale.filter((type) => !arrivedWith.has(type.id)),
+    ],
+    [typesOnSale, arrivedWith],
+  );
+
   // React 19 resets a form's DOM after its action finishes — a FAILED action included — and it
-  // restores controlled text inputs but not controlled selects: a picker can be left showing 0
-  // while the state still holds the buyer's choice, so the pickers would disagree with the
-  // summary and with what the next submit sends (found by hand in the 2.2 tests). Two guards:
-  // the submitted quantities come from hidden inputs, which a form reset never touches, and
-  // every picker is remounted once per action answer (the counter below changes the key), so
-  // the DOM picks the controlled value up again.
+  // restores controlled text inputs but not controlled radios: a mode picker can be left showing
+  // the default while the state still holds the buyer's choice (found by hand in the 2.2 tests,
+  // on the selects the quantities used to be). Two guards: what is submitted comes from hidden
+  // inputs, which a form reset never touches, and the mode picker and the name fields are
+  // remounted once per action answer (the counter below changes the key), so the DOM picks the
+  // controlled value up again. The − and + of a quantity are buttons: a reset has nothing to
+  // rewrite there.
   const [actionCount, setActionCount] = useState(0);
   const [state, formAction, pending] = useActionState(
     async (previous: CheckoutState, formData: FormData): Promise<CheckoutState> => {
@@ -216,13 +240,15 @@ export function CheckoutForm({
     IDLE,
   );
   const [quantities, setQuantities] = useState<Record<string, number>>(() => {
+    // What the buyer picked on the event page, when they picked there.
+    if (Object.keys(initialQuantities).length > 0) return { ...initialQuantities };
     // A checkout opened from a link-only type starts at that type's minimum: the buyer already
     // chose WHAT to buy by opening the link; every other picker starts at 0. A group-only event
     // starts at two when the minimum is one — it offers no quantity 1 at all (ORD-19).
     if (ticketType === null) return {};
     const opened = types.find((type) => type.id === ticketType);
     if (opened === undefined) return {};
-    const first = event.allowSeparate ? opened.minPerOrder : Math.max(2, opened.minPerOrder);
+    const first = firstQuantity(opened, event.allowSeparate);
     return first > opened.maxSelectable ? {} : { [ticketType]: first };
   });
   const [buyer, setBuyer] = useState({ name: "", email: "", phone: "", idNumber: "" });
@@ -255,8 +281,7 @@ export function CheckoutForm({
     if (state.status !== "idle") setActionCount((count) => count + 1);
   }, [state]);
 
-  const setQuantity = (id: string) => (value: string) => {
-    const quantity = Number(value);
+  const setQuantity = (id: string, quantity: number) => {
     setQuantities((current) => ({ ...current, [id]: quantity }));
     // A line of one cannot be a group pass (ORD-19): back to separate the moment it is a choice.
     // A group-only event never offers 1, so the reset only ever runs where separate exists.
@@ -443,31 +468,26 @@ export function CheckoutForm({
                     {publicPriceText(type.priceMinor, event.currency, tPublic("free"), locale)}
                   </p>
                 </div>
-                {/* The submitted quantity is the hidden input below, not the select: a hidden
-                    input is not a resettable control, so React's automatic form reset after a
-                    failed action cannot rewrite what the buyer chose. The select is the picker
-                    the buyer sees; its key includes the action counter so it is remounted after
-                    every answer and never disagrees with the state. */}
+                {/* The submitted quantity is the hidden input below: a hidden input is not a
+                    resettable control, so React's automatic form reset after a failed action
+                    cannot rewrite what the buyer chose. The − and + are what the buyer presses;
+                    they step through the quantities the type offers now. */}
                 <input type="hidden" name={`qty-${type.id}`} value={String(quantity)} />
-                <Select
-                  key={`${type.id}:${actionCount}`}
-                  value={String(quantity)}
-                  onChange={(event_) => setQuantity(type.id)(event_.target.value)}
-                  aria-label={`${type.name}: ${t("quantityLabel")}`}
-                  className="w-20 shrink-0 text-center tabular-nums"
-                >
-                  {quantityOptions(type, event.allowSeparate).map((option) => (
-                    <option key={option} value={option}>
-                      {option}
-                    </option>
-                  ))}
-                </Select>
+                <QuantityStepper
+                  value={quantity}
+                  onStep={(by) => setQuantity(type.id, stepQuantity(type, event.allowSeparate, quantity, by))}
+                  canDecrease={quantity > 0}
+                  canIncrease={quantity < (quantityOptions(type, event.allowSeparate).at(-1) ?? 0)}
+                  label={tPublic("quantityOf", { name: type.name })}
+                  decreaseLabel={tPublic("removeOne", { name: type.name })}
+                  increaseLabel={tPublic("addOne", { name: type.name })}
+                />
               </div>
 
               {/* The structure of a chosen line (2.6 Part 4, ORD-19/20). The submitted mode is
                   the hidden input, never the radios (the same reset rule as the quantities); the
                   radios' own name is only their grouping. The picker and the name fields are
-                  remounted after every action answer, the same trick as the selects. */}
+                  remounted after every action answer (see the note on the action counter). */}
               {quantity > 0 && (
                 <>
                   <input type="hidden" name={`mode-${type.id}`} value={mode} />
@@ -563,17 +583,21 @@ export function CheckoutForm({
         </ul>
       </section>
 
-      {/* The live summary. The bounds each select offers are already the sale's own, so the only
-          live guard left is the event's cap across every line. */}
-      <Surface as="section" className="flex flex-col gap-2">
-        <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
-        <SummaryList lines={selected} totalText={totalText} emptyText={t("summaryEmpty")} />
-        {overCap && (
-          <p role="alert" className="font-body text-sm font-medium text-danger">
-            {t("errors.too_many_entries", errorValues("too_many_entries", event.maxEntriesPerOrder))}
-          </p>
-        )}
-      </Surface>
+      {/* The live summary, once there is something in it: an empty box that says "nothing yet"
+          under a list of tickets at zero says the same thing twice. The bounds each stepper
+          walks are already the sale's own, so the only live guard left is the event's cap across
+          every line. */}
+      {selected.length > 0 && (
+        <Surface as="section" className="flex flex-col gap-2">
+          <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
+          <SummaryList lines={selected} totalText={totalText} emptyText={t("summaryEmpty")} />
+          {overCap && (
+            <p role="alert" className="font-body text-sm font-medium text-danger">
+              {t("errors.too_many_entries", errorValues("too_many_entries", event.maxEntriesPerOrder))}
+            </p>
+          )}
+        </Surface>
+      )}
 
       {/* ORD-01, the second half: the buyer. */}
       <Surface as="section" className="flex flex-col gap-4">
@@ -671,22 +695,12 @@ export function CheckoutForm({
         disabled={selected.length === 0 || overCap}
         className="w-full"
       >
-        {t("submit")}
+        {/* The amount rides the button, as it does on the event page's: the last thing read
+            before pressing is what it costs. */}
+        {selected.length > 0 && totalText !== null ? `${t("submit")} · ${totalText}` : t("submit")}
       </Button>
     </form>
   );
-}
-
-/**
- * 0 and every quantity from the type's minimum to its real per-order maximum. A group-only
- * event starts at two when the minimum is one: it offers no quantity 1 at all, because a pass
- * of one is not a thing (ORD-19) and the sale would only refuse it.
- */
-function quantityOptions(type: PublicTicketTypeView, allowSeparate: boolean): number[] {
-  const options: number[] = [0];
-  const first = allowSeparate ? type.minPerOrder : Math.max(2, type.minPerOrder);
-  for (let value = first; value <= type.maxSelectable; value += 1) options.push(value);
-  return options;
 }
 
 /** The summary the form and the confirmation share: one line per chosen type, then the total. */

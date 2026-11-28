@@ -3,9 +3,12 @@ import { createElement, type ReactNode } from "react";
 import { prerender } from "react-dom/static";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import messages from "../../../../../messages/en.app.json";
+import { withRrppCode } from "@/lib/rrpp";
+import { BuyBar } from "./buy-bar";
 import CheckoutPage from "./checkout/page";
 import EventPage, { generateMetadata as eventMetadata } from "./page";
 import TypePage, { generateMetadata as typeMetadata } from "./t/[typeId]/page";
+import { TicketPicksProvider } from "./ticket-picks";
 
 const { rpc } = vi.hoisted(() => ({ rpc: vi.fn() }));
 vi.mock("server-only", () => ({}));
@@ -86,7 +89,27 @@ describe("RRPP ticket routes", () => {
     const pageProps = props({ r: " promo123 " });
     const listing = await render(await EventPage(pageProps));
     expect(listing).toContain("Promoter Entry");
-    expect(listing).toContain('href="/e/rrpp-test/checkout?r=PROMO123"');
+    // The tickets are picked on this page, and nothing is picked as it opens: the Buy button
+    // waits, and there is no way into checkout yet.
+    expect(listing).toContain("Choose your tickets");
+    expect(listing).not.toContain("/checkout");
+    // Once the promoter's ticket is picked, the button is the link, and it carries the code
+    // and the pick together.
+    // The props are built first, as `render` does for its own provider: the children go in with
+    // them, because the provider's type requires them.
+    const pickedProps = {
+      types: [{ id: PROMOTER, priceMinor: 5000, minPerOrder: 1, maxSelectable: 10 }],
+      allowSeparate: true,
+      startPicked: true,
+      children: createElement(BuyBar, {
+        href: withRrppCode("/e/rrpp-test/checkout", CODE),
+        currency: "PYG",
+        locale: "en",
+        freeLabel: "Free",
+      }),
+    };
+    const bar = await render(createElement(TicketPicksProvider, pickedProps));
+    expect(bar).toContain(`href="/e/rrpp-test/checkout?r=PROMO123&amp;q=${PROMOTER}.1"`);
 
     const checkout = await render(await CheckoutPage(pageProps));
     expect(checkout).toContain("General Entry");
@@ -97,7 +120,9 @@ describe("RRPP ticket routes", () => {
   it("preserves referral access through a direct type link and its checkout", async () => {
     const type = await render(await TypePage(typeProps(PROMOTER, CODE)));
     expect(type).toContain("Promoter Entry");
-    expect(type).toContain(`href="/e/rrpp-test/checkout?t=${PROMOTER}&amp;r=PROMO123"`);
+    // The page of one type opens with that type picked, so its link is there from the start: the
+    // type, the code and the pick.
+    expect(type).toContain(`href="/e/rrpp-test/checkout?t=${PROMOTER}&amp;r=PROMO123&amp;q=${PROMOTER}.1"`);
     const checkout = await render(await CheckoutPage(props({ t: PROMOTER, r: CODE })));
     expect(checkout).toContain("Promoter Entry");
     expect(checkout).not.toContain("General Entry");
