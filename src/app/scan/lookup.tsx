@@ -50,7 +50,7 @@ export function LookupPanel({
     <section className="flex flex-col gap-3" aria-label="Manual lookup">
       <div className="flex items-center justify-between gap-2">
         <h2 className="font-semibold">Manual lookup</h2>
-        <button type="button" onClick={onClose} className="min-h-14 rounded-xl bg-white/15 px-4 font-semibold">
+        <button type="button" onClick={onClose} className="min-h-14 rounded-xl border border-line-strong bg-surface-1 text-fg px-4 font-semibold">
           Close
         </button>
       </div>
@@ -63,29 +63,29 @@ export function LookupPanel({
         className="flex flex-col gap-2"
       >
         <label className="flex flex-col gap-1 text-sm">
-          <span className="opacity-70">Find the ticket</span>
+          <span className="text-fg-muted">Find the ticket</span>
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Holder name · order reference · ticket code"
             autoComplete="off"
-            className="rounded-lg bg-white/10 px-3 py-3 text-base"
+            className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-base text-fg placeholder:text-fg-muted"
           />
         </label>
-        <button type="submit" className="min-h-14 rounded-xl bg-violet-600 px-4 py-3 text-lg font-semibold">
+        <button type="submit" className="min-h-14 rounded-xl bg-accent px-4 py-3 text-lg font-semibold text-white">
           Search
         </button>
       </form>
 
-      <p className="text-xs opacity-60">
+      <p className="text-xs text-fg-muted">
         The pack is the whole world — this search works offline. A typed ticket code answers exactly what the camera
         would have said.
       </p>
 
-      {note !== null && <p className="text-sm opacity-80">{note}</p>}
+      {note !== null && <p className="text-sm text-fg-muted">{note}</p>}
 
-      <ul className="divide-y divide-white/10 rounded-xl border border-white/15">
+      <ul className="divide-y divide-line rounded-xl border border-line bg-surface-1">
         {rows.map((row) => (
           <li key={row.ticketId}>
             <button
@@ -95,11 +95,11 @@ export function LookupPanel({
             >
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-semibold">{row.holder}</span>
-                <span className="block text-xs opacity-70">{row.typeName}</span>
+                <span className="block text-xs text-fg-muted">{row.typeName}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2 text-sm">
-                {row.voided && <span className="rounded bg-red-500/20 px-2 py-0.5 text-xs font-bold text-red-300">VOIDED</span>}
-                <span className="opacity-70">
+                {row.voided && <span className="rounded bg-danger-soft px-2 py-0.5 text-xs font-bold text-danger">VOIDED</span>}
+                <span className="text-fg-muted">
                   {row.used} of {row.entries} used
                 </span>
               </span>

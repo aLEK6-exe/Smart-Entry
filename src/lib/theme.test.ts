@@ -47,9 +47,23 @@ describe("the no-flash script", () => {
     expect(() => runScript(new Error("blocked"))).not.toThrow();
   });
 
-  it("is in the locale layout, which lets React keep the attribute the script sets", () => {
-    const layout = readFileSync(join(process.cwd(), "src/app/[locale]/layout.tsx"), "utf8");
-    expect(layout).toContain("THEME_SCRIPT");
-    expect(layout).toContain("suppressHydrationWarning");
+  it("is in both root layouts, which let React keep the attribute the script sets", () => {
+    for (const path of ["src/app/[locale]/layout.tsx", "src/app/scan/layout.tsx"]) {
+      const layout = readFileSync(join(process.cwd(), path), "utf8");
+      expect(layout, path).toContain("THEME_SCRIPT");
+      expect(layout, path).toContain("suppressHydrationWarning");
+    }
+  });
+
+  it("the scanner's browser bar takes the page color of each theme", () => {
+    const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
+    const layout = readFileSync(join(process.cwd(), "src/app/scan/layout.tsx"), "utf8");
+    const page = (block: string) => new RegExp(`\\n${block}\\s*\\{[^}]*--color-page:\\s*(#[0-9a-f]{6})`).exec(css)?.[1];
+    const light = page("\\.theme-app");
+    const dark = page('\\[data-theme="dark"\\] \\.theme-app');
+    expect(light).toBeDefined();
+    expect(dark).toBeDefined();
+    expect(layout).toContain(`{ media: "(prefers-color-scheme: light)", color: "${light}" }`);
+    expect(layout).toContain(`{ media: "(prefers-color-scheme: dark)", color: "${dark}" }`);
   });
 });

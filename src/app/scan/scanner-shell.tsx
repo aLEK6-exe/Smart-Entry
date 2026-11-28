@@ -27,6 +27,7 @@ import type { ScanEvent, ScanEventsResponse } from "@/app/api/scan/events/route"
 import { GuideSections, GuideText } from "@/components/scan-guide-view";
 import { ScanView } from "./scan-view";
 import { LastSyncLine, PendingBadge } from "./sync-ui";
+import { ScanThemeToggle } from "./theme-toggle";
 
 const CACHE_NAME = "scan-shell-v1";
 const MB = 1024 * 1024;
@@ -264,7 +265,7 @@ type Tone = "ok" | "bad" | "wait";
 
 function Row({ tone, label, detail }: { tone: Tone; label: string; detail?: string }) {
   const mark = tone === "ok" ? "✓" : tone === "bad" ? "✗" : "…";
-  const color = tone === "ok" ? "text-green-400" : tone === "bad" ? "text-red-400" : "text-amber-400";
+  const color = tone === "ok" ? "text-success" : tone === "bad" ? "text-danger" : "text-warning";
   return (
     <li className="flex gap-3 py-2">
       <span className={`w-5 text-lg font-bold ${color}`} aria-hidden>
@@ -272,7 +273,7 @@ function Row({ tone, label, detail }: { tone: Tone; label: string; detail?: stri
       </span>
       <span>
         <span className="block">{label}</span>
-        {detail !== undefined && <span className="block text-xs opacity-60">{detail}</span>}
+        {detail !== undefined && <span className="block text-xs text-fg-muted">{detail}</span>}
       </span>
     </li>
   );
@@ -489,14 +490,14 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
       {/* The account row: who this phone will scan as, or the way to sign in. Sign-out warns
           while rows are pending (SCN-20) — the rows stay on this phone either way. */}
       {account.kind === "ok" ? (
-        <p className="flex items-center justify-between gap-2 text-sm opacity-70">
+        <p className="flex items-center justify-between gap-2 text-sm text-fg-muted">
           <span>Signed in as {account.email}</span>
-          <button type="button" onClick={() => void signOutTap()} className="shrink-0 text-xs underline opacity-70">
+          <button type="button" onClick={() => void signOutTap()} className="shrink-0 text-xs underline">
             Sign out
           </button>
         </p>
       ) : account.kind === "signed_out" ? (
-        <p className="rounded-xl border border-red-400/40 bg-red-400/10 p-4 text-sm">
+        <p className="rounded-xl border border-danger bg-danger-soft p-4 text-sm text-fg">
           Not signed in.{" "}
           <Link href="/login" className="font-semibold underline">
             Sign in
@@ -504,31 +505,31 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
           to choose an event and download its pack.
         </p>
       ) : account.kind === "offline" ? (
-        <p className="text-sm opacity-70">No connection — showing what this phone has saved.</p>
+        <p className="text-sm text-fg-muted">No connection — showing what this phone has saved.</p>
       ) : account.kind === "error" ? (
-        <p className="text-sm text-amber-300">Could not load your events. Check the connection and reload.</p>
+        <p className="text-sm text-warning">Could not load your events. Check the connection and reload.</p>
       ) : null}
 
       {/* The sync controls (DECISION 7): one press, the last clock, and the honest failure
           line. The retry is automatic (~15 s while online), so the press is a convenience,
           not a lifeline. */}
       {account.kind === "ok" && (
-        <section className="flex flex-col gap-1 rounded-xl border border-white/15 p-4 text-sm">
+        <section className="flex flex-col gap-1 rounded-xl border border-line bg-surface-1 p-4 text-sm">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-semibold">Sync</h2>
             <button
               type="button"
               onClick={syncNow}
               disabled={ctx.sync.busy}
-              className="rounded-lg bg-violet-600 px-3 py-1 text-xs font-semibold disabled:opacity-50"
+              className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
             >
               {ctx.sync.busy ? "Syncing…" : "Sync now"}
             </button>
           </div>
           <LastSyncLine lastSync={ctx.sync.lastSync} />
-          {ctx.sync.error !== null && <p className="text-xs text-amber-300">{ctx.sync.error}</p>}
+          {ctx.sync.error !== null && <p className="text-xs text-warning">{ctx.sync.error}</p>}
           {ctx.sync.pending !== null && ctx.sync.pending > 0 && (
-            <p className="text-xs text-amber-300">{ctx.sync.pending} scans pending sync</p>
+            <p className="text-xs text-warning">{ctx.sync.pending} scans pending sync</p>
           )}
         </section>
       )}
@@ -537,11 +538,11 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
       {account.kind === "ok" ? (
         events.length > 0 ? (
           <label className="flex flex-col gap-1 text-sm">
-            <span className="opacity-70">Event</span>
+            <span className="text-fg-muted">Event</span>
             <select
               value={eventId ?? ""}
               onChange={(change) => selectEvent(change.target.value)}
-              className="rounded-lg bg-white/10 px-3 py-3 text-sm"
+              className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-sm text-fg placeholder:text-fg-muted"
             >
               <option value="" disabled>
                 Choose an event…
@@ -554,13 +555,13 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
             </select>
           </label>
         ) : (
-          <p className="rounded-xl border border-white/15 p-4 text-sm opacity-80">
+          <p className="rounded-xl border border-line bg-surface-1 p-4 text-sm text-fg-muted">
             No events to scan. Ask your organizer for an assignment.
           </p>
         )
       ) : packOk ? (
         <p className="text-sm">
-          <span className="opacity-70">Event: </span>
+          <span className="text-fg-muted">Event: </span>
           {pack.eventTitle}
         </p>
       ) : null}
@@ -568,17 +569,17 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
       {/* The gate name (SCN-03): prefilled from the assignment, editable, remembered per event. */}
       {eventId !== null && account.kind !== "signed_out" && (
         <label className="flex flex-col gap-1 text-sm">
-          <span className="opacity-70">Gate name</span>
+          <span className="text-fg-muted">Gate name</span>
           <input
             value={gate}
             onChange={(change) => changeGate(change.target.value)}
             placeholder="Puerta A"
-            className="rounded-lg bg-white/10 px-3 py-3 text-sm"
+            className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-sm text-fg placeholder:text-fg-muted"
           />
         </label>
       )}
 
-      <ul className="divide-y divide-white/10 rounded-xl border border-white/15 px-4">
+      <ul className="divide-y divide-line rounded-xl border border-line bg-surface-1 px-4">
         <Row
           tone={secure ? "ok" : "bad"}
           label="Secure connection (HTTPS)"
@@ -641,19 +642,19 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
           Dismissible for this visit only — an event can still run from a tab, but the panel
           returns on the next load instead of being forgotten. */}
       {!standalone && !tabHintDismissed && (
-        <section className="flex flex-col gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
+        <section className="flex flex-col gap-2 rounded-xl border border-warning bg-warning-soft p-4 text-sm text-fg">
           <div className="flex items-start justify-between gap-3">
             <p className="font-semibold">{SCAN_GUIDE[guide].tabWarning.title}</p>
             <button
               type="button"
               onClick={() => setTabHintDismissed(true)}
-              className="shrink-0 text-xs underline opacity-70"
+              className="shrink-0 text-xs underline"
             >
               {guide === "es" ? "Ocultar" : "Hide"}
             </button>
           </div>
-          <p className="opacity-80">{SCAN_GUIDE[guide].tabWarning.body}</p>
-          <ul className="flex list-disc flex-col gap-1 pl-5 opacity-80">
+          <p>{SCAN_GUIDE[guide].tabWarning.body}</p>
+          <ul className="flex list-disc flex-col gap-1 pl-5">
             {installSteps(guide).map((item) => (
               <li key={item}>
                 <GuideText text={item} />
@@ -667,18 +668,18 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
         type="button"
         onClick={() => void prepare()}
         disabled={!canPrepare}
-        className="rounded-xl bg-violet-600 px-4 py-4 text-lg font-semibold disabled:opacity-50"
+        className="rounded-xl bg-accent px-4 py-4 text-lg font-semibold text-white disabled:opacity-50"
       >
         {busy ? "Preparing…" : "Prepare for offline"}
       </button>
       {eventId === null && account.kind === "ok" && events.length > 0 && (
-        <p className="-mt-2 text-xs opacity-60">Choose an event and name your gate first.</p>
+        <p className="-mt-2 text-xs text-fg-muted">Choose an event and name your gate first.</p>
       )}
 
-      {message !== null && <p className="text-sm text-amber-300">{message}</p>}
+      {message !== null && <p className="text-sm text-warning">{message}</p>}
 
       <p
-        className={`rounded-xl p-4 text-center text-lg font-bold ${ready ? "bg-green-700" : "bg-white/10"}`}
+        className={`rounded-xl border p-4 text-center text-lg font-bold ${ready ? "border-success bg-success-soft text-success" : "border-line bg-surface-2 text-fg-muted"}`}
         aria-live="polite"
       >
         {ready ? "Ready to work offline" : "Not ready for offline yet"}
@@ -686,7 +687,7 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
 
       {/* SCN-17's in-scanner half: the same guide the invite page shows, from the same source
           (`src/lib/scan-guide.ts`), closed by default and switchable ES/EN. */}
-      <details className="rounded-xl border border-white/15 p-4">
+      <details className="rounded-xl border border-line bg-surface-1 p-4">
         <summary className="cursor-pointer text-sm font-semibold">{SCAN_GUIDE[guide].title}</summary>
         <div className="mt-3 flex flex-col gap-3">
           <div className="flex gap-2" role="group" aria-label="Language / Idioma">
@@ -696,7 +697,7 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
                 type="button"
                 onClick={() => setGuide(lang)}
                 aria-pressed={guide === lang}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold ${guide === lang ? "bg-violet-600" : "bg-white/10"}`}
+                className={`rounded-lg px-3 py-1 text-xs font-semibold ${guide === lang ? "bg-accent text-white" : "bg-surface-2 text-fg"}`}
               >
                 {lang.toUpperCase()}
               </button>
@@ -995,14 +996,23 @@ export function ScannerShell() {
   const pendingBadge = ctx.sync.pending !== null && ctx.sync.pending > 0 ? ctx.sync.pending : null;
 
   return (
+    // The Daylight scope and the page color (UI redesign, rollout step 8) sit on a wrapper as
+    // wide and as tall as the screen: <main> is a narrow column, and the page behind it must be
+    // the theme's too. TEMPORARY like the class itself: when the last area of the product is
+    // migrated the scope moves to :root. No font class: the scanner keeps the system font.
+    <div className="theme-app min-h-dvh bg-page text-fg">
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Scanner</h1>
+        {/* The theme toggle lives here, in the chrome, and never on a result screen. */}
+        <div className="flex items-center gap-1">
+        <ScanThemeToggle />
         <span
-          className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-green-700" : "bg-amber-600"}`}
+          className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}
         >
           {online ? "Online" : "Offline"}
         </span>
+        </div>
       </header>
 
       <div className="flex gap-2" role="tablist">
@@ -1014,7 +1024,7 @@ export function ScannerShell() {
             aria-selected={tab === id}
             disabled={undoBusy}
             onClick={() => switchTab(id)}
-            className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold ${tab === id ? "bg-violet-600" : "bg-white/10"}`}
+            className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold ${tab === id ? "bg-accent text-white" : "bg-surface-2 text-fg"}`}
           >
             {id === "setup" ? "Setup" : "Scan"}
             {pendingBadge !== null && <PendingBadge pending={pendingBadge} />}
@@ -1030,5 +1040,6 @@ export function ScannerShell() {
         <ScanView ctx={ctx} undoAdmission={undoAdmission} undoBusy={undoBusy} />
       </div>
     </main>
+    </div>
   );
 }

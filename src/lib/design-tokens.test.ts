@@ -141,6 +141,15 @@ describe("design tokens (globals.css)", () => {
     }
   });
 
+  it("the camera frame is black with white marks, and fixed like the result colors", () => {
+    expect(contrastRatio(color("--color-viewfinder-on"), color("--color-viewfinder"))).toBeGreaterThanOrEqual(AA_TEXT);
+    const declarations = CSS.match(/--color-viewfinder[a-z-]*\s*:[^;]+;/g) ?? [];
+    expect(declarations.length).toBe(2);
+    for (const declaration of declarations) {
+      expect(declaration).not.toMatch(/var\(|accent/);
+    }
+  });
+
   it("motion: interactions at most 300 ms, the slow loop at least 9 s", () => {
     expect(TIME_TOKENS.get("--motion-press")).toBeLessThanOrEqual(300);
     expect(TIME_TOKENS.get("--motion-ui")).toBeLessThanOrEqual(300);
@@ -241,6 +250,7 @@ describe("Daylight themes (.theme-app)", () => {
       expect(tokens.has("--accent")).toBe(false);
       expect(tokens.has("--accent-2")).toBe(false);
       expect([...tokens.keys()].some((token) => token.startsWith("--color-scan-"))).toBe(false);
+      expect([...tokens.keys()].some((token) => token.startsWith("--color-viewfinder"))).toBe(false);
     }
   });
 
@@ -265,6 +275,27 @@ describe("fonts and the scanner (decisions d and h of step 1.13)", () => {
       const source = readFileSync(file, "utf8");
       expect(source, posix(file)).not.toContain("next/font");
       expect(source, posix(file)).not.toMatch(/components\/ui|design-tokens/);
+    }
+  });
+
+  // Rollout step 8: the scanner follows the theme, so every color it draws is a token. A plain
+  // palette class (bg-white/10, text-amber-300, bg-violet-600) would stay the same in both
+  // themes: unreadable in one of them.
+  it("the scanner draws with tokens only: no palette color class", () => {
+    const palette =
+      /\b(?:bg|text|border|ring|outline|divide|from|to|via|fill|stroke|accent|placeholder)-(?:white|black|slate|gray|zinc|neutral|stone|red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)(?:-\d+)?(?:\/\d+)?(?![\w-])/g;
+    const scanner = files.filter((path) => {
+      const name = posix(path);
+      return (
+        (name.startsWith("src/app/scan/") || name === "src/components/scan-guide-view.tsx") &&
+        !name.endsWith(".test.ts")
+      );
+    });
+    expect(scanner.length).toBeGreaterThan(8);
+    for (const file of scanner) {
+      // text-white is the one palette class Daylight allows: the word on the accent fill.
+      const found = (readFileSync(file, "utf8").match(palette) ?? []).filter((name) => name !== "text-white");
+      expect(found, posix(file)).toEqual([]);
     }
   });
 });

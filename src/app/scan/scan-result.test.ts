@@ -143,9 +143,12 @@ describe("ScanResultCard", () => {
 });
 
 describe("TONE_BG (UX-02: fixed scanner tokens, never brandable)", () => {
-  it("keeps the spike's own full-screen colours, warn flipping to black text", () => {
-    expect(TONE_BG.good).toBe("bg-green-700");
-    expect(TONE_BG.bad).toBe("bg-red-700");
-    expect(TONE_BG.warn).toBe("bg-amber-500 text-black");
+  it("draws each tone with its fixed token, and always with the colour of what is written on it", () => {
+    // The fills are the spike's own colours (green 700, red 700, amber 500): globals.css holds
+    // them. The on-colour is not optional: the scanner follows the theme, and a fill alone
+    // would take the page's text colour.
+    expect(TONE_BG.good).toBe("bg-scan-ok text-scan-ok-on");
+    expect(TONE_BG.bad).toBe("bg-scan-fail text-scan-fail-on");
+    expect(TONE_BG.warn).toBe("bg-scan-warn text-scan-warn-on");
   });
 });

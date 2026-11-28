@@ -908,14 +908,14 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
 
   const pack = ctx.pack.kind === "ok" ? ctx.pack.parsed : null;
   const view = shown === null ? null : resultView(shown);
-  const timingTone = timing === null ? "" : timing.totalMs < 1000 ? "text-green-400" : "text-red-400";
+  const timingTone = timing === null ? "" : timing.totalMs < 1000 ? "text-success" : "text-danger";
 
   return (
     <div className="flex flex-col gap-4">
       {pack === null ? (
         /* DECISION 5: no readable pack — the camera stays off and the tab says why. A
            corrupt pack is the same as none; the Setup tab already says so. */
-        <p className="rounded-xl border border-amber-400/40 bg-amber-400/10 p-4 text-sm">
+        <p className="rounded-xl border border-warning bg-warning-soft p-4 text-sm text-fg">
           Prepare first: no readable event pack on this phone. Open the <strong>Setup</strong> tab,
           choose the event and tap <strong>Prepare for offline</strong> — the pack is the event,
           its keys and its revocation list.
@@ -923,14 +923,14 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
       ) : (
         <>
           {/* The pack's own event and the Setup tab's gate — the context a scan runs in. */}
-          <p className="text-sm opacity-70">
+          <p className="text-sm text-fg-muted">
             Event: {pack.event.title}
             {ctx.gate.trim() !== "" && <> · Gate: {ctx.gate}</>}
           </p>
 
           {/* SCN-14: the undo control survives the transient admission result. */}
           {(undoDecision?.ok || undoRunning || undoBusy) && (
-            <section aria-label="Undo admission" className="flex flex-col gap-2 rounded-xl border border-amber-400/40 bg-amber-400/10 p-3">
+            <section aria-label="Undo admission" className="flex flex-col gap-2 rounded-xl border border-warning bg-warning-soft p-3 text-fg">
               {undoDecision?.ok && (
                 <p className="text-sm">Last admission: {undoDecision.entries} {undoDecision.entries === 1 ? "entry" : "entries"} · {Math.max(0, Math.ceil((undoDecision.expiresAt - undoNow) / 1000))}s remaining</p>
               )}
@@ -938,14 +938,14 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                 type="button"
                 disabled={!undoDecision?.ok || undoRunning || undoBusy || ctx.sync.busy || sheet !== null || lookup}
                 onClick={() => { if (undoDecision?.ok) void undoTap(undoDecision.admission.id); }}
-                className="min-h-12 rounded-lg bg-amber-500 px-4 py-3 text-sm font-semibold text-black disabled:opacity-50"
+                className="min-h-12 rounded-lg border border-line-strong bg-surface-1 text-fg px-4 py-3 text-sm font-semibold disabled:opacity-50"
               >
                 {undoRunning || undoBusy ? "Undoing admission…" : undoOnline ? "Undo last admission" : "Undo last admission offline"}
               </button>
             </section>
           )}
           {undoNote !== null && (
-            <p role="status" className="rounded-lg border border-white/20 p-3 text-sm">{undoNote}</p>
+            <p role="status" className="rounded-lg border border-line-strong bg-surface-1 p-3 text-sm">{undoNote}</p>
           )}
 
           {/* DECISION 4 (3.5, SCN-10): the phone's honest belief in entries — the same truth
@@ -969,21 +969,21 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
             />
           ) : (
             <>
-              <div className="relative aspect-square overflow-hidden rounded-2xl bg-black">
+              <div className="relative aspect-square overflow-hidden rounded-2xl bg-viewfinder text-viewfinder-on">
                 <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
                 {!scanning && (
-                  <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm opacity-60">
+                  <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm">
                     Camera is off
                   </p>
                 )}
-                <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-white/40" />
+                <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-viewfinder-on/40" />
               </div>
 
               <div className="flex gap-2">
                 <button
                   type="button"
                   onClick={() => (scanning ? stop() : void start())}
-                  className={`flex-1 rounded-xl px-4 py-4 text-lg font-semibold ${scanning ? "bg-white/15" : "bg-violet-600"}`}
+                  className={`flex-1 rounded-xl px-4 py-4 text-lg font-semibold ${scanning ? "border border-line-strong bg-surface-1 text-fg" : "bg-accent text-white"}`}
                 >
                   {scanning ? "Stop camera" : "Start scanning"}
                 </button>
@@ -992,7 +992,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                 <button
                   type="button"
                   onClick={openLookup}
-                  className="rounded-xl bg-white/15 px-4 py-4 font-semibold"
+                  className="rounded-xl border border-line-strong bg-surface-1 text-fg px-4 py-4 font-semibold"
                 >
                   Lookup
                 </button>
@@ -1000,7 +1000,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                   <button
                     type="button"
                     onClick={() => void switchCamera()}
-                    className="rounded-xl bg-white/15 px-4 py-4 font-semibold"
+                    className="rounded-xl border border-line-strong bg-surface-1 text-fg px-4 py-4 font-semibold"
                   >
                     Switch camera
                   </button>
@@ -1009,7 +1009,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                   <button
                     type="button"
                     onClick={() => void toggleTorch()}
-                    className={`rounded-xl px-4 py-4 font-semibold ${torchOn ? "bg-amber-500 text-black" : "bg-white/15"}`}
+                    className={`rounded-xl px-4 py-4 font-semibold ${torchOn ? "bg-accent text-white" : "border border-line-strong bg-surface-1 text-fg"}`}
                   >
                     Torch
                   </button>
@@ -1018,11 +1018,11 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
 
               {cameras.length > 0 && (
                 <label className="flex items-center justify-between gap-3 text-sm">
-                  <span className="opacity-70">Camera</span>
+                  <span className="text-fg-muted">Camera</span>
                   <select
                     value={selectedCamera}
                     onChange={(event) => void changeCamera(event.target.value)}
-                    className="min-w-0 flex-1 rounded-lg bg-white/10 px-3 py-2 text-sm"
+                    className="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface-3 px-3 py-2 text-sm text-fg"
                   >
                     <option value="auto">Automatic (back camera)</option>
                     {cameras.map((camera) => (
@@ -1038,16 +1038,16 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
         </>
       )}
 
-      {error !== null && <p className="text-sm text-amber-300">{error}</p>}
+      {error !== null && <p className="text-sm text-warning">{error}</p>}
 
       {pack !== null && (
-        <section className="rounded-xl border border-white/15 p-4 text-sm">
+        <section className="rounded-xl border border-line bg-surface-1 p-4 text-sm">
           <div className="flex items-center justify-between gap-2">
             <h2 className="font-semibold">Speed</h2>
             <select
               value={choice}
               onChange={(event) => changeDecoder(event.target.value as DecoderChoice)}
-              className="rounded-lg bg-white/10 px-2 py-1 text-xs"
+              className="rounded-lg border border-line-strong bg-surface-3 px-2 py-1 text-xs text-fg"
               aria-label="Decoder"
             >
               <option value="auto">Auto{nativeAvailable ? " (native available)" : ""}</option>
@@ -1058,48 +1058,48 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
             </select>
           </div>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="opacity-60">Decoder</dt>
+            <dt className="text-fg-muted">Decoder</dt>
             <dd>{decoderName ?? "—"}</dd>
-            <dt className="opacity-60">Camera</dt>
+            <dt className="text-fg-muted">Camera</dt>
             <dd className="break-all">{cameraInfo ?? "—"}</dd>
-            <dt className="opacity-60">Frames per second</dt>
+            <dt className="text-fg-muted">Frames per second</dt>
             <dd>{stats === null ? "—" : stats.fps.toFixed(0)}</dd>
-            <dt className="opacity-60">Decode per frame</dt>
+            <dt className="text-fg-muted">Decode per frame</dt>
             <dd>{stats === null ? "—" : `${stats.avgDecodeMs.toFixed(1)} ms`}</dd>
-            <dt className="opacity-60">Last scan: code read → saved</dt>
+            <dt className="text-fg-muted">Last scan: code read → saved</dt>
             <dd className={timingTone}>
               {timing === null
                 ? "—"
                 : `${timing.totalMs.toFixed(0)} ms (verify ${timing.verifyMs.toFixed(1)}, save ${timing.storeMs.toFixed(0)})`}
             </dd>
           </dl>
-          <p className="mt-2 text-xs opacity-60">
+          <p className="mt-2 text-xs text-fg-muted">
             Target: under 1000 ms on the slowest phone. To scan the same code again, take it out of view for 2 s.
           </p>
         </section>
       )}
 
-      <section className="rounded-xl border border-white/15 p-4 text-sm">
+      <section className="rounded-xl border border-line bg-surface-1 p-4 text-sm">
         <div className="flex items-center justify-between">
           <h2 className="font-semibold">Scans stored on this phone: {total ?? "?"}</h2>
-          <button type="button" onClick={() => void clearLog()} className="text-xs underline opacity-70">
+          <button type="button" onClick={() => void clearLog()} className="text-xs text-fg-muted underline">
             Clear
           </button>
         </div>
-        <p className="mt-1 text-xs opacity-60">After force-closing the app, this number must not go back to 0.</p>
-        <ul className="mt-2 divide-y divide-white/10">
+        <p className="mt-1 text-xs text-fg-muted">After force-closing the app, this number must not go back to 0.</p>
+        <ul className="mt-2 divide-y divide-line">
           {recent.map((row) => (
             <li key={row.id} className="flex justify-between gap-3 py-1">
               <span>
                 {OUTCOME_LABEL[row.outcome]}
                 {row.localUndo !== undefined && row.syncedAt == null && (
-                  <span className="ml-2 rounded bg-amber-400/15 px-2 py-0.5 text-xs text-amber-300">Undo pending sync</span>
+                  <span className="ml-2 rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">Undo pending sync</span>
                 )}
                 {((row.localUndo !== undefined && row.syncedAt != null) || (pack?.event.id === row.eventId && pack.reversals?.some((reversal) => reversal.scanId === row.id))) && (
-                  <span className="ml-2 rounded bg-amber-400/15 px-2 py-0.5 text-xs text-amber-300">Undone</span>
+                  <span className="ml-2 rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">Undone</span>
                 )}
               </span>
-              <span className="opacity-60">
+              <span className="text-fg-muted">
                 {row.ticketId == null ? "—" : row.ticketId.slice(0, 8)} · {new Date(row.scannedAt).toLocaleTimeString()}
               </span>
             </li>
@@ -1122,19 +1122,19 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
             <ScanResultCard view={view} />
           </div>
           {orderNote !== null && (
-            <p role="status" className="max-w-sm rounded-xl bg-black/20 p-4 text-center font-semibold">{orderNote}</p>
+            <p role="status" className="max-w-sm rounded-xl bg-scan-warn-on/20 p-4 text-center font-semibold">{orderNote}</p>
           )}
           {orderOffer !== null && (
             <button
               type="button"
               disabled={orderRunning || undoBusy || ctx.sync.busy}
               onClick={() => void admitOrderTap()}
-              className="w-full max-w-sm rounded-xl bg-white px-5 py-4 text-lg font-bold text-green-900 disabled:opacity-50"
+              className="w-full max-w-sm rounded-xl bg-scan-ok-on px-5 py-4 text-lg font-bold text-scan-ok disabled:opacity-50"
             >
               {orderRunning ? "Saving admissions…" : ctx.sync.busy ? "Synchronizing…" : `Admit ${orderOffer.ticketIds.length} other ${orderOffer.ticketIds.length === 1 ? "ticket" : "tickets"} in this order`}
             </button>
           )}
-          <button type="button" disabled={orderRunning} onClick={dismissResult} className="w-full max-w-sm rounded-xl border border-white/60 px-5 py-3 font-semibold disabled:opacity-50">
+          <button type="button" disabled={orderRunning} onClick={dismissResult} className="w-full max-w-sm rounded-xl border border-current/60 px-5 py-3 font-semibold disabled:opacity-50">
             {orderOffer !== null ? "Dismiss — scan next ticket" : "Continue scanning"}
           </button>
         </div>

@@ -22,7 +22,7 @@ export function GuideSections({ guide }: { guide: ScanGuide }) {
       {guide.sections.map((section) => (
         <section key={section.heading} className="flex flex-col gap-1.5">
           <h2 className="font-semibold">{section.heading}</h2>
-          <ul className="flex list-disc flex-col gap-1 pl-5 opacity-80">
+          <ul className="flex list-disc flex-col gap-1 pl-5 text-fg-muted">
             {section.items.map((item) => (
               <li key={item}>
                 <GuideText text={item} />

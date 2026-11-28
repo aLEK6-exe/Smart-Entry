@@ -76,7 +76,7 @@ export function EntrySheet({
 
   return (
     <div
-      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-amber-500 p-6 text-center text-black"
+      className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-scan-warn p-6 text-center text-scan-warn-on"
       role="dialog"
       aria-modal="true"
       aria-label="Entry sheet"
@@ -104,7 +104,7 @@ export function EntrySheet({
             <button
               type="button"
               onClick={() => step(-1)}
-              className="flex h-16 w-16 items-center justify-center rounded-full bg-black/15 text-3xl font-bold"
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-scan-warn-on/15 text-3xl font-bold"
             >
               −
             </button>
@@ -114,7 +114,7 @@ export function EntrySheet({
             <button
               type="button"
               onClick={() => step(1)}
-              className="flex h-16 w-16 items-center justify-center rounded-full bg-black/15 text-3xl font-bold"
+              className="flex h-16 w-16 items-center justify-center rounded-full bg-scan-warn-on/15 text-3xl font-bold"
             >
               +
             </button>
@@ -129,7 +129,7 @@ export function EntrySheet({
             <button
               type="button"
               onClick={() => onAdmit(clampCount(count, view.left))}
-              className="min-h-14 w-full max-w-sm rounded-xl bg-black text-lg font-bold text-white"
+              className="min-h-14 w-full max-w-sm rounded-xl bg-scan-warn-on text-lg font-bold text-scan-warn"
             >
               Admit {count}
             </button>
@@ -138,14 +138,14 @@ export function EntrySheet({
             <button
               type="button"
               onClick={() => onAdmit(1)}
-              className="min-h-14 flex-1 rounded-xl bg-black/15 font-bold"
+              className="min-h-14 flex-1 rounded-xl bg-scan-warn-on/15 font-bold"
             >
               Admit 1
             </button>
             <button
               type="button"
               onClick={() => onAdmit(view.left)}
-              className="min-h-14 flex-1 rounded-xl bg-black/15 font-bold"
+              className="min-h-14 flex-1 rounded-xl bg-scan-warn-on/15 font-bold"
             >
               Admit all remaining ({view.left})
             </button>
@@ -155,12 +155,12 @@ export function EntrySheet({
         <button
           type="button"
           onClick={() => onAdmit(1)}
-          className="min-h-14 w-full max-w-sm rounded-xl bg-black text-lg font-bold text-white"
+          className="min-h-14 w-full max-w-sm rounded-xl bg-scan-warn-on text-lg font-bold text-scan-warn"
         >
           Admit
         </button>
       )}
-      <button type="button" onClick={onCancel} className="min-h-14 w-full max-w-sm rounded-xl bg-black/10 font-bold">
+      <button type="button" onClick={onCancel} className="min-h-14 w-full max-w-sm rounded-xl bg-scan-warn-on/10 font-bold">
         Cancel
       </button>
     </div>

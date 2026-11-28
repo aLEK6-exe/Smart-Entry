@@ -10,16 +10,16 @@ import type { Counters } from "@/lib/scan-counters";
 
 export function CountersStrip({ counters }: { counters: Counters }) {
   return (
-    <section className="rounded-xl border border-white/15 p-3 text-sm" aria-label="Admissions so far">
+    <section className="rounded-xl border border-line bg-surface-1 p-3 text-sm" aria-label="Admissions so far">
       <p className="font-semibold">
         Admitted {counters.admitted} of {counters.total} entries
       </p>
       {counters.byType.length > 0 && (
-        <p className="mt-1 text-xs opacity-70">
+        <p className="mt-1 text-xs text-fg-muted">
           {counters.byType.map((type) => `${type.name} ${type.admitted} of ${type.total}`).join(" · ")}
         </p>
       )}
-      <p className="mt-1 text-xs opacity-70">You admitted {counters.own}</p>
+      <p className="mt-1 text-xs text-fg-muted">You admitted {counters.own}</p>
     </section>
   );
 }

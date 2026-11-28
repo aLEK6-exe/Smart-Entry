@@ -29,11 +29,16 @@ export type ResultView = {
 /** How many earlier admissions the red screens list before "+N more". */
 export const ADMISSIONS_SHOWN = 3;
 
-/** The full-screen colour of a tone — the fixed scanner tokens (UX-02: never brandable). */
+/**
+ * The full-screen colour of a tone — the fixed scanner tokens (UX-02: never brandable), the same
+ * in both themes. Each fill comes WITH the colour of what is written on it: the scanner follows
+ * the theme now, so a result that only set its fill would take the page's text colour, dark on
+ * green in the light theme.
+ */
 export const TONE_BG: Record<ResultTone, string> = {
-  good: "bg-green-700",
-  bad: "bg-red-700",
-  warn: "bg-amber-500 text-black",
+  good: "bg-scan-ok text-scan-ok-on",
+  bad: "bg-scan-fail text-scan-fail-on",
+  warn: "bg-scan-warn text-scan-warn-on",
 };
 
 function admissionText(row: Admission): string {

@@ -18,11 +18,12 @@ function markup(element: ReturnType<typeof createElement>): string {
 }
 
 describe("PendingBadge (SCN-20)", () => {
-  it("carries the count and the screen-reader sentence, in the amber the warnings own", () => {
+  it("carries the count and the screen-reader sentence, in the warning tokens", () => {
     const text = markup(createElement(PendingBadge, { pending: 3 }));
     expect(text).toContain(">3</span>");
     expect(text).toContain('aria-label="3 scans pending sync"');
-    expect(text).toContain("bg-amber-500");
+    expect(text).toContain("bg-warning-soft");
+    expect(text).toContain("text-warning");
   });
 });
 
@@ -55,10 +56,10 @@ describe("ConflictBanner (SCN-06's amber conflict — sync detects it, offline c
     expect(text).toContain("This phone&#x27;s admissions are still recorded. Nothing was deleted.");
   });
 
-  it("renders in the amber the warnings own, and live so the door hears it", () => {
+  it("renders in the warning tokens, and live so the door hears it", () => {
     const text = markup(createElement(ConflictBanner, { conflicts }));
-    expect(text).toContain("border-amber-400/40");
-    expect(text).toContain("bg-amber-400/10");
+    expect(text).toContain("border-warning");
+    expect(text).toContain("bg-warning-soft");
     expect(text).toContain('aria-live="polite"');
   });
 });

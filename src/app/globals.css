@@ -95,8 +95,9 @@
 
   /*
     Scanner result colors (UX-02, UX-04): fixed, never branded, never derived from --accent.
-    Each has its own "on" color for the text and icon that sit on it. They match the colors
-    /scan uses today (green 700, red 700, amber 500); /scan itself is not changed here.
+    Each has its own "on" color for the text and icon that sit on it. /scan draws its result
+    screens and its entry sheet with them (they are the green 700, red 700 and amber 500 it
+    always used).
   */
   --color-scan-ok: #15803d;
   --color-scan-ok-on: #ffffff;
@@ -104,6 +105,13 @@
   --color-scan-fail-on: #ffffff;
   --color-scan-warn: #f59e0b;
   --color-scan-warn-on: #1a1100;
+
+  /*
+    The camera frame of /scan: black, with white marks on it, in both themes. The live picture
+    is not themed, so what is drawn over it cannot be either. Fixed, like the result colors.
+  */
+  --color-viewfinder: #000000;
+  --color-viewfinder-on: #ffffff;
 
   /*
     Radii. New names on purpose (ui-sm, ui-md, ui-lg): redefining Tailwind's own sm, md or lg
