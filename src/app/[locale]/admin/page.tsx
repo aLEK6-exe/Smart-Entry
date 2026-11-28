@@ -1,11 +1,14 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
+import { buttonClasses } from "@/components/ui/button";
 import { EmptyState } from "@/components/ui/empty-state";
+import { Icon } from "@/components/ui/icon";
 import { PageHeader } from "@/components/ui/page-header";
 import { Surface } from "@/components/ui/surface";
 import { Link } from "@/i18n/navigation";
 import { requirePlatformAdmin } from "./access";
+import { NewOrganizationForm } from "./new-organization-form";
 import { MODERATION_PAGE_SIZE, ModerationPagination, moderationPage } from "./pagination";
 
 export default async function AdminPage({ params, searchParams }: {
@@ -28,7 +31,16 @@ export default async function AdminPage({ params, searchParams }: {
 
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
-      <PageHeader title={t("title")} />
+      <PageHeader
+        title={t("title")}
+        actions={
+          // Down the same page: the form is the last section (see new-organization-form.tsx).
+          <a href="#new-organization" className={buttonClasses("primary")}>
+            <Icon name="plus" />
+            {t("newOrganization")}
+          </a>
+        }
+      />
       <section className="flex flex-col gap-3" aria-labelledby="organizations-title">
         <h2 id="organizations-title" className="font-display text-lg font-semibold text-fg">
           {t("organizations")}
@@ -64,6 +76,23 @@ export default async function AdminPage({ params, searchParams }: {
           <ModerationPagination path="/admin" page={page} hasNext={organizations.length > MODERATION_PAGE_SIZE} />
         )}
       </section>
+
+      {/* Organizations are created here and nowhere else (AUTH-02). scroll-mt keeps the heading
+          clear of the top edge when the header's button jumps to it. */}
+      <Surface
+        as="section"
+        id="new-organization"
+        aria-labelledby="new-organization-title"
+        className="flex scroll-mt-6 flex-col gap-5"
+      >
+        <div>
+          <h2 id="new-organization-title" className="font-display text-lg font-semibold text-fg">
+            {t("newOrganization")}
+          </h2>
+          <p className="mt-1 font-body text-sm text-fg-muted">{t("newOrg.intro")}</p>
+        </div>
+        <NewOrganizationForm />
+      </Surface>
     </main>
   );
 }

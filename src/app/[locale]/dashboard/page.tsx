@@ -1,23 +1,23 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
-import { Surface } from "@/components/ui/surface";
 import { textLinkClasses } from "@/components/ui/text-link";
 import { Link, redirect } from "@/i18n/navigation";
 import { homeOrgSlug, loadMyMemberships } from "@/lib/my-memberships";
 import { createClient } from "@/lib/supabase/server";
 import { signOut } from "./actions";
-import { CreateOrgForm } from "./create-org-form";
 
 // "/dashboard" is a door, not a place: it sends a person straight to their organization's
 // dashboard. An organization is changed from inside that dashboard (the name on top of its
 // shell), by the few who belong to more than one.
 //
 // The page below is only what is left when there is nowhere to send someone:
-//   * no organization yet: the form to create it. ONE organization per person, so this is the
-//     only time the form is offered;
-//   * an organization that cannot be opened right now (suspended): a notice, and no form.
+//   * no organization: a line saying so. Nobody creates one for themselves: a platform admin
+//     creates it and names its owner (AUTH-02), and the owner gets in through the invitation
+//     link they are sent, like every other member of a team;
+//   * an organization that cannot be opened right now (suspended): a notice.
 
 export default async function DashboardPage({ params }: { params: Promise<{ locale: string }> }) {
   const { locale } = await params;
@@ -77,15 +77,7 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
         {memberships.length > 0 ? (
           <Banner tone="warning">{t("orgUnavailable")}</Banner>
         ) : (
-          <Surface as="section" aria-labelledby="create-org-heading" className="flex flex-col gap-5">
-            <div>
-              <h2 id="create-org-heading" className="font-display text-lg font-semibold text-fg">
-                {t("noOrgTitle")}
-              </h2>
-              <p className="mt-1 font-body text-sm text-fg-muted">{t("noOrgBody")}</p>
-            </div>
-            <CreateOrgForm />
-          </Surface>
+          <EmptyState title={t("noOrgTitle")} body={t("noOrgBody")} />
         )}
       </div>
     </main>

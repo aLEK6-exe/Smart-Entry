@@ -1,14 +1,16 @@
-import { getTranslations, setRequestLocale } from "next-intl/server";
+import { getFormatter, getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { Badge } from "@/components/ui/badge";
 import { Banner } from "@/components/ui/banner";
 import { EmptyState } from "@/components/ui/empty-state";
 import { PageHeader } from "@/components/ui/page-header";
 import { Surface } from "@/components/ui/surface";
+import { DEFAULT_TIMEZONE } from "@/lib/constants";
 import { eventStatusTone } from "@/lib/event-status-tone";
 import { requirePlatformAdmin } from "../access";
 import { ModerationControl } from "../moderation-control";
 import { MODERATION_PAGE_SIZE, ModerationPagination, moderationPage } from "../pagination";
+import { OwnerInviteForm } from "./owner-invite-form";
 
 export default async function AdminOrganizationPage({ params, searchParams }: {
   params: Promise<{ locale: string; orgSlug: string }>;
@@ -39,6 +41,36 @@ export default async function AdminOrganizationPage({ params, searchParams }: {
     : null;
   const events = eventResult?.data ?? [];
 
+  // An organization starts with no owner: the platform admin names one by email and sends them a
+  // link (AUTH-02). Until that link is accepted this page shows who it is waiting for, and can
+  // make a new one. `owners` stays null when the count could not be read, and then the page says
+  // nothing about owners rather than guess.
+  const [ownerCount, pendingOwner] = org
+    ? await Promise.all([
+        supabase
+          .from("memberships")
+          .select("id", { count: "exact", head: true })
+          .eq("org_id", org.id)
+          .eq("role", "owner")
+          .eq("active", true),
+        supabase
+          .from("invitations")
+          .select("email, expires_at")
+          .eq("org_id", org.id)
+          .eq("role", "owner")
+          .is("accepted_at", null)
+          .is("cancelled_at", null)
+          .order("created_at", { ascending: false })
+          .limit(1)
+          .maybeSingle(),
+      ])
+    : [null, null];
+  const owners = ownerCount === null || ownerCount.error ? null : ownerCount.count;
+  const waiting = pendingOwner?.data ?? null;
+  const format = await getFormatter();
+  const formatDate = (iso: string) => format.dateTime(new Date(iso), { dateStyle: "medium", timeZone: DEFAULT_TIMEZONE });
+  const waitingExpired = waiting !== null && new Date(waiting.expires_at) <= new Date();
+
   // The way back to the list is the shell's "Organizations", which stays lit on this page.
   return (
     <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
@@ -56,6 +88,24 @@ export default async function AdminOrganizationPage({ params, searchParams }: {
             </div>
             <ModerationControl orgId={org.id} restricted={Boolean(org.suspended_at)} />
           </Surface>
+          {owners === 0 && (
+            <Surface as="section" aria-labelledby="owner-title" className="flex flex-col gap-4">
+              <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
+                <h2 id="owner-title" className="font-display text-lg font-semibold text-fg">
+                  {t("owner.title")}
+                </h2>
+                <Badge tone="warning">{t("owner.none")}</Badge>
+              </div>
+              <p className="font-body text-sm break-words text-fg-muted">
+                {waiting === null || waiting.email === null
+                  ? t("owner.noInvitation")
+                  : waitingExpired
+                    ? t("owner.expired", { email: waiting.email, date: formatDate(waiting.expires_at) })
+                    : t("owner.waiting", { email: waiting.email, date: formatDate(waiting.expires_at) })}
+              </p>
+              <OwnerInviteForm orgId={org.id} defaultEmail={waiting?.email ?? ""} />
+            </Surface>
+          )}
           <section className="flex flex-col gap-3" aria-labelledby="events-title">
             <h2 id="events-title" className="font-display text-lg font-semibold text-fg">
               {t("events")}

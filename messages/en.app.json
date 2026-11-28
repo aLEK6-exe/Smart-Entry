@@ -20,25 +20,15 @@
     "title": "Your dashboard",
     "signedInAs": "Signed in as {email}",
     "signOut": "Sign out",
-    "noOrgTitle": "Create your organization",
-    "noOrgBody": "An organization groups your events and your team. You can rename it later.",
+    "noOrgTitle": "You don't have an organization yet",
+    "noOrgBody": "Organizations on Smart Entry are set up by our team. If someone invited you to theirs, open the invitation link they sent you.",
     "orgUnavailable": "Your organization isn't available right now.",
-    "orgName": "Organization name",
-    "orgSlug": "Short address",
-    "orgSlugHelp": "Lowercase letters, numbers and hyphens only. 3 to 60 characters.",
-    "createOrg": "Create organization",
     "roles": {
       "owner": "Owner",
       "manager": "Manager",
       "payment_reviewer": "Payment reviewer",
       "door_staff": "Door staff",
       "rrpp": "RRPP"
-    },
-    "errors": {
-      "name_invalid": "The name must be 2 to 100 characters.",
-      "slug_invalid": "The short address can only use lowercase letters, numbers and hyphens, 3 to 60 characters.",
-      "slug_taken": "That short address is already taken. Try another.",
-      "generic": "We couldn't create the organization. Try again."
     }
   },
   "Team": {
@@ -190,6 +180,50 @@
     "title": "Platform moderation",
     "dashboard": "Back to dashboard",
     "organizations": "Organizations",
+    "newOrganization": "New organization",
+    "newOrg": {
+      "intro": "Create an organization and name its owner. You get a one-time link to send them: opening it and signing in with that email makes them the owner.",
+      "name": "Organization name",
+      "slug": "Short address",
+      "slugHelp": "Lowercase letters, numbers and hyphens only. 3 to 60 characters.",
+      "ownerEmail": "Owner's email",
+      "ownerEmailHelp": "Only this email can accept the link.",
+      "create": "Create organization",
+      "createdTitle": "{name} is created",
+      "open": "Open its page",
+      "errors": {
+        "name_invalid": "The name must be 2 to 100 characters.",
+        "slug_invalid": "The short address can only use lowercase letters, numbers and hyphens, 3 to 60 characters.",
+        "email_invalid": "That email doesn't look right.",
+        "slug_taken": "That short address is already taken. Try another.",
+        "not_allowed": "You don't have permission to create organizations.",
+        "generic": "We couldn't create the organization. Try again."
+      }
+    },
+    "owner": {
+      "title": "Owner",
+      "none": "No owner yet",
+      "noInvitation": "No owner link is waiting. Create one to hand this organization to its owner.",
+      "waiting": "Waiting for {email} to accept. The link works until {date}.",
+      "expired": "The link sent to {email} expired on {date}.",
+      "email": "Owner's email",
+      "newLink": "Create a new owner link",
+      "newLinkEffect": "A new link replaces the one before it: the old link stops working.",
+      "linkTitle": "Owner link ready",
+      "linkFor": "Only {email} can use it. Send it to them: opening it and signing in with that email makes them the owner.",
+      "linkLabel": "Owner link",
+      "copyLink": "Copy link",
+      "copied": "Copied",
+      "copyFailed": "Your browser blocked copying. The link is selected: copy it by hand.",
+      "linkOnce": "Copy it now: for security we can't show this link again. If it gets lost, create a new one on the organization's page. It works for {days} days.",
+      "errors": {
+        "email_invalid": "That email doesn't look right.",
+        "has_owner": "This organization already has an owner.",
+        "missing": "This organization is no longer available.",
+        "not_allowed": "You don't have permission to do this.",
+        "generic": "We couldn't create the link. Try again."
+      }
+    },
     "organizationStatus": "Organization status",
     "events": "Events",
     "active": "Active",

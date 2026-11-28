@@ -203,10 +203,10 @@ select is((select min(name) from storage.objects where bucket_id = 'payment-proo
 select set_config('request.jwt.claims', '{"sub":"00000000-0000-0000-0000-00000000cc01","role":"authenticated"}', true);
 select is((select count(*) from storage.objects where bucket_id = 'payment-proofs' and name like '%/pgtap-41.jpg'),
   0::bigint, 'a signed-in nonmember cannot read proof objects');
-select lives_ok(
-  $$select public.create_organization('Stranger Org', 'stranger-org')$$,
-  'any signed-in user can create an organization');
-select is((select count(*) from public.memberships where role = 'owner'), 1::bigint, 'the creator became its owner and sees only that membership');
+select throws_ok(
+  $$select * from public.admin_create_organization('Stranger Org', 'stranger-org', 'stranger@test.dev')$$,
+  '42501', 'not allowed', 'a signed-in user cannot create an organization: the platform does');
+select is((select count(*) from public.memberships where role = 'owner'), 0::bigint, 'and a nonmember sees no owner membership at all');
 
 reset role;
 

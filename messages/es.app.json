@@ -20,25 +20,15 @@
     "title": "Tu panel",
     "signedInAs": "Sesión iniciada como {email}",
     "signOut": "Salir",
-    "noOrgTitle": "Creá tu organización",
-    "noOrgBody": "Una organización agrupa tus eventos y a tu equipo. Podés cambiar el nombre después.",
+    "noOrgTitle": "Todavía no tenés una organización",
+    "noOrgBody": "Las organizaciones de Smart Entry las crea nuestro equipo. Si alguien te invitó a la suya, abrí el link de invitación que te mandó.",
     "orgUnavailable": "Tu organización no está disponible en este momento.",
-    "orgName": "Nombre de la organización",
-    "orgSlug": "Dirección corta",
-    "orgSlugHelp": "Solo minúsculas, números y guiones. Entre 3 y 60 caracteres.",
-    "createOrg": "Crear organización",
     "roles": {
       "owner": "Titular",
       "manager": "Gestión",
       "payment_reviewer": "Revisión de pagos",
       "door_staff": "Puerta",
       "rrpp": "RRPP"
-    },
-    "errors": {
-      "name_invalid": "El nombre tiene que tener entre 2 y 100 caracteres.",
-      "slug_invalid": "La dirección corta solo puede tener minúsculas, números y guiones, entre 3 y 60 caracteres.",
-      "slug_taken": "Esa dirección corta ya está en uso. Probá con otra.",
-      "generic": "No pudimos crear la organización. Probá de nuevo."
     }
   },
   "Team": {
@@ -190,6 +180,50 @@
     "title": "Moderación de la plataforma",
     "dashboard": "Volver al panel",
     "organizations": "Organizaciones",
+    "newOrganization": "Nueva organización",
+    "newOrg": {
+      "intro": "Creá una organización y nombrá a su titular. Te damos un link de un solo uso para mandarle: al abrirlo e iniciar sesión con ese email, pasa a ser titular.",
+      "name": "Nombre de la organización",
+      "slug": "Dirección corta",
+      "slugHelp": "Solo minúsculas, números y guiones. Entre 3 y 60 caracteres.",
+      "ownerEmail": "Email del titular",
+      "ownerEmailHelp": "Solo este email puede aceptar el link.",
+      "create": "Crear organización",
+      "createdTitle": "{name} ya está creada",
+      "open": "Abrir su página",
+      "errors": {
+        "name_invalid": "El nombre tiene que tener entre 2 y 100 caracteres.",
+        "slug_invalid": "La dirección corta solo puede tener minúsculas, números y guiones, entre 3 y 60 caracteres.",
+        "email_invalid": "Ese email no parece válido.",
+        "slug_taken": "Esa dirección corta ya está en uso. Probá con otra.",
+        "not_allowed": "No tenés permiso para crear organizaciones.",
+        "generic": "No pudimos crear la organización. Probá de nuevo."
+      }
+    },
+    "owner": {
+      "title": "Titular",
+      "none": "Todavía sin titular",
+      "noInvitation": "No hay ningún link de titular pendiente. Creá uno para entregarle esta organización a su titular.",
+      "waiting": "Esperando que {email} acepte. El link vale hasta el {date}.",
+      "expired": "El link que se le mandó a {email} venció el {date}.",
+      "email": "Email del titular",
+      "newLink": "Crear un nuevo link de titular",
+      "newLinkEffect": "Un link nuevo reemplaza al anterior: el link viejo deja de funcionar.",
+      "linkTitle": "Link de titular listo",
+      "linkFor": "Solo {email} puede usarlo. Mandáselo: al abrirlo e iniciar sesión con ese email, pasa a ser titular.",
+      "linkLabel": "Link de titular",
+      "copyLink": "Copiar link",
+      "copied": "Copiado",
+      "copyFailed": "Tu navegador bloqueó la copia. El link quedó seleccionado: copialo a mano.",
+      "linkOnce": "Copialo ahora: por seguridad no podemos mostrar este link de nuevo. Si se pierde, creá otro en la página de la organización. Vale por {days} días.",
+      "errors": {
+        "email_invalid": "Ese email no parece válido.",
+        "has_owner": "Esta organización ya tiene titular.",
+        "missing": "Esta organización ya no está disponible.",
+        "not_allowed": "No tenés permiso para hacer esto.",
+        "generic": "No pudimos crear el link. Probá de nuevo."
+      }
+    },
     "organizationStatus": "Estado de la organización",
     "events": "Eventos",
     "active": "Activa",

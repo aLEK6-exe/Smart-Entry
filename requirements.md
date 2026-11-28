@@ -675,12 +675,12 @@ A normal ticket has 1 entry, so it goes straight from `issued` to `used`. A grou
 | ID | Requirement | P |
 |---|---|:-:|
 | AUTH-01 | Organizers sign up and log in with email + password or magic link, with email verification. | M |
-| AUTH-02 | A user can belong to multiple organizations with a different role in each. A person creates one organization at most: the form is offered only to someone who belongs to none. `/dashboard` opens the person's organization directly (the one they have belonged to the longest); someone who belongs to several changes organization from inside the dashboard, at the top of its navigation. | M |
+| AUTH-02 | A user can belong to multiple organizations with a different role in each. Nobody creates an organization for themselves: a platform admin creates it and names its owner by email (AUTH-07), and the owner gets in by accepting an owner invitation bound to that email. `/dashboard` opens the person's organization directly (the one they have belonged to the longest); someone who belongs to several changes organization from inside the dashboard, at the top of its navigation. | M |
 | AUTH-03 | Owners/Managers invite members by email or invite link and assign a role. | M |
 | AUTH-04 | Door staff join through an invite link/QR. The session persists on the device for the event period (≥ 30 days) so scanning works offline. | M |
 | AUTH-05 | Buyers access their order via a signed magic link (no account). | M |
 | AUTH-06 | Rate limiting and lockout on login and magic-link endpoints. | M |
-| AUTH-07 | Minimal Platform Admin back-office (organizations, events, unlist, suspend). | M |
+| AUTH-07 | Minimal Platform Admin back-office (organizations, events, unlist, suspend). The platform admin is also the only one who creates an organization: they give it a name and a short address, name its owner by email, and get a one-time owner link to send; while the organization has no owner they can issue that link again (the one before it stops working). | M |
 
 ### 5.2 Events (EVT)
 
