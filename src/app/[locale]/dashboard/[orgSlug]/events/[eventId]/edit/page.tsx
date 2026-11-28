@@ -18,6 +18,8 @@ import { createClient } from "@/lib/supabase/server";
 import { supabaseEnv } from "@/lib/supabase/env";
 import { AgendaListingSection } from "./agenda-listing-section";
 import { CoverSection } from "./cover-section";
+import { loadDoorStaff } from "./door-staff";
+import { DoorStaffSection } from "./door-staff-section";
 import { EditEventForm } from "./edit-event-form";
 import { LifecycleSection } from "./lifecycle-section";
 import { lifecycleView } from "./lifecycle-view";
@@ -178,6 +180,10 @@ export default async function EditEventPage({
     publicLink = <PublicLinkSection url={publicUrl} shareHref={shareHref} />;
   }
 
+  // The organization's door staff and who of them scans at this event. Null when it could not be
+  // read: the card says so instead of showing an empty team.
+  const doorStaff = await loadDoorStaff(supabase, org.id, event.id);
+
   // Two columns on desktop: the two forms in the wide one, the short cards that save at once in
   // the narrow one, to their right. The short cards come FIRST in the markup, so on a phone, where
   // everything stacks, the page still opens with the status and the public link and the cover
@@ -206,6 +212,15 @@ export default async function EditEventPage({
             eventId={event.id}
             listed={event.listed_publicly}
             moderated={event.unlisted_by_admin_at !== null}
+          />
+
+          {/* Who scans at this event: a door staff member sees it in the scanner only once they
+              are ticked here. A form of its own, with its own Save button. */}
+          <DoorStaffSection
+            orgId={org.id}
+            orgSlug={org.slug}
+            eventId={event.id}
+            staff={doorStaff}
           />
 
           {/* The cover saves at once and has nothing to do with the Save button of the event form. */}

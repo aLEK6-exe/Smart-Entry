@@ -279,6 +279,24 @@
     "next": "Next page"
   },
   "Events": {
+    "doorStaff": {
+      "title": "Door staff",
+      "description": "Choose who can scan tickets at this event. Once you save, the event shows up in their scanner.",
+      "gateLabel": "Gate (optional)",
+      "gateHint": "For example “Gate A”. The scanner suggests it on their phone.",
+      "noEmail": "No email",
+      "empty": "Nobody on your team has the Door staff role yet.",
+      "inviteLink": "Invite someone from Team",
+      "save": "Save door staff",
+      "saved": "Door staff saved.",
+      "loadFailed": "We couldn’t load the door staff. Refresh the page to try again.",
+      "supervisorsNote": "Owners and managers can scan at any event without being on this list.",
+      "errors": {
+        "gate_too_long": "The gate name can be {max, number} characters at most.",
+        "not_allowed": "You don’t have permission to change this event’s door staff.",
+        "generic": "We couldn’t save the door staff. Try again."
+      }
+    },
     "agenda": {
       "title": "Public agenda",
       "description": "Show this event in the agenda while it’s published and hasn’t ended.",

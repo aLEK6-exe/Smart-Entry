@@ -279,6 +279,24 @@
     "next": "Página siguiente"
   },
   "Events": {
+    "doorStaff": {
+      "title": "Personal de puerta",
+      "description": "Elegí quién puede escanear entradas en este evento. Después de guardar, el evento les aparece en el escáner.",
+      "gateLabel": "Puerta (opcional)",
+      "gateHint": "Por ejemplo «Puerta A». El escáner la propone en su teléfono.",
+      "noEmail": "Sin email",
+      "empty": "Todavía no hay nadie en tu equipo con el rol Puerta.",
+      "inviteLink": "Invitar a alguien desde Equipo",
+      "save": "Guardar personal de puerta",
+      "saved": "Se guardó el personal de puerta.",
+      "loadFailed": "No pudimos cargar el personal de puerta. Actualizá la página para volver a intentar.",
+      "supervisorsNote": "Titulares y gestión pueden escanear en cualquier evento sin estar en esta lista.",
+      "errors": {
+        "gate_too_long": "El nombre de la puerta puede tener {max, number} caracteres como máximo.",
+        "not_allowed": "No tenés permiso para cambiar el personal de puerta de este evento.",
+        "generic": "No pudimos guardar el personal de puerta. Probá de nuevo."
+      }
+    },
     "agenda": {
       "title": "Agenda pública",
       "description": "Mostrá este evento en la agenda mientras esté publicado y no haya terminado.",

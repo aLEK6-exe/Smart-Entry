@@ -137,4 +137,6 @@ Only in the local database, safe to delete if the owner asks. The database was r
 - Made through the app while checking "organizations are created by the platform": the organization "Third Crew" (`third-crew`, no events), created by the test owner as platform admin; a fifth account, `redesign-thirdowner@example.test`, its owner; and two owner invitations for it (the first cancelled by the second, the second accepted). The migration `20261218120000` is applied to the local database.
 - Made through the app while checking the buying flow: one pending order on Sunset Rooftop Sessions by "Buy Flow Buyer" (`buy-flow-buyer@example.test`), one Early bird.
 
+- Made through the app while checking the Door staff card (step 6.3, 2026-11-28): `redesign-newcomer@example.test`, door staff of "Redesign Check", is assigned to Neon Nights at gate "Puerta A". So that account now has an event in the scanner, which the scanner's green and amber screens still need.
+
 Sign-in is email OTP; the code arrives in Mailpit at `http://127.0.0.1:54324`. Do not query membership emails from the database.
