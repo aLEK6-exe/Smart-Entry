@@ -17,14 +17,12 @@
     }
   },
   "Dashboard": {
-    "moderation": "Moderación de la plataforma",
     "title": "Tu panel",
     "signedInAs": "Sesión iniciada como {email}",
     "signOut": "Salir",
-    "yourOrgs": "Tus organizaciones",
     "noOrgTitle": "Creá tu organización",
-    "addOrgTitle": "Crear otra organización",
     "noOrgBody": "Una organización agrupa tus eventos y a tu equipo. Podés cambiar el nombre después.",
+    "orgUnavailable": "Tu organización no está disponible en este momento.",
     "orgName": "Nombre de la organización",
     "orgSlug": "Dirección corta",
     "orgSlugHelp": "Solo minúsculas, números y guiones. Entre 3 y 60 caracteres.",
@@ -41,9 +39,7 @@
       "slug_invalid": "La dirección corta solo puede tener minúsculas, números y guiones, entre 3 y 60 caracteres.",
       "slug_taken": "Esa dirección corta ya está en uso. Probá con otra.",
       "generic": "No pudimos crear la organización. Probá de nuevo."
-    },
-    "manageTeam": "Equipo",
-    "manageSettings": "Ajustes"
+    }
   },
   "Team": {
     "title": "Equipo",
@@ -1162,7 +1158,7 @@
     "tickets": "Entradas",
     "analytics": "Analítica",
     "more": "Más",
-    "allOrganizations": "Todas las organizaciones",
+    "switchOrganization": "Cambiar de organización",
     "signOut": "Salir",
     "switchLanguage": "Cambiar idioma",
     "viewPublicPage": "Ver página pública",

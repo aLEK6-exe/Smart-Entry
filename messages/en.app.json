@@ -17,14 +17,12 @@
     }
   },
   "Dashboard": {
-    "moderation": "Platform moderation",
     "title": "Your dashboard",
     "signedInAs": "Signed in as {email}",
     "signOut": "Sign out",
-    "yourOrgs": "Your organizations",
     "noOrgTitle": "Create your organization",
-    "addOrgTitle": "Create another organization",
     "noOrgBody": "An organization groups your events and your team. You can rename it later.",
+    "orgUnavailable": "Your organization isn't available right now.",
     "orgName": "Organization name",
     "orgSlug": "Short address",
     "orgSlugHelp": "Lowercase letters, numbers and hyphens only. 3 to 60 characters.",
@@ -41,9 +39,7 @@
       "slug_invalid": "The short address can only use lowercase letters, numbers and hyphens, 3 to 60 characters.",
       "slug_taken": "That short address is already taken. Try another.",
       "generic": "We couldn't create the organization. Try again."
-    },
-    "manageTeam": "Team",
-    "manageSettings": "Settings"
+    }
   },
   "Team": {
     "title": "Team",
@@ -1162,7 +1158,7 @@
     "tickets": "Tickets",
     "analytics": "Analytics",
     "more": "More",
-    "allOrganizations": "All organizations",
+    "switchOrganization": "Switch organization",
     "signOut": "Sign out",
     "switchLanguage": "Change language",
     "viewPublicPage": "View public page",

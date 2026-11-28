@@ -1,6 +1,6 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { describe, expect, it } from "vitest";
-import { loadMyMemberships } from "./my-memberships";
+import { homeOrgSlug, loadMyMemberships, type MyMembership } from "./my-memberships";
 
 type Row = {
   id: string;
@@ -98,5 +98,32 @@ describe("loadMyMemberships", () => {
     const { supabase, tables } = fakeSupabase(orgRows);
     await loadMyMemberships(supabase, OWNER);
     expect(tables).toEqual(["memberships"]);
+  });
+});
+
+describe("homeOrgSlug", () => {
+  const membership = (id: string, organizations: MyMembership["organizations"]): MyMembership => ({
+    id,
+    role: "owner",
+    organizations,
+  });
+  const other = { id: "org-2", name: "Other Crew", slug: "other-crew" };
+
+  it("is the person's organization", () => {
+    expect(homeOrgSlug([membership("m-1", org)])).toBe("namaste-party");
+  });
+
+  it("is the one they have belonged to the longest when there are several", () => {
+    expect(homeOrgSlug([membership("m-1", org), membership("m-2", other)])).toBe("namaste-party");
+    expect(homeOrgSlug([membership("m-2", other), membership("m-1", org)])).toBe("other-crew");
+  });
+
+  it("skips an organization that did not come back (suspended), and sends to the next one", () => {
+    expect(homeOrgSlug([membership("m-1", null), membership("m-2", other)])).toBe("other-crew");
+  });
+
+  it("is null when there is nowhere to send: no membership, or none that can be opened", () => {
+    expect(homeOrgSlug([])).toBeNull();
+    expect(homeOrgSlug([membership("m-1", null)])).toBeNull();
   });
 });

@@ -675,7 +675,7 @@ A normal ticket has 1 entry, so it goes straight from `issued` to `used`. A grou
 | ID | Requirement | P |
 |---|---|:-:|
 | AUTH-01 | Organizers sign up and log in with email + password or magic link, with email verification. | M |
-| AUTH-02 | A user can belong to multiple organizations with a different role in each. | M |
+| AUTH-02 | A user can belong to multiple organizations with a different role in each. A person creates one organization at most: the form is offered only to someone who belongs to none. `/dashboard` opens the person's organization directly (the one they have belonged to the longest); someone who belongs to several changes organization from inside the dashboard, at the top of its navigation. | M |
 | AUTH-03 | Owners/Managers invite members by email or invite link and assign a role. | M |
 | AUTH-04 | Door staff join through an invite link/QR. The session persists on the device for the event period (≥ 30 days) so scanning works offline. | M |
 | AUTH-05 | Buyers access their order via a signed magic link (no account). | M |

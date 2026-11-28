@@ -27,3 +27,16 @@ export async function loadMyMemberships(
     .order("created_at");
   return (data ?? []) as unknown as MyMembership[];
 }
+
+/**
+ * Where "/dashboard" sends this person: the organization they have belonged to the longest and
+ * can still open, or null when there is none. A membership whose organization did not come back
+ * does not count: row-level security hides a suspended organization from its own members, and a
+ * page that cannot be opened is no place to send anyone.
+ */
+export function homeOrgSlug(memberships: readonly MyMembership[]): string | null {
+  for (const membership of memberships) {
+    if (membership.organizations !== null) return membership.organizations.slug;
+  }
+  return null;
+}

@@ -1,8 +1,11 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { ShellFooter } from "@/components/shell-footer";
 import { AppShell } from "@/components/ui/app-shell";
-import { Link } from "@/i18n/navigation";
+import { loadMyMemberships } from "@/lib/my-memberships";
+import { ORG_ROLES, type OrgRole } from "@/lib/permissions";
+import { createClient } from "@/lib/supabase/server";
 import { loadOrgContext } from "./org-context";
+import { OrgSwitcher } from "./org-switcher";
 import { orgNavItems } from "./shell-nav";
 
 // The dashboard shell (UI redesign): the sidebar on desktop, the header and tab bar on phone,
@@ -29,22 +32,36 @@ export default async function OrgLayout({
   const role = result.context.role;
   if (role === null) return children;
 
-  const [t, tRoles] = await Promise.all([getTranslations("Shell"), getTranslations("Dashboard.roles")]);
+  const supabase = await createClient();
+  const [t, tRoles, memberships, { data: platformAdmin }] = await Promise.all([
+    getTranslations("Shell"),
+    getTranslations("Dashboard.roles"),
+    loadMyMemberships(supabase, user.id),
+    supabase.rpc("is_platform_admin"),
+  ]);
 
+  // "/dashboard" goes straight to an organization, so this is where another one is reached: the
+  // name on top opens the person's other organizations. For almost everyone the list is empty
+  // and the name is only a name.
+  const roleName = (value: string) =>
+    (ORG_ROLES as readonly string[]).includes(value) ? tRoles(value as OrgRole) : "";
+  const others = memberships.flatMap((membership) =>
+    membership.organizations !== null && membership.organizations.slug !== org.slug
+      ? [
+          {
+            slug: membership.organizations.slug,
+            name: membership.organizations.name,
+            role: roleName(membership.role),
+          },
+        ]
+      : [],
+  );
   const brand = (
-    <Link
-      href="/dashboard"
-      aria-label={`${org.name}. ${t("allOrganizations")}`}
-      className="flex min-h-11 min-w-0 items-center gap-3 rounded-ui-sm focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
-    >
-      <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-ui-sm bg-accent font-display text-base font-bold text-white">
-        {org.name.trim().charAt(0).toUpperCase()}
-      </span>
-      <span className="min-w-0">
-        <span className="block truncate font-display text-base font-bold text-fg">{org.name}</span>
-        <span className="block truncate font-body text-xs text-fg-muted">{tRoles(role)}</span>
-      </span>
-    </Link>
+    <OrgSwitcher
+      label={t("switchOrganization")}
+      current={{ name: org.name, role: tRoles(role) }}
+      others={others}
+    />
   );
 
   return (
@@ -62,7 +79,7 @@ export default async function OrgLayout({
         team: t("team"),
         settings: t("settings"),
       })}
-      footer={<ShellFooter email={user.email} />}
+      footer={<ShellFooter email={user.email} moderation={platformAdmin === true} />}
       // Every page under the shell is Daylight (rollout step 4), so the content opts in here,
       // once, with the page background and the body font. On the shell's own content element,
       // so the room it leaves above the phone's tab bar is the page's color too. TEMPORARY like
