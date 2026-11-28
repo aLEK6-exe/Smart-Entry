@@ -1,7 +1,7 @@
 -- Tests for data retention (step 6.3; NFR-07): private.retention_window, public.retention_due_proofs,
--- public.retention_delete_proofs, public.apply_data_retention (their grants, what is due and what
--- is not, what "anonymized" leaves and takes, idempotence, the job's silence) and the pg_cron
--- schedule.
+-- public.retention_delete_proofs, public.preview_data_retention, public.apply_data_retention
+-- (their grants, what is due and what is not, a proof uploaded after the event, what
+-- "anonymized" leaves and takes, idempotence, the job's silence) and the pg_cron schedule.
 -- Run with:  npm run db:test   (npx supabase test db)
 -- Everything happens in one transaction that is rolled back at the end.
 --
@@ -14,15 +14,16 @@
 -- therefore looks at THIS FILE'S rows by id; the only whole-database figures asserted are the
 -- zeros of a second call, which hold whatever else is there.
 --
--- The spec is the header of supabase/migrations/20261219120000_data_retention.sql
--- (src/lib/data-retention-sql.test.ts pins the drift with the app).
+-- The spec is the headers of supabase/migrations/20261219120000_data_retention.sql and
+-- 20261220120000_data_retention_proofs.sql (src/lib/data-retention-sql.test.ts pins the drift
+-- with the app).
 --
 -- Not covered here (and why): removing the proof FILES (that is the Storage API's, done by the
 -- server: src/lib/data-retention.test.ts covers the order of the steps), and the cron's timing
 -- (the schedule's existence is checked).
 begin;
 create extension if not exists pgtap with schema extensions;
-select plan(32);
+select plan(39);
 
 -- ---------------------------------------------------------------------------
 -- Fixtures
@@ -35,6 +36,8 @@ select plan(32);
 -- One order on each (o1..o4), each with a line, a proof (p1..p4) and an IP. o3 also has an id
 -- number, a reject reason, holder names and a voided ticket with a void reason; o1 has a ticket
 -- too, to prove a ticket of a young order is left alone.
+-- Each proof was uploaded the day before its event ended, except p5: a SECOND proof on o1,
+-- uploaded 10 days ago, long after its event ended (a reopened order). It is not due.
 -- ---------------------------------------------------------------------------
 insert into public.organizations (id, name, slug) values
   ('00000000-0000-0000-0000-0000000d7000', 'DR Org', 'pgtap-dr-org');
@@ -69,11 +72,12 @@ insert into public.tickets (id, order_id, order_item_id, event_id, ticket_type_i
   ('00000000-0000-0000-0000-0000000d7503', '00000000-0000-0000-0000-0000000d7303', '00000000-0000-0000-0000-0000000d7403', '00000000-0000-0000-0000-0000000d7003', '00000000-0000-0000-0000-0000000d7103', 'Caro Tres', 1, 1, 'issued', null, null),
   ('00000000-0000-0000-0000-0000000d7504', '00000000-0000-0000-0000-0000000d7303', '00000000-0000-0000-0000-0000000d7403', '00000000-0000-0000-0000-0000000d7003', '00000000-0000-0000-0000-0000000d7103', 'Amiga de Caro', 1, 1, 'voided', now() - interval '26 months', 'Caro pidió anularla');
 
-insert into public.payment_proofs (id, order_id, event_id, storage_path, file_hash, mime_type, size_bytes) values
-  ('00000000-0000-0000-0000-0000000d7601', '00000000-0000-0000-0000-0000000d7301', '00000000-0000-0000-0000-0000000d7001', 'pgtap-dr-p1', repeat('d1', 32), 'image/png', 1111),
-  ('00000000-0000-0000-0000-0000000d7602', '00000000-0000-0000-0000-0000000d7302', '00000000-0000-0000-0000-0000000d7002', 'pgtap-dr-p2', repeat('d2', 32), 'image/png', 2222),
-  ('00000000-0000-0000-0000-0000000d7603', '00000000-0000-0000-0000-0000000d7303', '00000000-0000-0000-0000-0000000d7003', 'pgtap-dr-p3', repeat('d3', 32), 'image/png', 3333),
-  ('00000000-0000-0000-0000-0000000d7604', '00000000-0000-0000-0000-0000000d7304', '00000000-0000-0000-0000-0000000d7004', 'pgtap-dr-p4', repeat('d4', 32), 'image/png', 4444);
+insert into public.payment_proofs (id, order_id, event_id, storage_path, file_hash, mime_type, size_bytes, uploaded_at) values
+  ('00000000-0000-0000-0000-0000000d7601', '00000000-0000-0000-0000-0000000d7301', '00000000-0000-0000-0000-0000000d7001', 'pgtap-dr-p1', repeat('d1', 32), 'image/png', 1111, now() - interval '101 days'),
+  ('00000000-0000-0000-0000-0000000d7602', '00000000-0000-0000-0000-0000000d7302', '00000000-0000-0000-0000-0000000d7002', 'pgtap-dr-p2', repeat('d2', 32), 'image/png', 2222, now() - interval '81 days'),
+  ('00000000-0000-0000-0000-0000000d7603', '00000000-0000-0000-0000-0000000d7303', '00000000-0000-0000-0000-0000000d7003', 'pgtap-dr-p3', repeat('d3', 32), 'image/png', 3333, now() - interval '25 months 1 day'),
+  ('00000000-0000-0000-0000-0000000d7604', '00000000-0000-0000-0000-0000000d7304', '00000000-0000-0000-0000-0000000d7004', 'pgtap-dr-p4', repeat('d4', 32), 'image/png', 4444, now() - interval '1 day'),
+  ('00000000-0000-0000-0000-0000000d7605', '00000000-0000-0000-0000-0000000d7301', '00000000-0000-0000-0000-0000000d7001', 'pgtap-dr-p5', repeat('d5', 32), 'image/png', 5555, now() - interval '10 days');
 
 insert into public.order_link_attempts (buyer_ip, created_at) values
   ('pgtap-dr-old', now() - interval '100 days'),
@@ -92,7 +96,7 @@ select is(private.retention_window('order_data'), interval '24 months', 'the buy
 select is(private.retention_window('link_attempts'), interval '90 days', 'link attempts: 90 days');
 
 -- ---------------------------------------------------------------------------
--- Grants: only service_role (the secret-key client or pg_cron) may call the three doors
+-- Grants: only service_role (the secret-key client or pg_cron) may call the four doors
 -- ---------------------------------------------------------------------------
 set local role anon;
 select throws_ok($$select * from public.retention_due_proofs(10)$$, 42501, null,
@@ -101,6 +105,8 @@ select throws_ok($$select public.retention_delete_proofs('{}'::uuid[])$$, 42501,
   'anon cannot delete proof rows');
 select throws_ok($$select public.apply_data_retention()$$, 42501, null,
   'anon cannot run the retention job');
+select throws_ok($$select public.preview_data_retention()$$, 42501, null,
+  'anon cannot preview it either');
 reset role;
 
 set local role authenticated;
@@ -110,6 +116,8 @@ select throws_ok($$select public.retention_delete_proofs('{}'::uuid[])$$, 42501,
   'a signed-in organizer cannot delete proof rows');
 select throws_ok($$select public.apply_data_retention()$$, 42501, null,
   'a signed-in organizer cannot run the retention job');
+select throws_ok($$select public.preview_data_retention()$$, 42501, null,
+  'a signed-in organizer cannot preview it either');
 reset role;
 
 -- ---------------------------------------------------------------------------
@@ -125,10 +133,34 @@ select is(
     where proof_id in ('00000000-0000-0000-0000-0000000d7602', '00000000-0000-0000-0000-0000000d7604')),
   0::bigint,
   'not due: the proof of an event that ended 80 days ago, and of one that has not happened');
+select is(
+  (select count(*) from public.retention_due_proofs(1000)
+    where proof_id = '00000000-0000-0000-0000-0000000d7605'),
+  0::bigint,
+  'not due: a proof uploaded 10 days ago, although its event ended 100 days ago');
+select is(
+  (select row(proof_event, proof_order)::text from public.retention_due_proofs(1000)
+    where proof_id = '00000000-0000-0000-0000-0000000d7601'),
+  row('00000000-0000-0000-0000-0000000d7001'::uuid, '00000000-0000-0000-0000-0000000d7301'::uuid)::text,
+  'the list says which event and order each proof belongs to');
+select is(
+  (select proof_id from public.retention_due_proofs(1, 1)),
+  (select proof_id from public.retention_due_proofs(2, 0) offset 1),
+  'an offset of 1 steps past the first proof of the list');
 select is((select count(*) from public.retention_due_proofs(0)), 1::bigint,
   'a limit of 0 is read as 1');
 select is((select count(*) from public.retention_due_proofs(null)) >= 2, true,
   'a null limit is read as the default');
+
+-- ---------------------------------------------------------------------------
+-- The preview, before anything is deleted: it counts, and changes nothing
+-- ---------------------------------------------------------------------------
+select ok(
+  (public.preview_data_retention() ->> 'proofs_due')::bigint >= 2
+    and (public.preview_data_retention() ->> 'ips_to_clear')::bigint >= 2
+    and (public.preview_data_retention() ->> 'link_attempts_to_delete')::bigint >= 1
+    and (public.preview_data_retention() ->> 'orders_to_anonymize')::bigint >= 1,
+  'the preview counts what a run would touch (at least the rows of this file)');
 
 -- ---------------------------------------------------------------------------
 -- Proofs: deleting the rows
@@ -137,14 +169,15 @@ select is(
   public.retention_delete_proofs(array[
     '00000000-0000-0000-0000-0000000d7601',
     '00000000-0000-0000-0000-0000000d7602',
-    '00000000-0000-0000-0000-0000000d7604']::uuid[]),
+    '00000000-0000-0000-0000-0000000d7604',
+    '00000000-0000-0000-0000-0000000d7605']::uuid[]),
   1,
-  'asked for one due proof and two that are not: one row goes');
+  'asked for one due proof and three that are not: one row goes');
 select is(
   (select array_agg(storage_path order by storage_path) from public.payment_proofs
     where storage_path like 'pgtap-dr-%'),
-  array['pgtap-dr-p2', 'pgtap-dr-p3', 'pgtap-dr-p4'],
-  'the due one is gone; the two that were not due and the one not asked for stay');
+  array['pgtap-dr-p2', 'pgtap-dr-p3', 'pgtap-dr-p4', 'pgtap-dr-p5'],
+  'the due one is gone; the three that were not due (the late upload among them) and the one not asked for stay');
 select is(public.retention_delete_proofs(null), 0, 'a null list deletes nothing');
 select is(
   (select status::text from public.orders where id = '00000000-0000-0000-0000-0000000d7301'),
@@ -213,6 +246,11 @@ select is(
   public.apply_data_retention(),
   jsonb_build_object('ips_cleared', 0, 'link_attempts_deleted', 0, 'orders_anonymized', 0),
   'a second call does nothing');
+
+select is(
+  public.preview_data_retention() - 'proofs_due',
+  jsonb_build_object('ips_to_clear', 0, 'link_attempts_to_delete', 0, 'orders_to_anonymize', 0),
+  'after a run the preview has nothing left for the SQL part');
 
 select is(
   (select count(*)::text from public.audit_log), current_setting('dr.audit_before'),

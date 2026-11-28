@@ -14,6 +14,9 @@ import { ANONYMIZED_EMAIL, ANONYMIZED_TEXT, isUndeliverableAddress } from "./dat
 import { isEmailShape } from "./mail-message";
 
 const MIGRATION = "supabase/migrations/20261219120000_data_retention.sql";
+// The follow-up that replaced the proofs' doors: the list gained the order, the event and an
+// offset, the delete reads the same "due" rule, and a preview was added.
+const PROOFS_MIGRATION = "supabase/migrations/20261220120000_data_retention_proofs.sql";
 
 const read = (file: string): string =>
   readFileSync(resolve(process.cwd(), file), "utf8").replace(/\s+/g, " ");
@@ -34,9 +37,7 @@ describe("the data-retention migration", () => {
     expect(isUndeliverableAddress(ANONYMIZED_EMAIL)).toBe(true);
   });
 
-  it("has the three doors the endpoint calls, with the columns it reads", () => {
-    expect(sql).toContain("create function public.retention_due_proofs(p_limit integer default 200)");
-    expect(sql).toContain("returns table (proof_id uuid, proof_path text)");
+  it("has the job's door, with the keys the endpoint reads", () => {
     expect(sql).toContain("create function public.retention_delete_proofs(p_ids uuid[]) returns integer");
     expect(sql).toContain("create function public.apply_data_retention() returns jsonb");
     for (const key of ["ips_cleared", "link_attempts_deleted", "orders_anonymized"]) {
@@ -55,12 +56,44 @@ describe("the data-retention migration", () => {
     }
   });
 
-  it("re-checks that a proof is due before deleting its row", () => {
-    const dueChecks = sql.match(/e\.ends_at <= now\(\) - private\.retention_window\('proofs'\)/g) ?? [];
-    expect(dueChecks.length).toBe(2);
-  });
-
   it("schedules the job once a day under its fixed name", () => {
     expect(sql).toContain("'smartentry-data-retention', '17 6 * * *', $$select public.apply_data_retention()$$");
+  });
+});
+
+describe("the proofs follow-up migration", () => {
+  const sql = read(PROOFS_MIGRATION);
+
+  it("the list has the columns the endpoint reads, and takes an offset", () => {
+    expect(sql).toContain(
+      "create function public.retention_due_proofs(p_limit integer default 200, p_offset integer default 0)",
+    );
+    expect(sql).toContain("returns table (proof_id uuid, proof_event uuid, proof_order uuid, proof_path text)");
+    expect(sql).toContain("order by p.uploaded_at, p.id");
+  });
+
+  it("a proof is due only when the event's end AND its own upload are old enough", () => {
+    expect(sql).toContain(
+      "select greatest(p_event_ends_at, p_uploaded_at) <= now() - private.retention_window('proofs')",
+    );
+  });
+
+  it("the list, the delete and the preview all read that one rule", () => {
+    const uses = sql.match(/private\.proof_retention_due\(e\.ends_at, p\.uploaded_at\)/g) ?? [];
+    expect(uses.length).toBe(3);
+  });
+
+  it("the preview answers the four keys the endpoint reads", () => {
+    expect(sql).toContain("create function public.preview_data_retention() returns jsonb");
+    for (const key of ["proofs_due", "ips_to_clear", "link_attempts_to_delete", "orders_to_anonymize"]) {
+      expect(sql).toContain(`'${key}'`);
+    }
+  });
+
+  it("gives the new doors to service_role only", () => {
+    for (const signature of ["public.retention_due_proofs(integer, integer)", "public.preview_data_retention()"]) {
+      expect(sql).toContain(`revoke execute on function ${signature} from public, anon, authenticated`);
+      expect(sql).toContain(`grant execute on function ${signature} to service_role`);
+    }
   });
 });
