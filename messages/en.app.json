@@ -1307,5 +1307,12 @@
     "noRate": "—",
     "total": "Total {currency}",
     "totalEvents": "{count, plural, one {# event} other {# events}}"
+  },
+  "NotFound": {
+    "code": "Error 404",
+    "title": "We couldn't find this page",
+    "body": "The link may be mistyped, or the page may no longer exist. Check the address or go back to the home page.",
+    "home": "Go to the home page",
+    "dashboard": "Go to my dashboard"
   }
 }

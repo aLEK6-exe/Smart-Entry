@@ -16,6 +16,11 @@ const nextConfig: NextConfig = {
     // (found in node_modules/next/dist/docs, the proxyClientMaxBodySize page). The proof upload is
     // the one body the default cap would cut, so it rises with the action limit, to the same value.
     proxyClientMaxBodySize: "12mb",
+    // Turns on src/app/global-not-found.tsx: the page for an address that matches no route. The
+    // root layout sits under app/[locale], so a plain app/not-found.tsx has no layout to be drawn
+    // in, and without this flag such an address gets Next's built-in page (no stylesheet, no
+    // theme, English only). The not-found.md page of node_modules/next/dist/docs describes it.
+    globalNotFound: true,
   },
 };
 

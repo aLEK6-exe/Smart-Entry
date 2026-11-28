@@ -257,9 +257,16 @@ describe("Daylight themes", () => {
 describe("fonts and the scanner (decisions d and h of step 1.13)", () => {
   const files = sourceFiles(join(ROOT, "src"));
 
-  it("next/font is imported in exactly one file: the locale layout", () => {
-    const users = files.filter((file) => readFileSync(file, "utf8").includes("next/font")).map(posix);
-    expect(users).toEqual(["src/app/[locale]/layout.tsx"]);
+  // The fonts are declared in one file, and only the two documents that wear them read it: the
+  // locale layout, and the global 404 page, which skips every layout and is a document of its own.
+  it("next/font is imported in exactly one file, read by the locale layout and the global 404", () => {
+    const declared = files.filter((file) => readFileSync(file, "utf8").includes("next/font")).map(posix);
+    expect(declared).toEqual(["src/app/fonts.ts"]);
+    const users = files
+      .filter((file) => /from "(?:\.\.?|@\/app)\/fonts"/.test(readFileSync(file, "utf8")))
+      .map(posix)
+      .sort();
+    expect(users).toEqual(["src/app/[locale]/layout.tsx", "src/app/global-not-found.tsx"]);
   });
 
   it("the scanner loads no font and imports nothing from the new components", () => {

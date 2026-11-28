@@ -25,6 +25,24 @@ export function readThemeOnServer(): ThemeChoice {
   return "system";
 }
 
+/**
+ * Does what the script in the layout does, for a page where that script never runs: a document
+ * React builds in the browser (see apply-stored-theme.tsx). Puts a stored choice on <html> and
+ * tells the toggles. With no stored choice, or the attribute already right, it does nothing.
+ */
+export function applyStoredTheme(): void {
+  let stored: string | null;
+  try {
+    stored = window.localStorage.getItem(THEME_STORAGE_KEY);
+  } catch {
+    return; // localStorage refused: keep following the device.
+  }
+  const choice = parseThemeChoice(stored);
+  if (choice === "system" || choice === readTheme()) return;
+  document.documentElement.setAttribute("data-theme", choice);
+  window.dispatchEvent(new Event(CHANGE_EVENT));
+}
+
 export function storeTheme(choice: ThemeChoice): void {
   try {
     if (choice === "system") window.localStorage.removeItem(THEME_STORAGE_KEY);

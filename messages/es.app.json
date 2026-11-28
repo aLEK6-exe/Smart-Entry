@@ -1307,5 +1307,12 @@
     "noRate": "—",
     "total": "Total {currency}",
     "totalEvents": "{count, plural, one {# evento} other {# eventos}}"
+  },
+  "NotFound": {
+    "code": "Error 404",
+    "title": "No encontramos esta página",
+    "body": "Puede que el enlace esté mal escrito o que la página ya no exista. Revisá la dirección o volvé al inicio.",
+    "home": "Ir al inicio",
+    "dashboard": "Ir a mi panel"
   }
 }
