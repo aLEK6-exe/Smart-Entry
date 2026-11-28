@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { BuyerShell } from "@/components/buyer-shell";
+import { SiteShell } from "@/components/site-shell";
 import { Surface } from "@/components/ui/surface";
 import { ResendForm } from "./resend-form";
 
@@ -31,12 +31,12 @@ export default async function ResendPage({ params }: PageProps) {
   const t = await getTranslations("Resend");
 
   return (
-    <BuyerShell>
+    <SiteShell>
       <Surface className="flex flex-col gap-3">
         <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
         <p className="font-body text-sm text-fg-muted">{t("intro")}</p>
         <ResendForm />
       </Surface>
-    </BuyerShell>
+    </SiteShell>
   );
 }

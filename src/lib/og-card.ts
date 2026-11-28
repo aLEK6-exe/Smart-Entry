@@ -27,14 +27,17 @@ export const CARD_MAX_COVER_BYTES = 1_572_864;
 export const CARD_COVER_TIMEOUT_MS = 2_500;
 
 /**
- * The palette, straight from the tokens of 1.13 (`src/app/globals.css`). The names are the card's,
- * the values are the design's: the test compares each one with its token, so the card cannot drift
- * into its own look.
+ * The palette. The card was not part of the Daylight redesign: it still wears the dark violet
+ * look the pages had before it.
+ *
+ * Six of the colours are tokens of `src/app/globals.css` (its values outside `.theme-app`), and
+ * the test compares each with its token. The other three, `CARD_OWN_COLORS`, belonged to the page
+ * background that Daylight retired: they are written only here now, and the card owns them.
  */
 export const CARD_COLORS = {
-  /** `--atmosphere-edge`: the page background, and the card's base. */
+  /** The card's own: the deep violet base. */
   edge: "#270c43",
-  /** `--atmosphere-center`: the lighter violet of the atmosphere. */
+  /** The card's own: the lighter violet in the middle of the base. */
   centre: "#3b1669",
   /** `--color-surface-1`: the darkest surface, used for the scrim that makes text readable. */
   surface: "#0e0817",
@@ -47,9 +50,12 @@ export const CARD_COLORS = {
   /** `--accent` and `--accent-2`: the gradient of an event with no cover. */
   accent: "#7c3aed",
   accent2: "#db2777",
-  /** `--atmosphere-glow`: the small cyan mark beside the product name. */
+  /** The card's own: the small cyan mark beside the product name. */
   glow: "#00ece4",
 } as const;
+
+/** The colours that are no token: written here and nowhere else. */
+export const CARD_OWN_COLORS = ["edge", "centre", "glow"] as const satisfies readonly (keyof typeof CARD_COLORS)[];
 
 /** How many characters each line of the card may have before it is cut. */
 export const CARD_MAX_CHARS = { title: 64, details: 64, when: 56, place: 40, organizer: 30 } as const;

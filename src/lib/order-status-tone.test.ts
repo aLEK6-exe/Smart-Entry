@@ -3,7 +3,7 @@ import { ORDER_STATUSES } from "./order-status";
 import { orderStatusTone } from "./order-status-tone";
 
 describe("orderStatusTone", () => {
-  it("gives every status a Daylight tone, and none the legacy cyan", () => {
+  it("gives every status a Daylight tone", () => {
     expect(ORDER_STATUSES.map((status) => orderStatusTone(status))).toEqual([
       "info",
       "warning",

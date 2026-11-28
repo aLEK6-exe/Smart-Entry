@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { BuyerShell } from "@/components/buyer-shell";
+import { SiteShell } from "@/components/site-shell";
 import { APP_NAME } from "@/lib/constants";
 import { eventSaleState, lowestPriceMinor, publicPriceFromText } from "@/lib/public-event";
 import { eventSummaryLine } from "@/lib/event-when";
@@ -16,7 +16,7 @@ import { ShareButton } from "./share-button";
 import { TicketTypeCard } from "./ticket-type-card";
 
 // The public event page (step 1.14, Part 3). Its frame (the bar with the theme toggle, the one
-// column, the Daylight scope) is BuyerShell's, shared with every page a buyer opens.
+// column, the Daylight scope) is SiteShell's, shared with every page a buyer opens.
 //
 // It is a SERVER component that reads through `get_public_event` (Part 2) with the anonymous client:
 // no session, no table access, one round trip. Mobile first, because the link is pasted into WhatsApp
@@ -63,10 +63,10 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
 
   if (result.status === "error") {
     return (
-      <BuyerShell centered>
+      <SiteShell centered>
         <h1 className="font-display text-2xl font-bold text-balance">{t("loadFailedTitle")}</h1>
         <p className="max-w-sm font-body text-sm text-fg-muted">{t("loadFailed")}</p>
-      </BuyerShell>
+      </SiteShell>
     );
   }
   if (result.status === "not_found") notFound();
@@ -89,7 +89,7 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
 
   return (
     // flush: the cover runs to the edges of a phone, right under the bar.
-    <BuyerShell gap={8} flush>
+    <SiteShell gap={8} flush>
       {/* No price when the event cannot be sold: a "from" amount on a cancelled event is an offer
           that does not exist. */}
       <EventHero
@@ -154,6 +154,6 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
       <footer className="border-t border-line pt-4 font-body text-sm text-fg-muted">
         {t("poweredBy", { app: APP_NAME })}
       </footer>
-    </BuyerShell>
+    </SiteShell>
   );
 }

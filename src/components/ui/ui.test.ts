@@ -95,8 +95,6 @@ describe("Button", () => {
     );
     expect(new Set(looks).size).toBe(4);
     expect(looks[0]).toContain("bg-accent");
-    expect(looks[0]).not.toContain("gradient-accent");
-    expect(looks[0]).not.toContain("glow-accent");
     expect(looks[3]).toContain("bg-danger");
   });
 
@@ -208,11 +206,11 @@ describe("Surface, Badge, Skeleton", () => {
     expect(html(h(Surface))).toContain("elevation-card");
   });
 
-  it("Badge: eight tones, none of them a scanner color", () => {
-    const tones = (["neutral", "accent", "soft", "success", "warning", "danger", "info", "cyan"] as const).map(
-      (tone) => html(h(Badge, { tone }, "x")),
+  it("Badge: seven tones, none of them a scanner color", () => {
+    const tones = (["neutral", "accent", "soft", "success", "warning", "danger", "info"] as const).map((tone) =>
+      html(h(Badge, { tone }, "x")),
     );
-    expect(new Set(tones).size).toBe(8);
+    expect(new Set(tones).size).toBe(7);
     for (const markup of tones) {
       expect(markup).not.toContain("scan-");
     }
@@ -224,7 +222,7 @@ describe("Surface, Badge, Skeleton", () => {
       expect(borderColors(html(h(Badge, { tone }, "x")))).toEqual(["border-transparent"]);
       expect(borderColors(html(h(Badge, { tone, outlined: true }, "x")))).toEqual([`border-${tone}`]);
     }
-    for (const tone of ["neutral", "accent", "soft", "cyan"] as const) {
+    for (const tone of ["neutral", "accent", "soft"] as const) {
       expect(borderColors(html(h(Badge, { tone }, "x")))).toHaveLength(1);
       expect(borderColors(html(h(Badge, { tone, outlined: true }, "x")))).toHaveLength(1);
     }
@@ -377,13 +375,6 @@ describe("contrast of what the components put together (NFR-11)", () => {
       }
     });
   }
-
-  it("the cyan badge is for unmigrated pages only: it reads on the legacy surface", () => {
-    expect(html(h(Badge, { tone: "cyan" }, "x"))).toContain("bg-surface-1");
-    expect(
-      contrastRatio(tokenColor(HEX, "--color-neon-cyan"), tokenColor(HEX, "--color-surface-1")),
-    ).toBeGreaterThanOrEqual(AA_TEXT);
-  });
 });
 
 describe("Tailwind compiles every class the components render", () => {
@@ -396,7 +387,7 @@ describe("Tailwind compiles every class the components render", () => {
       ...([1, 2, 3] as const).flatMap((level) =>
         (["sm", "md", "lg"] as const).map((radius) => html(h(Surface, { level, radius }))),
       ),
-      ...(["neutral", "accent", "soft", "success", "warning", "danger", "info", "cyan"] as const).flatMap((tone) => [
+      ...(["neutral", "accent", "soft", "success", "warning", "danger", "info"] as const).flatMap((tone) => [
         html(h(Badge, { tone }, "x")),
         html(h(Badge, { tone, outlined: true }, "x")),
       ]),

@@ -46,7 +46,7 @@ export function ReplayDemo() {
         <Reveal as="ul" className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {CARDS.map((name, index) => (
             <li key={name}>
-              <Surface level={2} className="space-y-1">
+              <Surface level={2} className="flex flex-col gap-1">
                 <p className="font-display text-lg font-semibold">{name}</p>
                 <p className="text-sm text-fg-muted">Card {index + 1}</p>
               </Surface>

@@ -92,7 +92,9 @@ export function Icon({ name, className }: { name: IconName; className?: string }
       strokeWidth="2"
       strokeLinecap="round"
       strokeLinejoin="round"
-      className={cx("size-5 shrink-0", className)}
+      // 20 px unless the caller names a size: two size classes on one element would leave the
+      // winner to the order of the stylesheet.
+      className={cx(!/(?:^|\s)size-/.test(className ?? "") && "size-5", "shrink-0", className)}
     >
       {PATHS[name].map((d) => (
         <path key={d} d={d} />

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { BuyerShell } from "@/components/buyer-shell";
+import { SiteShell } from "@/components/site-shell";
 import { CopyRow } from "@/components/copy-row";
 import { ProofUpload } from "@/components/proof-upload";
 import { Badge } from "@/components/ui/badge";
@@ -202,14 +202,14 @@ export default async function OrderStatusPage({ params }: PageProps) {
   // A read that failed is not a page that does not exist: the token is fine, the database hiccuped.
   if (error !== null) {
     return (
-      <BuyerShell>
+      <SiteShell>
         <Surface className="flex flex-col gap-2">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
           <p role="alert" className="font-body text-sm font-medium text-danger">
             {t("readError")}
           </p>
         </Surface>
-      </BuyerShell>
+      </SiteShell>
     );
   }
 
@@ -294,7 +294,7 @@ export default async function OrderStatusPage({ params }: PageProps) {
       : null;
 
   return (
-    <BuyerShell>
+    <SiteShell>
       <Surface className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
@@ -423,6 +423,6 @@ export default async function OrderStatusPage({ params }: PageProps) {
           the review runs, the re-upload after a rejection — ORD-05's second half. The page around
           it refreshes on success, so the status the buyer just moved is the one they see. */}
       {holding && <ProofUpload orderId={order.id} eventId={order.eventId} orderToken={token} refreshOnUpload />}
-    </BuyerShell>
+    </SiteShell>
   );
 }

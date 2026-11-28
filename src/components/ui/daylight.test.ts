@@ -96,6 +96,15 @@ describe("Icon", () => {
     expect(html(h(Icon, { name: "plus", className: "size-10" }))).toContain("size-10");
   });
 
+  it("is 20 px unless the caller names a size, and never carries two sizes", () => {
+    expect(classesOf(html(h(Icon, { name: "plus" })))).toContain("size-5");
+    const sized = classesOf(html(h(Icon, { name: "plus", className: "mt-0.5 size-10" })));
+    expect(sized).toContain("size-10");
+    expect(sized).not.toContain("size-5");
+    // A class that only contains the word is not a size.
+    expect(classesOf(html(h(Icon, { name: "plus", className: "resize-none" })))).toContain("size-5");
+  });
+
   it("Tailwind compiles its classes", async () => {
     expect(await missingClasses(html(h(Icon, { name: "plus", className: "size-10 mt-0.5" })))).toEqual([]);
   });

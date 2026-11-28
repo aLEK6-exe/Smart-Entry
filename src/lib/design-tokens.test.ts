@@ -95,14 +95,8 @@ describe("design tokens (globals.css)", () => {
     expect(HEX_TOKENS.get("--foreground")).toBe("#ededed");
   });
 
-  it("text and muted text pass AA on the three surfaces and on both ends of the atmosphere", () => {
-    const backgrounds = [
-      "--color-surface-1",
-      "--color-surface-2",
-      "--color-surface-3",
-      "--atmosphere-center",
-      "--atmosphere-edge",
-    ];
+  it("text and muted text pass AA on the three surfaces", () => {
+    const backgrounds = ["--color-surface-1", "--color-surface-2", "--color-surface-3"];
     for (const text of ["--color-fg", "--color-fg-muted"]) {
       for (const background of backgrounds) {
         expect(contrastRatio(color(text), color(background)), `${text} on ${background}`).toBeGreaterThanOrEqual(AA_TEXT);
@@ -110,7 +104,7 @@ describe("design tokens (globals.css)", () => {
     }
   });
 
-  it("white text passes AA on both accents and on the middle of the gradient", () => {
+  it("white text passes AA on both accents and on the mix of the two", () => {
     const accent = color("--accent");
     const accent2 = color("--accent-2");
     expect(contrastRatio(WHITE, accent)).toBeGreaterThanOrEqual(AA_TEXT);
@@ -118,9 +112,8 @@ describe("design tokens (globals.css)", () => {
     expect(contrastRatio(WHITE, mixRgb(accent, accent2, 0.5))).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
-  it("neon cyan and danger read as text on the three surfaces; dark text reads on a danger fill", () => {
+  it("danger reads as text on the three surfaces; dark text reads on a danger fill", () => {
     for (const surface of ["--color-surface-1", "--color-surface-2", "--color-surface-3"]) {
-      expect(contrastRatio(color("--color-neon-cyan"), color(surface))).toBeGreaterThanOrEqual(AA_TEXT);
       expect(contrastRatio(color("--color-danger"), color(surface))).toBeGreaterThanOrEqual(AA_TEXT);
     }
     expect(contrastRatio(color("--color-surface-1"), color("--color-danger"))).toBeGreaterThanOrEqual(AA_TEXT);
@@ -148,7 +141,7 @@ describe("design tokens (globals.css)", () => {
     }
   });
 
-  it("motion: interactions at most 300 ms, ambient at least 9 s", () => {
+  it("motion: interactions at most 300 ms, the slow loop at least 9 s", () => {
     expect(TIME_TOKENS.get("--motion-press")).toBeLessThanOrEqual(300);
     expect(TIME_TOKENS.get("--motion-ui")).toBeLessThanOrEqual(300);
     expect(TIME_TOKENS.get("--motion-ambient")).toBeGreaterThanOrEqual(9000);

@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { setRequestLocale } from "next-intl/server";
+import { SiteShell } from "@/components/site-shell";
+import { Surface } from "@/components/ui/surface";
 import { redirect } from "@/i18n/navigation";
 import { invitePath } from "@/lib/invitations";
 import { createClient } from "@/lib/supabase/server";
@@ -35,10 +37,12 @@ export default async function InvitePage({
   // Opening the link never joins anyone. Link previews (WhatsApp, email scanners) fetch pages
   // too, and would otherwise use up the invitation. Joining happens only on the button press.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-8 p-6">
-      <AcceptForm token={token} email={user.email ?? ""} />
+    <SiteShell width="md" middle>
+      <Surface>
+        <AcceptForm token={token} email={user.email ?? ""} />
+      </Surface>
       {/* SCN-17: the install guide, closed by default (see the component's header). */}
       <ScanGuideSection locale={locale} />
-    </main>
+    </SiteShell>
   );
 }

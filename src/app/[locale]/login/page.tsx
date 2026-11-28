@@ -1,4 +1,6 @@
 import { setRequestLocale } from "next-intl/server";
+import { SiteShell } from "@/components/site-shell";
+import { Surface } from "@/components/ui/surface";
 import { redirect } from "@/i18n/navigation";
 import { safeNextPath } from "@/lib/invitations";
 import { createClient } from "@/lib/supabase/server";
@@ -29,9 +31,12 @@ export default async function LoginPage({
     redirect({ href: next, locale });
   }
 
+  // One card in the middle of the screen: there is nothing else to do on this page.
   return (
-    <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center p-6">
-      <LoginForm next={next} />
-    </main>
+    <SiteShell width="md" middle>
+      <Surface>
+        <LoginForm next={next} />
+      </Surface>
+    </SiteShell>
   );
 }

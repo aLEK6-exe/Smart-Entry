@@ -3,8 +3,6 @@
 // "admitted / denied / warning" at the door and nowhere else).
 //   neutral: quiet. accent: the solid accent fill (follows an overridden --accent). soft: the
 //   tinted accent. success, warning, danger, info: status text on its own tinted fill.
-//   cyan: the retired look only (no page uses it since the buyer pages moved to Daylight); it
-//   is deleted with the rest of that look once the agenda, the last page wearing it, is migrated.
 //
 // outlined: a line in the badge's own color. For a badge that sits on a fill of its own tint
 // (a highlighted table row, an alert card), where the fill alone would not set it apart.
@@ -12,7 +10,7 @@
 import type { ComponentPropsWithRef } from "react";
 import { cx } from "./cx";
 
-export type BadgeTone = "neutral" | "accent" | "soft" | "success" | "warning" | "danger" | "info" | "cyan";
+export type BadgeTone = "neutral" | "accent" | "soft" | "success" | "warning" | "danger" | "info";
 
 // The fill and text, the border at rest, and the border when outlined. Kept apart so exactly one
 // border color is ever on the element (two would be decided by the order of the stylesheet).
@@ -25,7 +23,6 @@ const TONES: Record<BadgeTone, { fill: string; border: string; outline: string }
   warning: { fill: "bg-warning-soft text-warning", border: "border-transparent", outline: "border-warning" },
   danger: { fill: "bg-danger-soft text-danger", border: "border-transparent", outline: "border-danger" },
   info: { fill: "bg-info-soft text-info", border: "border-transparent", outline: "border-info" },
-  cyan: { fill: "bg-surface-1 text-neon-cyan", border: "border-neon-cyan", outline: "border-neon-cyan" },
 };
 
 export type BadgeProps = Omit<ComponentPropsWithRef<"span">, "children"> & {

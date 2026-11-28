@@ -2,13 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button } from "@/components/ui/button";
+import { Field, Input } from "@/components/ui/field";
 import { requestCode, verifyCode } from "./actions";
 import type { SendState, VerifyState } from "./types";
-
-const input =
-  "w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-base outline-none focus:border-violet-400";
-const button =
-  "w-full rounded-xl bg-violet-600 px-4 py-3 text-base font-semibold disabled:opacity-60";
 
 const IDLE_SEND: SendState = { status: "idle" };
 const IDLE_VERIFY: VerifyState = { status: "idle" };
@@ -20,68 +18,69 @@ function LoginFlow({ next, onReset }: { next: string; onReset: () => void }) {
 
   if (sendState.status === "sent") {
     return (
-      <form action={verifyAction} className="flex flex-col gap-4">
+      <form action={verifyAction} className="flex flex-col gap-5">
         <div>
-          <h1 className="text-2xl font-bold">{t("codeTitle")}</h1>
-          <p className="mt-2 opacity-80">{t("codeBody", { email: sendState.email })}</p>
+          <h1 className="font-display text-2xl font-bold text-balance text-fg">{t("codeTitle")}</h1>
+          <p className="mt-2 font-body text-sm text-fg-muted">{t("codeBody", { email: sendState.email })}</p>
         </div>
         <input type="hidden" name="email" value={sendState.email} />
         <input type="hidden" name="next" value={next} />
-        <label className="flex flex-col gap-2 text-sm">
-          <span className="opacity-70">{t("codeLabel")}</span>
-          <input
-            name="token"
-            inputMode="numeric"
-            autoComplete="one-time-code"
-            pattern="[0-9 ]*"
-            maxLength={12}
-            required
-            autoFocus
-            className={`${input} text-center text-2xl tracking-[0.4em]`}
-          />
-        </label>
+        <Field label={t("codeLabel")} required>
+          {(control) => (
+            <Input
+              {...control}
+              name="token"
+              inputMode="numeric"
+              autoComplete="one-time-code"
+              pattern="[0-9 ]*"
+              maxLength={12}
+              autoFocus
+              className="text-center text-2xl tracking-[0.4em] tabular-nums"
+            />
+          )}
+        </Field>
         {verifyState.status === "error" && (
-          <p role="alert" className="text-sm text-amber-300">
+          <Banner tone="danger" role="alert">
             {t(`errors.${verifyState.error}`)}
-          </p>
+          </Banner>
         )}
-        <button type="submit" disabled={verifying} className={button}>
-          {verifying ? t("verifying") : t("verify")}
-        </button>
-        <button type="button" onClick={onReset} className="text-sm underline opacity-70">
+        <Button type="submit" loading={verifying} className="w-full">
+          {t("verify")}
+        </Button>
+        <Button variant="ghost" onClick={onReset} className="w-full">
           {t("useAnotherEmail")}
-        </button>
+        </Button>
       </form>
     );
   }
 
   return (
-    <form action={sendAction} className="flex flex-col gap-4">
+    <form action={sendAction} className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <p className="mt-2 opacity-80">{t("subtitle")}</p>
+        <h1 className="font-display text-2xl font-bold text-balance text-fg">{t("title")}</h1>
+        <p className="mt-2 font-body text-sm text-fg-muted">{t("subtitle")}</p>
       </div>
-      <label className="flex flex-col gap-2 text-sm">
-        <span className="opacity-70">{t("emailLabel")}</span>
-        <input
-          name="email"
-          type="email"
-          inputMode="email"
-          autoComplete="email"
-          defaultValue={sendState.status === "error" ? sendState.email : ""}
-          required
-          autoFocus
-          className={input}
-        />
-      </label>
+      <Field label={t("emailLabel")} required>
+        {(control) => (
+          <Input
+            {...control}
+            name="email"
+            type="email"
+            inputMode="email"
+            autoComplete="email"
+            defaultValue={sendState.status === "error" ? sendState.email : ""}
+            autoFocus
+          />
+        )}
+      </Field>
       {sendState.status === "error" && (
-        <p role="alert" className="text-sm text-amber-300">
+        <Banner tone="danger" role="alert">
           {t(`errors.${sendState.error}`)}
-        </p>
+        </Banner>
       )}
-      <button type="submit" disabled={sending} className={button}>
-        {sending ? t("sending") : t("send")}
-      </button>
+      <Button type="submit" loading={sending} className="w-full">
+        {t("send")}
+      </Button>
     </form>
   );
 }

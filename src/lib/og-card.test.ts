@@ -5,6 +5,7 @@ import { readHexTokens } from "./design-tokens";
 import {
   CARD_COLORS,
   CARD_MAX_CHARS,
+  CARD_OWN_COLORS,
   CARD_SIZE,
   cardText,
   clampText,
@@ -16,23 +17,30 @@ const CSS = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
 const TOKENS = readHexTokens(CSS);
 
 describe("the card's palette", () => {
-  it("is the palette of 1.13 and not a copy of it", () => {
-    const expected: Record<keyof typeof CARD_COLORS, string> = {
-      edge: "--atmosphere-edge",
-      centre: "--atmosphere-center",
+  type OwnColor = (typeof CARD_OWN_COLORS)[number];
+
+  it("takes every colour that is a token from globals.css, and not from a copy of it", () => {
+    const expected: Record<Exclude<keyof typeof CARD_COLORS, OwnColor>, string> = {
       surface: "--color-surface-1",
       fg: "--color-fg",
       muted: "--color-fg-muted",
       line: "--color-line",
       accent: "--accent",
       accent2: "--accent-2",
-      glow: "--atmosphere-glow",
     };
     for (const [key, token] of Object.entries(expected)) {
       const value = TOKENS.get(token);
       expect(value, `${token} is not in globals.css`).toBeDefined();
       expect(CARD_COLORS[key as keyof typeof CARD_COLORS], `${key} drifted from ${token}`).toBe(value);
     }
+  });
+
+  it("owns three colours of the retired page background, which are no longer in globals.css", () => {
+    expect([...CARD_OWN_COLORS].sort()).toEqual(["centre", "edge", "glow"]);
+    for (const key of CARD_OWN_COLORS) {
+      expect(CARD_COLORS[key]).toMatch(/^#[0-9a-f]{6}$/);
+    }
+    expect(CSS).not.toMatch(/--atmosphere-|neon-cyan/);
   });
 
   it("is a size WhatsApp accepts without shrinking anything", () => {

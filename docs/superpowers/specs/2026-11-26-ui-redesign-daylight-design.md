@@ -2,7 +2,7 @@
 
 Date: 2026-11-26
 
-> **Status (2026-11-27):** Steps 1 to 5 are on `main`. The rollout resumed on 2026-11-27; the next step is step 6, which also deletes the retired look (the agenda still wears it, so step 5 could not). See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
+> **Status (2026-11-27):** Steps 1 to 5 are on `main`, and step 6 is built and checked. Step 6 also deleted the retired look of section 1.3 (the agenda still wore it, so step 5 could not). The next step is step 7, platform admin. See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
 Branch: `ui-redesign` (starts from checkpoint commit `908f086` on `main`)
 Companion spec: `2026-11-26-org-wide-pages-design.md` (the four organization-level pages)
 
@@ -120,8 +120,8 @@ Other tokens:
 - `--color-neon-cyan`. The focus ring uses `--accent-text`; the small progress bars that used
   cyan use `--accent`.
 
-Each is deleted only when no file uses it any more, which the rollout below reaches at the end of
-the buyer pages.
+Each is deleted only when no file uses it any more, which the rollout below reached at the end of
+the public pages (step 6): the agenda was the last page wearing them.
 
 ### 1.4 Fonts
 
@@ -269,8 +269,8 @@ Each step ends with `npm run check` passing and a visual check in both themes at
    stops here for the owner's review in the browser.
 3. **Organization-wide pages**: the companion spec.
 4. **Organizer pages**.
-5. **Buyer pages**. The retired utilities and `AmbientGlow` are deleted here.
-6. **Public pages**.
+5. **Buyer pages**.
+6. **Public pages**. The retired utilities and `AmbientGlow` are deleted here.
 7. **Platform admin**.
 8. **Scanner**, including the end-to-end offline test.
 9. **Emails**.

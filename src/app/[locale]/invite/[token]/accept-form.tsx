@@ -2,12 +2,11 @@
 
 import { useTranslations } from "next-intl";
 import { useActionState } from "react";
+import { Banner } from "@/components/ui/banner";
+import { Button, buttonClasses } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 import { acceptInvitation, switchAccount } from "./actions";
 import type { AcceptState } from "./types";
-
-const primary =
-  "block w-full rounded-xl bg-violet-600 px-4 py-3 text-center text-base font-semibold disabled:opacity-60";
 
 const IDLE: AcceptState = { status: "idle" };
 
@@ -22,43 +21,42 @@ export function AcceptForm({ token, email }: { token: string; email: string }) {
   const wrongAccount = error === "email_mismatch";
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <div>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-        <p className="mt-2 break-all text-sm opacity-70">{t("signedInAs", { email })}</p>
-        {error === null && <p className="mt-4 opacity-80">{t("body")}</p>}
+        <h1 className="font-display text-2xl font-bold text-balance text-fg">{t("title")}</h1>
+        <p className="mt-2 font-body text-sm break-all text-fg-muted">{t("signedInAs", { email })}</p>
+        {error === null && <p className="mt-4 font-body text-base text-fg">{t("body")}</p>}
       </div>
 
       {error !== null && (
-        <p role="alert" className="text-amber-300">
+        <Banner tone="danger" role="alert">
           {t(`errors.${error}`)}
-        </p>
+        </Banner>
       )}
 
       {canAccept && (
         <form action={action}>
           <input type="hidden" name="token" value={token} />
-          <button type="submit" disabled={pending} className={primary}>
-            {pending ? t("accepting") : t("accept")}
-          </button>
+          <Button type="submit" loading={pending} className="w-full">
+            {t("accept")}
+          </Button>
         </form>
       )}
 
       {!canAccept && !wrongAccount && (
-        <Link href="/dashboard" className={primary}>
+        <Link href="/dashboard" className={buttonClasses("primary", "w-full")}>
           {t("goToDashboard")}
         </Link>
       )}
 
+      {/* With the wrong account, switching is the one thing left to do, so it is the main
+          button; otherwise it is the quiet way out under the accept button. */}
       {(canAccept || wrongAccount) && (
         <form action={switchAccount}>
           <input type="hidden" name="token" value={token} />
-          <button
-            type="submit"
-            className={wrongAccount ? primary : "w-full text-center text-sm underline opacity-70"}
-          >
+          <Button type="submit" variant={wrongAccount ? "primary" : "ghost"} className="w-full">
             {t("switchAccount")}
-          </button>
+          </Button>
         </form>
       )}
     </div>

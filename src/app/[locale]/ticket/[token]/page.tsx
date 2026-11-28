@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { BuyerShell } from "@/components/buyer-shell";
+import { SiteShell } from "@/components/site-shell";
 import { KeepAwake } from "@/components/keep-awake";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
@@ -81,14 +81,14 @@ export default async function TicketPage({ params }: PageProps) {
   // A read that failed is not a page that does not exist: the token is fine, the database hiccuped.
   if (error !== null) {
     return (
-      <BuyerShell>
+      <SiteShell>
         <Surface className="flex flex-col gap-2">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
           <p role="alert" className="font-body text-sm font-medium text-danger">
             {t("readError")}
           </p>
         </Surface>
-      </BuyerShell>
+      </SiteShell>
     );
   }
 
@@ -133,7 +133,7 @@ export default async function TicketPage({ params }: PageProps) {
   const left = Math.max(0, view.entries - view.entriesUsed);
 
   return (
-    <BuyerShell>
+    <SiteShell>
       <KeepAwake />
 
       <Surface className="flex flex-col gap-2">
@@ -243,6 +243,6 @@ export default async function TicketPage({ params }: PageProps) {
           {t("orderLink")}
         </LocaleLink>
       )}
-    </BuyerShell>
+    </SiteShell>
   );
 }

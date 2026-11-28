@@ -34,8 +34,9 @@ import { loadPublicEvent } from "./load-event";
 // (`coverFileKind`, the same reader the upload uses). Anything else — a slow bucket, a 404, a
 // 6 MiB photo — falls back to the gradient. A card is worth more than a correct picture.
 //
-// THE LOOK is 1.13's: the atmosphere violet, the accent gradient when there is no photo, and the
-// surface colour for the body. The one thing it cannot use is the display font: Next's font loader
+// THE LOOK is the dark violet one the pages had before the Daylight redesign (the card was left
+// as it was: see `CARD_COLORS`): the violet base, the accent gradient when there is no photo, and
+// the surface colour for the body. The one thing it cannot use is the display font: Next's font loader
 // downloads Bricolage Grotesque at build time into `.next`, which is not a path a request can read,
 // so the card is drawn in the font `next/og` ships (Geist Regular, one weight). Hierarchy comes from
 // SIZE and COLOUR instead of weight. (The word for that loader is deliberately not written here:

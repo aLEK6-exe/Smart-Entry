@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import Image from "next/image";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import type { CSSProperties } from "react";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
+import { SiteShell } from "@/components/site-shell";
+import { Banner } from "@/components/ui/banner";
 import { Button, buttonClasses } from "@/components/ui/button";
+import { EmptyState } from "@/components/ui/empty-state";
 import { Field, Input } from "@/components/ui/field";
+import { Icon } from "@/components/ui/icon";
 import { Surface } from "@/components/ui/surface";
 import { getPathname, Link } from "@/i18n/navigation";
 import { APP_NAME } from "@/lib/constants";
@@ -92,91 +95,101 @@ export default async function AgendaPage({ params, searchParams }: PageProps) {
     cover: coverPublicUrl(supabaseEnv().url, event.cover_image_path),
   })));
 
+  // The bar carries the agenda's own brand when it has one (AGENDA_BRAND*): its logo and name
+  // in place of the product's. The brand's two colors go on the shell, so every accent fill of
+  // the page follows them.
+  const branded = brand.logo !== null || brand.name !== APP_NAME;
+  const barBrand = branded ? (
+    <>
+      {brand.logo && (
+        <Image src={brand.logo} alt="" width={36} height={36} unoptimized className="size-9 shrink-0 object-contain" />
+      )}
+      <p className="min-w-0 font-display text-base font-bold tracking-tight break-words text-fg">{brand.name}</p>
+    </>
+  ) : undefined;
+
   return (
-    <main
-      className="atmosphere relative min-h-dvh font-body text-fg"
+    <SiteShell
+      width="6xl"
+      brand={barBrand}
       style={{ "--accent": brand.primary ?? undefined, "--accent-2": brand.secondary ?? undefined } as CSSProperties}
     >
-      <AmbientGlow />
-      <div className="relative mx-auto flex max-w-6xl flex-col gap-6 px-4 py-8 sm:px-6">
-        <header className="flex flex-col gap-3">
-          {(brand.logo || brand.name !== APP_NAME) && (
-            <div className="flex items-center gap-3">
-              {brand.logo && (
-                <Image src={brand.logo} alt="" width={48} height={48} unoptimized className="size-12 object-contain" />
-              )}
-              <p className="break-words text-sm font-semibold">{brand.name}</p>
-            </div>
-          )}
-          <h1 className="font-display text-4xl font-bold tracking-tight">{t("title")}</h1>
-        </header>
+      <h1 className="font-display text-3xl font-bold tracking-tight text-fg sm:text-4xl">{t("title")}</h1>
 
-        <Surface level={2}>
-          <form action={getPathname({ href: "/agenda", locale })} method="get"
-            className="grid items-end gap-4 sm:grid-cols-3">
-            <Field label={t("date")}>
-              {(control) => <Input {...control} type="date" name="date" defaultValue={filters.date} />}
-            </Field>
-            <Field label={t("city")}>
-              {(control) => <Input {...control} name="city" maxLength={EVENT_CITY_MAX} defaultValue={filters.city} />}
-            </Field>
-            <Field label={t("category")}>
-              {(control) => <Input {...control} name="category" maxLength={EVENT_CATEGORY_MAX} defaultValue={filters.category} />}
-            </Field>
-            <div className="flex flex-wrap gap-2 sm:col-span-3">
-              <Button type="submit">{t("apply")}</Button>
-              {(filters.date || filters.city || filters.category) && (
-                <Link href="/agenda" className={buttonClasses("ghost")}>{t("clear")}</Link>
-              )}
-            </div>
-          </form>
-        </Surface>
+      <Surface>
+        <form action={getPathname({ href: "/agenda", locale })} method="get"
+          className="grid items-end gap-4 sm:grid-cols-3">
+          <Field label={t("date")}>
+            {(control) => <Input {...control} type="date" name="date" defaultValue={filters.date} />}
+          </Field>
+          <Field label={t("city")}>
+            {(control) => <Input {...control} name="city" maxLength={EVENT_CITY_MAX} defaultValue={filters.city} />}
+          </Field>
+          <Field label={t("category")}>
+            {(control) => <Input {...control} name="category" maxLength={EVENT_CATEGORY_MAX} defaultValue={filters.category} />}
+          </Field>
+          <div className="flex flex-wrap gap-2 sm:col-span-3">
+            <Button type="submit">{t("apply")}</Button>
+            {(filters.date || filters.city || filters.category) && (
+              <Link href="/agenda" className={buttonClasses("ghost")}>{t("clear")}</Link>
+            )}
+          </div>
+        </form>
+      </Surface>
 
-        {error ? (
-          <p role="alert" className="text-fg-muted">{t("error")}</p>
-        ) : cards.length > 0 ? (
-          <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-            {cards.map((event) => (
-              <li key={event.slug}>
-                <Link
-                  href={`/e/${event.slug}`}
-                  className="block h-full overflow-hidden rounded-ui-md border border-line bg-surface-2 hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-neon-cyan"
-                >
-                  {event.cover && (
-                    // Covers use the project's configurable Supabase Storage host.
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img src={event.cover} alt="" loading="lazy" className="aspect-video w-full object-cover" />
-                  )}
-                  <div className="flex flex-col gap-2 p-4">
-                    <h2 className="font-display text-xl font-bold">{event.title}</h2>
-                    {event.when && <p className="text-sm text-fg-muted">{event.when}</p>}
-                    <p className="text-sm text-fg-muted">
-                      {[event.venue_name, event.city, event.category].filter(Boolean).join(" · ")}
-                    </p>
+      {error ? (
+        <Banner tone="warning" role="alert">{t("error")}</Banner>
+      ) : cards.length > 0 ? (
+        <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+          {cards.map((event) => (
+            <li key={event.slug}>
+              {/* The whole card is the link. An event with no cover keeps the card's shape with
+                  the tinted tile the event page and the dashboard draw, so the grid stays even. */}
+              <Link
+                href={`/e/${event.slug}`}
+                className="block h-full overflow-hidden rounded-ui-md border border-line bg-surface-1 text-fg elevation-card hover:border-line-strong focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+              >
+                {event.cover ? (
+                  // Covers use the project's configurable Supabase Storage host.
+                  // eslint-disable-next-line @next/next/no-img-element
+                  <img src={event.cover} alt="" loading="lazy" className="aspect-video w-full object-cover" />
+                ) : (
+                  <div
+                    aria-hidden="true"
+                    className="flex aspect-video w-full items-center justify-center bg-accent-soft text-accent-text"
+                  >
+                    <Icon name="calendar" className="size-10" />
                   </div>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        ) : (
-          <p className="text-fg-muted">{t("empty")}</p>
-        )}
+                )}
+                <div className="flex flex-col gap-2 p-4">
+                  <h2 className="font-display text-xl font-bold break-words">{event.title}</h2>
+                  {event.when && <p className="font-body text-sm text-fg-muted">{event.when}</p>}
+                  <p className="font-body text-sm text-fg-muted">
+                    {[event.venue_name, event.city, event.category].filter(Boolean).join(" · ")}
+                  </p>
+                </div>
+              </Link>
+            </li>
+          ))}
+        </ul>
+      ) : (
+        <EmptyState title={t("empty")} />
+      )}
 
-        {!error && (filters.page > 1 || events.length > AGENDA_PAGE_SIZE) && (
-          <nav aria-label={t("pagination")} className="flex flex-wrap gap-2">
-            {filters.page > 1 && (
-              <Link href={agendaHref(filters, filters.page - 1)} className={buttonClasses("secondary")}>
-                {t("previous")}
-              </Link>
-            )}
-            {events.length > AGENDA_PAGE_SIZE && (
-              <Link href={agendaHref(filters, filters.page + 1)} className={buttonClasses("secondary")}>
-                {t("next")}
-              </Link>
-            )}
-          </nav>
-        )}
-      </div>
-    </main>
+      {!error && (filters.page > 1 || events.length > AGENDA_PAGE_SIZE) && (
+        <nav aria-label={t("pagination")} className="flex flex-wrap gap-2">
+          {filters.page > 1 && (
+            <Link href={agendaHref(filters, filters.page - 1)} className={buttonClasses("secondary")}>
+              {t("previous")}
+            </Link>
+          )}
+          {events.length > AGENDA_PAGE_SIZE && (
+            <Link href={agendaHref(filters, filters.page + 1)} className={buttonClasses("secondary")}>
+              {t("next")}
+            </Link>
+          )}
+        </nav>
+      )}
+    </SiteShell>
   );
 }

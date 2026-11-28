@@ -4,12 +4,10 @@
     "subtitle": "We'll email you a code. No password.",
     "emailLabel": "Your email",
     "send": "Email me the code",
-    "sending": "Sending…",
     "codeTitle": "Check your email",
     "codeBody": "We sent a code to {email}. It can take a minute; check spam too.",
     "codeLabel": "6-digit code",
     "verify": "Sign in",
-    "verifying": "Checking…",
     "useAnotherEmail": "Use another email",
     "errors": {
       "invalid_email": "That email doesn't look right.",
@@ -181,7 +179,6 @@
     "signedInAs": "Signed in as {email}",
     "body": "By accepting, you join the team with the role the person who invited you picked.",
     "accept": "Accept invitation",
-    "accepting": "Joining…",
     "switchAccount": "Sign in with a different email",
     "goToDashboard": "Go to my dashboard",
     "errors": {

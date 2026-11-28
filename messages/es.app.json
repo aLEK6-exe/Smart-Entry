@@ -4,12 +4,10 @@
     "subtitle": "Te mandamos un código al mail. Sin contraseña.",
     "emailLabel": "Tu email",
     "send": "Enviarme el código",
-    "sending": "Enviando…",
     "codeTitle": "Revisá tu mail",
     "codeBody": "Te mandamos un código a {email}. Puede tardar un minuto; mirá también en spam.",
     "codeLabel": "Código de 6 dígitos",
     "verify": "Entrar",
-    "verifying": "Verificando…",
     "useAnotherEmail": "Usar otro email",
     "errors": {
       "invalid_email": "Ese email no parece válido.",
@@ -181,7 +179,6 @@
     "signedInAs": "Sesión iniciada como {email}",
     "body": "Al aceptar, te sumás al equipo con el rol que eligió quien te invitó.",
     "accept": "Aceptar invitación",
-    "accepting": "Aceptando…",
     "switchAccount": "Entrar con otro email",
     "goToDashboard": "Ir a mi panel",
     "errors": {

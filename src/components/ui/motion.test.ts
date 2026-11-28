@@ -147,8 +147,8 @@ describe("Reveal, the stagger it is built from", () => {
   });
 
   it("the entrance is a transition, and no keyframe was added to globals.css for it", () => {
-    // Pins the decision of (1) without forbidding keyframes in general: Part 3.2 adds one of its
-    // own for the ambient glow, which is a loop and not an entrance.
+    // Pins the decision of (1) without forbidding keyframes in general: the scanner's count pop
+    // has one of its own, which is a one-shot and not an entrance.
     const code = withoutComments(source);
     expect(code).toContain("transition-[opacity,translate]");
     expect(code).not.toMatch(/\banimation\b/);

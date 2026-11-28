@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { BuyerShell } from "@/components/buyer-shell";
+import { SiteShell } from "@/components/site-shell";
 import { textLinkClasses } from "@/components/ui/text-link";
 import { Link } from "@/i18n/navigation";
 import { eventSummaryLine } from "@/lib/event-when";
@@ -62,10 +62,10 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
 
   if (result.status === "error") {
     return (
-      <BuyerShell centered>
+      <SiteShell centered>
         <h1 className="font-display text-2xl font-bold text-balance">{tPublic("loadFailedTitle")}</h1>
         <p className="max-w-sm font-body text-sm text-fg-muted">{tPublic("loadFailed")}</p>
-      </BuyerShell>
+      </SiteShell>
     );
   }
   if (result.status === "not_found") notFound();
@@ -100,7 +100,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
   const Title = showsForm ? "p" : "h1";
 
   return (
-    <BuyerShell gap={8}>
+    <SiteShell gap={8}>
       {/* The event, one glance up from the form, and the back link: the way out of a sale gone. */}
       <header className="flex flex-col gap-1">
         <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className={textLinkClasses("standalone", "self-start")}>
@@ -147,6 +147,6 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
           />
         </>
       )}
-    </BuyerShell>
+    </SiteShell>
   );
 }

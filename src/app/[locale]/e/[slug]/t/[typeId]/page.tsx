@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { BuyerShell } from "@/components/buyer-shell";
+import { SiteShell } from "@/components/site-shell";
 import { buttonClasses } from "@/components/ui/button";
 import { APP_NAME } from "@/lib/constants";
 import { Link } from "@/i18n/navigation";
@@ -77,10 +77,10 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
 
   if (result.status === "error") {
     return (
-      <BuyerShell centered>
+      <SiteShell centered>
         <h1 className="font-display text-2xl font-bold text-balance">{t("loadFailedTitle")}</h1>
         <p className="max-w-sm font-body text-sm text-fg-muted">{t("loadFailed")}</p>
-      </BuyerShell>
+      </SiteShell>
     );
   }
   if (result.status === "not_found") notFound();
@@ -104,7 +104,7 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
 
   return (
     // flush: the cover runs to the edges of a phone, right under the bar.
-    <BuyerShell gap={8} flush>
+    <SiteShell gap={8} flush>
       <EventHero event={event} locale={locale} priceFromMinor={null} />
 
       {banner !== null && <SaleNotice title={banner.title} body={banner.body} danger={banner.danger} />}
@@ -158,6 +158,6 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
       <footer className="border-t border-line pt-4 font-body text-sm text-fg-muted">
         {t("poweredBy", { app: APP_NAME })}
       </footer>
-    </BuyerShell>
+    </SiteShell>
   );
 }
