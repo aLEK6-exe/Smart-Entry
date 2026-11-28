@@ -5,6 +5,7 @@ import { useActionState, useState } from "react";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import { DEFAULT_TIMEZONE } from "@/lib/constants";
 import {
   EVENT_TITLE_MAX,
@@ -65,6 +66,9 @@ export function NewEventForm({
 }) {
   const t = useTranslations("Events");
   const [state, action, pending] = useActionState(createEvent, IDLE);
+  // The timezone select would not survive React's form reset by itself: a refused save would put
+  // it back to the default while the state kept the chosen zone.
+  const keepChoices = useKeepChoicesOnReset();
   const [title, setTitle] = useState("");
   const [slug, setSlug] = useState("");
   const [slugEdited, setSlugEdited] = useState(false);
@@ -89,7 +93,7 @@ export function NewEventForm({
   const linkSlug = typedSlug === "" ? slugify(title) : typedSlug;
 
   return (
-    <form action={action} className="flex flex-col gap-5">
+    <form ref={keepChoices} action={action} className="flex flex-col gap-5">
       <input type="hidden" name="orgId" value={orgId} />
 
       <Field label={t("titleLabel")} error={errorText("title")}>

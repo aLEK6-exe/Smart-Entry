@@ -51,9 +51,11 @@ Start **rollout step 5: buyer pages** (section 7 of the Daylight spec): event, t
 
 Each step ends with `npm run check` and a visual check in both themes at 360 px and 1280 px. A migrated area outside the organization's shell puts `.theme-app` and the page background on its own outermost element, as `/dashboard` does.
 
-## Found during step 4, not fixed
+## Found during step 4, fixed right after it
 
-- **A select or checkbox snaps back after a form answers.** In a form wired with `<form action>`, a controlled `<select>` or checkbox returns to the value the page loaded with once the server action answers, while the component's state keeps what the person chose. Reproduced on the new-event form: choose another timezone, save with an empty title, and the timezone shows the default again. The next save sends what the select shows. It affects the timezone on new event and event details, the three checkboxes and the names select of the sale settings, and the visibility select of a ticket type's options. The wiring is the same in the commit before the redesign, so it is not new; it is form-state logic, so step 4 did not touch it.
+- **A select or checkbox snapped back after a form answered.** In a form wired with `<form action>`, React resets the form once the server action answers, and a controlled `<select>`, checkbox or radio went back to its default (what the page loaded with, or the first option) while the component's state kept what the person chose. The next save then sent what the control showed. The wiring was the same before the redesign, so it was not new.
+- **The fix** is `useKeepChoicesOnReset` (`src/components/ui/use-keep-choices-on-reset.ts`): a ref for the `<form>` that writes down what its selects, checkboxes and radios show when the reset is announced and puts them back right after it. It is on the eight forms that needed it: new event, event details, sale settings, ticket type options, invite, member role, commission rule and order promoter. The checkout and the comp order form already had their own guard (hidden inputs plus a remount) and were left as they are. **Any new form with a controlled select, checkbox or radio and a server action needs this ref.**
+- Checked in the browser: after a refused save on six of those forms each control still shows the choice; after a real save on the sale settings a second, untouched save stores the same values.
 ## Left as-is on the reference screens
 
 - The phone header menu can sit on top of the event title. It stays inside a 390 px viewport.

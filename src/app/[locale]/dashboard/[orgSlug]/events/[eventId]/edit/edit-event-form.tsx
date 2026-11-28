@@ -6,6 +6,7 @@ import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import {
   EVENT_ADDRESS_MAX,
   EVENT_CATEGORY_MAX,
@@ -135,6 +136,10 @@ export function EditEventForm({
     IDLE,
   );
 
+  // The timezone select would not survive React's form reset by itself: after a save, refused or
+  // not, it would show the zone the page was loaded with while the state kept the chosen one.
+  const keepChoices = useKeepChoicesOnReset();
+
   const set =
     (key: keyof EventEditFormValues) =>
     (event: ChangeEvent<FieldElement>) =>
@@ -166,7 +171,7 @@ export function EditEventForm({
         {t("editDetailsTitle")}
       </h2>
 
-      <form action={action} className="@container flex flex-col gap-5">
+      <form ref={keepChoices} action={action} className="@container flex flex-col gap-5">
         <input type="hidden" name="orgId" value={orgId} />
         <input type="hidden" name="eventId" value={eventId} />
 

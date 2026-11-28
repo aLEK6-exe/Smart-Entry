@@ -5,6 +5,7 @@ import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/field";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import type { OrgRole } from "@/lib/permissions";
 import { changeMemberRole, removeMember } from "./actions";
 import type { MemberState } from "./types";
@@ -56,9 +57,12 @@ export function RoleForm({
   const [state, action, pending] = useActionState(changeMemberRole, IDLE);
   const [role, setRole] = useState<OrgRole>(currentRole);
   const changed = role !== currentRole;
+  // The select would not survive React's form reset by itself: after a refused change it would
+  // show the old role while the Save button was still about to send the new one.
+  const keepChoices = useKeepChoicesOnReset();
 
   return (
-    <form action={action} className="flex flex-col gap-2">
+    <form ref={keepChoices} action={action} className="flex flex-col gap-2">
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="memberId" value={memberId} />
       <div className="flex flex-wrap items-end gap-2">

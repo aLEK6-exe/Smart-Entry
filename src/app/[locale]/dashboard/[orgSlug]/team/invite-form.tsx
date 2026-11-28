@@ -5,6 +5,7 @@ import { useActionState, useRef, useState } from "react";
 import { Banner } from "@/components/ui/banner";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import type { OrgRole } from "@/lib/permissions";
 import { createInvitation } from "./actions";
 import type { InviteState } from "./types";
@@ -16,6 +17,9 @@ export function InviteForm({ orgId, roles }: { orgId: string; roles: OrgRole[] }
   const tRoles = useTranslations("Dashboard.roles");
   const [state, action, pending] = useActionState(createInvitation, IDLE);
   const [role, setRole] = useState<OrgRole>(roles[0] ?? "door_staff"); // the page never renders this form with no roles
+  // The role select would not survive React's form reset by itself: a refused invitation would
+  // put it back to the first role while the help text still described the one that was chosen.
+  const keepChoices = useKeepChoicesOnReset();
 
   return (
     <div className="flex flex-col gap-5">
@@ -24,6 +28,7 @@ export function InviteForm({ orgId, roles }: { orgId: string; roles: OrgRole[] }
       {/* Changing the key after a success clears the email box for the next invitation. */}
       <form
         key={state.status === "created" ? state.link : "form"}
+        ref={keepChoices}
         action={action}
         className="flex flex-col gap-5"
       >

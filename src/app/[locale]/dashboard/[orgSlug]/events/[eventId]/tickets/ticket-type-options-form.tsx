@@ -6,6 +6,7 @@ import { useActionState, useState, type ChangeEvent } from "react";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import {
   PERK_LABEL_MAX,
   PER_ORDER_MIN,
@@ -140,6 +141,9 @@ export function TicketTypeOptionsForm({
   const router = useRouter();
   const [form, setForm] = useState<TicketTypeOptionsFormValues>(initial);
   const [savedForm, setSavedForm] = useState<TicketTypeOptionsFormValues | null>(null);
+  // The visibility select would not survive React's form reset by itself: after a save it would
+  // show what the page was loaded with, and a second save would send that back.
+  const keepChoices = useKeepChoicesOnReset();
 
   const [state, formAction, pending] = useActionState(
     async (previous: TicketTypeOptionsState, formData: FormData): Promise<TicketTypeOptionsState> => {
@@ -178,7 +182,7 @@ export function TicketTypeOptionsForm({
   const saved = state.status === "saved" && savedForm !== null && sameForm(form, savedForm);
 
   return (
-    <form action={formAction} className="flex flex-col gap-5">
+    <form ref={keepChoices} action={formAction} className="flex flex-col gap-5">
       <input type="hidden" name="orgId" value={orgId} />
       <input type="hidden" name="eventId" value={eventId} />
       <input type="hidden" name="ticketTypeId" value={ticketTypeId} />

@@ -4,6 +4,7 @@ import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select } from "@/components/ui/field";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import { DEFAULT_FORMAT_LOCALE } from "@/lib/constants";
 import { formatPriceMinor, priceInputText } from "@/lib/ticket-types";
 import { saveCommissionRule } from "./actions";
@@ -22,6 +23,9 @@ export function CommissionRuleForm({ orgId, memberId, email, defaultCurrency, ru
   const format = useFormatter();
   const locale = useLocale();
   const [state, action, pending] = useActionState(saveCommissionRule, { status: "idle" });
+  // The kind select would not survive React's form reset by itself, and the fields under it
+  // follow the kind in the state.
+  const keepChoices = useKeepChoicesOnReset();
   const [kind, setKind] = useState<CommissionRule["kind"] | "none">(rule?.kind ?? "none");
   const [currency, setCurrency] = useState(rule?.kind === "fixed" ? rule.currency : defaultCurrency);
   const [amounts, setAmounts] = useState({
@@ -43,7 +47,7 @@ export function CommissionRuleForm({ orgId, memberId, email, defaultCurrency, ru
       <summary className="min-h-11 cursor-pointer content-center rounded-ui-sm font-body text-sm font-medium break-words text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
         {t("current", { rule: current })}
       </summary>
-      <form action={action} className="mt-1 flex flex-col gap-3 pb-3">
+      <form ref={keepChoices} action={action} className="mt-1 flex flex-col gap-3 pb-3">
         <input name="orgId" value={orgId} type="hidden" />
         <input name="memberId" value={memberId} type="hidden" />
         <Field label={t("kindLabel")}>

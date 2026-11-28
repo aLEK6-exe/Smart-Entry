@@ -6,6 +6,7 @@ import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Field, Input, Select, Textarea } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import { BANK_DETAIL_MAX, type BankDetailField, type BankDetails } from "@/lib/org-settings";
 import {
   HOLD_MINUTES_MAX,
@@ -160,6 +161,11 @@ export function EventSettingsSection({
     IDLE,
   );
 
+  // The three checkboxes and the names select would not survive React's form reset by
+  // themselves. The checkboxes' VALUES were always safe (they travel in hidden inputs); what
+  // went wrong was the box on screen, which went back to the page's first state after a save.
+  const keepChoices = useKeepChoicesOnReset();
+
   const setBank = (field: BankDetailField, value: string) =>
     setForm((current) => ({
       ...current,
@@ -186,7 +192,7 @@ export function EventSettingsSection({
         <p className="mt-1 font-body text-sm text-fg-muted">{t("settingsBody")}</p>
       </div>
 
-      <form action={action} className="flex flex-col gap-5">
+      <form ref={keepChoices} action={action} className="flex flex-col gap-5">
         <input type="hidden" name="orgId" value={orgId} />
         <input type="hidden" name="eventId" value={eventId} />
 

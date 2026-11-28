@@ -4,6 +4,7 @@ import { useTranslations } from "next-intl";
 import { useActionState, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Field, Select } from "@/components/ui/field";
+import { useKeepChoicesOnReset } from "@/components/ui/use-keep-choices-on-reset";
 import { reassignOrderRrpp } from "./actions";
 
 export function RrppAssignment({
@@ -19,6 +20,8 @@ export function RrppAssignment({
   const t = useTranslations("Orders.rrpp");
   const [state, submit, pending] = useActionState(reassignOrderRrpp, { status: "idle" });
   const [selected, setSelected] = useState(current ?? "");
+  // The select would not survive React's form reset by itself after a refused change.
+  const keepChoices = useKeepChoicesOnReset();
   const missing = current !== null && !promoters.some((promoter) => promoter.id === current);
 
   return (
@@ -27,7 +30,7 @@ export function RrppAssignment({
       <summary className="min-h-11 cursor-pointer content-center rounded-ui-sm py-2 font-body text-sm font-medium break-words text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text">
         {t("current", { label: currentLabel })}
       </summary>
-      <form action={submit} className="mt-1 flex flex-col gap-3 pb-3">
+      <form ref={keepChoices} action={submit} className="mt-1 flex flex-col gap-3 pb-3">
         <input name="orgId" value={orgId} type="hidden" />
         <input name="eventId" value={eventId} type="hidden" />
         <input name="orderId" value={orderId} type="hidden" />
