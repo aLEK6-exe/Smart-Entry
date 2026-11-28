@@ -647,6 +647,7 @@
     "removeOne": "Quitar una entrada {name}"
   },
   "Checkout": {
+    "legal": "Al confirmar aceptás los <terms>Términos de uso</terms> y la <privacy>Política de privacidad</privacy>.",
     "heading": "Finalizar compra",
     "back": "Volver al evento",
     "modeLabel": "¿Cómo llevás estas entradas?",
@@ -1208,6 +1209,11 @@
     "filterApply": "Aplicar"
   },
   "Shell": {
+    "legal": {
+      "label": "Información legal",
+      "terms": "Términos",
+      "privacy": "Privacidad"
+    },
     "nav": "Navegación principal",
     "menu": "Menú",
     "events": "Eventos",
@@ -1325,6 +1331,16 @@
     "noRate": "—",
     "total": "Total {currency}",
     "totalEvents": "{count, plural, one {# evento} other {# eventos}}"
+  },
+  "Legal": {
+    "termsTitle": "Términos de uso",
+    "privacyTitle": "Política de privacidad",
+    "draft": "Borrador: este texto todavía no está vigente.",
+    "effective": "Vigente desde el {date}.",
+    "translation": "Esta es una traducción. La versión en español es la que vale.",
+    "spanishVersion": "Ver la versión en español",
+    "termsLink": "Leer los Términos de uso",
+    "privacyLink": "Leer la Política de privacidad"
   },
   "NotFound": {
     "code": "Error 404",

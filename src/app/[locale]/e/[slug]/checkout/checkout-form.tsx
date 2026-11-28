@@ -6,6 +6,8 @@ import { useActionState, useEffect, useMemo, useRef, useState } from "react";
 import { Button, buttonClasses } from "@/components/ui/button";
 import { Field, Input } from "@/components/ui/field";
 import { Surface } from "@/components/ui/surface";
+import { textLinkClasses } from "@/components/ui/text-link";
+import { Link } from "@/i18n/navigation";
 import { cx } from "@/components/ui/cx";
 import {
   BUYER_ID_NUMBER_MAX,
@@ -699,6 +701,23 @@ export function CheckoutForm({
             before pressing is what it costs. */}
         {selected.length > 0 && totalText !== null ? `${t("submit")} · ${totalText}` : t("submit")}
       </Button>
+
+      {/* What pressing the button accepts, said where it is pressed. The two texts open in a
+          new tab, so reading them does not lose what the buyer typed. */}
+      <p className="text-center font-body text-sm text-fg-muted">
+        {t.rich("legal", {
+          terms: (chunks) => (
+            <Link href="/terms" target="_blank" className={textLinkClasses("inline")}>
+              {chunks}
+            </Link>
+          ),
+          privacy: (chunks) => (
+            <Link href="/privacy" target="_blank" className={textLinkClasses("inline")}>
+              {chunks}
+            </Link>
+          ),
+        })}
+      </p>
     </form>
   );
 }

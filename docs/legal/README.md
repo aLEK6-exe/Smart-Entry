@@ -1,6 +1,6 @@
 # Legal documents — drafts (step 6.3)
 
-Date: 2026-11-28 · Status: **draft, not published**
+Date: 2026-11-28 · Status: **draft. The site shows the terms and the privacy policy at `/terms` and `/privacy`, marked as a draft, until an effective date is set**
 
 **No lawyer has read these texts, and none will: the owner decided on 2026-11-28 to skip the professional review.** They were written by an AI assistant from the product's requirements and a short check of Paraguayan law. They are not legal advice. The section "Points nobody qualified has checked" below lists where they are most likely to be wrong.
 
@@ -24,11 +24,20 @@ The onboarding guide and the event-day checklist are in `docs/guides/`.
 - **Where the data lives:** the application and the Supabase project are hosted in **Brazil**.
 - **Refunds:** the organizer decides and pays. The platform is not a party to the sale and never holds the money (decisions D1 and D2 of `requirements.md`).
 - **No professional review.**
-- **Format:** markdown drafts first; pages in the app (`/terms`, `/privacy`) come later.
+- **Format:** these markdown files are the source. The pages `/terms` and `/privacy` read `terms.*.md` and `privacy.*.md` straight from this folder when the site is built, so editing a file here changes the page at the next build. The refund template is not a page: organizers copy it.
+
+## How the pages go from draft to in force
+
+Two constants in `src/lib/legal-documents.ts` decide it:
+
+- `LEGAL_EFFECTIVE_DATE` (null today). While it is null both pages show "Draft: this text is not in force yet" and ask search engines not to list them. Set it to a date (`"2027-01-15"`) and the banner becomes "In force since …".
+- `HOSTING_PROVIDER` (null today). While it is null the policy says "our hosting provider"; set it to the company's name once chosen.
+
+The lines at the top of each file that start with `>` are notes to the editor and are never shown on the page. A test fails if a file gains a placeholder the page cannot fill.
 
 ## Placeholders to fill in
 
-Search for the square brackets. Every one of them must be gone before publishing.
+Search for the square brackets.
 
 | Placeholder | What goes there |
 |---|---|

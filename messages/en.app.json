@@ -647,6 +647,7 @@
     "removeOne": "Remove one {name} ticket"
   },
   "Checkout": {
+    "legal": "By confirming you accept the <terms>Terms of use</terms> and the <privacy>Privacy policy</privacy>.",
     "heading": "Checkout",
     "back": "Back to the event",
     "modeLabel": "How do you want these tickets?",
@@ -1208,6 +1209,11 @@
     "filterApply": "Apply"
   },
   "Shell": {
+    "legal": {
+      "label": "Legal information",
+      "terms": "Terms",
+      "privacy": "Privacy"
+    },
     "nav": "Main navigation",
     "menu": "Menu",
     "events": "Events",
@@ -1325,6 +1331,16 @@
     "noRate": "—",
     "total": "Total {currency}",
     "totalEvents": "{count, plural, one {# event} other {# events}}"
+  },
+  "Legal": {
+    "termsTitle": "Terms of use",
+    "privacyTitle": "Privacy policy",
+    "draft": "Draft: this text is not in force yet.",
+    "effective": "In force since {date}.",
+    "translation": "This is a translation. The Spanish version is the one that binds.",
+    "spanishVersion": "Read the Spanish version",
+    "termsLink": "Read the Terms of use",
+    "privacyLink": "Read the Privacy policy"
   },
   "NotFound": {
     "code": "Error 404",

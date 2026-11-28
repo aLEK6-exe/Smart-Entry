@@ -2,13 +2,16 @@ import { getTranslations } from "next-intl/server";
 import type { CSSProperties } from "react";
 import { cx } from "@/components/ui/cx";
 import { ThemeToggle } from "@/components/ui/theme-toggle";
+import { Link } from "@/i18n/navigation";
 import { APP_NAME } from "@/lib/constants";
 
 // SiteShell (UI redesign, rollout steps 5 and 6): the frame of every page outside a dashboard —
 // the pages a buyer opens (the event, one ticket type, the checkout, the order, "recover your
 // orders", the ticket) and the public ones (home, agenda, sign in, an invitation).
 //
-// A slim bar on top (a name and the theme toggle, UX-01) and one column under it. Most of these
+// A slim bar on top (a name and the theme toggle, UX-01), one column under it, and a small foot
+// with the two legal texts (the terms and the privacy policy), which every public page of a
+// site that takes orders and personal data has to offer. Most of these
 // pages are opened from a link pasted into WhatsApp, on a phone, so the default column is a
 // single `max-w-xl` that only gains side padding on a bigger screen; a form page is narrower
 // and the agenda's grid is wider.
@@ -87,6 +90,22 @@ export async function SiteShell({
       >
         {children}
       </main>
+      <footer className="border-t border-line">
+        <nav
+          aria-label={t("legal.label")}
+          className={cx("mx-auto flex w-full flex-wrap items-center gap-x-5 px-4 sm:px-6", WIDTHS[width])}
+        >
+          {(["terms", "privacy"] as const).map((page) => (
+            <Link
+              key={page}
+              href={`/${page}`}
+              className="inline-flex min-h-11 items-center rounded-ui-sm font-body text-sm text-fg-muted hover:text-fg hover:underline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text"
+            >
+              {t(`legal.${page}`)}
+            </Link>
+          ))}
+        </nav>
+      </footer>
     </div>
   );
 }
