@@ -1,10 +1,10 @@
 # Términos de uso de Smart Entry
 
-> **Borrador para revisión profesional. No publicado.** Vigencia prevista: [FECHA].
+> **Borrador. No publicado.** Vigencia prevista: [FECHA].
 
 ## 1. Quiénes somos
 
-Smart Entry es un servicio de [RAZÓN SOCIAL], RUC [RUC], con domicilio en [DOMICILIO], República del Paraguay ("Smart Entry", "nosotros"). Contacto: [EMAIL DE CONTACTO].
+Smart Entry es un servicio de ITG Solutions, RUC [RUC], con domicilio en [DOMICILIO], República del Paraguay ("Smart Entry", "nosotros"). Contacto: [EMAIL DE CONTACTO].
 
 Smart Entry es una herramienta en línea, disponible en [DOMINIO], para que quienes organizan eventos publiquen sus eventos, reciban pedidos de entradas, confirmen los pagos a mano y controlen el acceso leyendo códigos QR, incluso sin conexión.
 
@@ -104,7 +104,7 @@ Nada de esto limita los derechos que la ley da a los consumidores y que no puede
 
 ## 15. Contenido y marca
 
-El Organizador conserva los derechos sobre lo que sube (textos, imágenes) y autoriza a Smart Entry a mostrarlo para prestar el servicio. Debe tener derecho a usar todo lo que suba. El nombre, el diseño y el software de Smart Entry pertenecen a [RAZÓN SOCIAL].
+El Organizador conserva los derechos sobre lo que sube (textos, imágenes) y autoriza a Smart Entry a mostrarlo para prestar el servicio. Debe tener derecho a usar todo lo que suba. El nombre, el diseño y el software de Smart Entry pertenecen a ITG Solutions.
 
 ## 16. Datos personales
 
@@ -124,4 +124,4 @@ Estos términos se rigen por las leyes de la República del Paraguay. Cualquier 
 
 ## 20. Contacto
 
-[RAZÓN SOCIAL] · [DOMICILIO] · [EMAIL DE CONTACTO]
+ITG Solutions · [DOMICILIO] · [EMAIL DE CONTACTO]

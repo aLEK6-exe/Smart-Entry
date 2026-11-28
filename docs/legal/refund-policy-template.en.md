@@ -1,6 +1,6 @@
 # Template: refund and event cancellation policy
 
-> **Draft for professional review.** This is a text for each organizer to adapt and publish in their event's description. It is not Smart Entry's policy: Smart Entry does not receive the money and cannot return it.
+> **Draft.** This is a text for each organizer to adapt and publish in their event's description. It is not Smart Entry's policy: Smart Entry does not receive the money and cannot return it.
 > This is a translation of `refund-policy-template.es.md`.
 
 ## How to use it (for the organizer)

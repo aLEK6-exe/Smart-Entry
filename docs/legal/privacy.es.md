@@ -1,16 +1,16 @@
 # Política de privacidad de Smart Entry
 
-> **Borrador para revisión profesional. No publicado.** Vigencia prevista: [FECHA].
-> Tres afirmaciones de este texto todavía no son ciertas en el producto (plazos de conservación, lista de países, monitoreo de errores). Están detalladas en `README.md`.
+> **Borrador. No publicado.** Vigencia prevista: [FECHA].
+> Dos afirmaciones de este texto dependen de la puesta en producción (el borrado de comprobantes necesita una tarea programada en el servidor; el monitoreo de errores no está activado). Están detalladas en `README.md`.
 
 ## 1. Quién responde por tus datos
 
-Smart Entry es un servicio de [RAZÓN SOCIAL], RUC [RUC], con domicilio en [DOMICILIO], República del Paraguay. Para cualquier pedido sobre tus datos: [EMAIL DE PRIVACIDAD].
+Smart Entry es un servicio de ITG Solutions, RUC [RUC], con domicilio en [DOMICILIO], República del Paraguay. Para cualquier pedido sobre tus datos: [EMAIL DE PRIVACIDAD].
 
 Hay dos situaciones distintas:
 
 - **Datos de compradores y asistentes de un evento.** El **Organizador** del evento decide para qué se usan: es el responsable. Smart Entry los guarda y procesa por encargo del Organizador, para que el evento funcione.
-- **Datos de organizadores y sus equipos, y datos de uso del servicio.** El responsable es [RAZÓN SOCIAL].
+- **Datos de organizadores y sus equipos, y datos de uso del servicio.** El responsable es ITG Solutions.
 
 ## 2. Qué datos tratamos
 
@@ -67,10 +67,10 @@ No usamos cookies de publicidad ni herramientas de analítica o seguimiento.
 
 - **El Organizador del evento y las personas de su equipo, según su rol.** Los comprobantes de pago solo los ven quienes revisan pagos. El personal de puerta ve nombre y tipo de entrada, no tu comprobante ni tu teléfono. Un RRPP ve solo los pedidos hechos con su enlace, sin comprobantes.
 - **Proveedores que nos prestan servicio**, solo para prestarlo:
-  - Supabase (base de datos, inicio de sesión y archivos).
+  - Supabase (base de datos, inicio de sesión y archivos), en Brasil.
   - Resend (envío de emails).
   - Cloudflare (verificación contra bots).
-  - [PROVEEDOR DE ALOJAMIENTO] (donde corre la aplicación).
+  - [PROVEEDOR DE ALOJAMIENTO] (donde corre la aplicación), en Brasil.
   - Sentry (registro de errores), si está activado.
 - **Autoridades**, cuando la ley lo exige.
 
@@ -78,14 +78,14 @@ No vendemos datos personales ni los usamos para publicidad.
 
 ## 6. Otros países
 
-Algunos de esos proveedores guardan o procesan datos fuera del Paraguay: [LISTA DE PAÍSES O REGIONES]. Les exigimos por contrato que protejan los datos con un nivel adecuado.
+Tus datos se guardan fuera del Paraguay. La aplicación y la base de datos están en Brasil. El envío de emails (Resend) y la verificación contra bots (Cloudflare) pueden procesar datos en Estados Unidos y en otros países donde esos proveedores operan. Les exigimos por contrato que protejan los datos con un nivel adecuado.
 
 ## 7. Cuánto tiempo los guardamos
 
 | Dato | Plazo |
 |---|---|
 | Comprobantes de pago | Se borran 90 días después del evento |
-| Pedidos, entradas, nombres y lecturas | 24 meses después del evento, y luego se borran o se vuelven anónimos |
+| Quién compró: nombre, email, teléfono, documento y nombres en las entradas | 24 meses después del evento. El pedido, las entradas y las lecturas quedan, sin datos de la persona |
 | Dirección IP del pedido | 90 días después del evento |
 | Registro de actividad de la organización | Mientras la organización exista y 24 meses más |
 | Cuenta de un miembro del equipo | Hasta que pida su cierre |
@@ -121,4 +121,4 @@ Si cambiamos esta política publicaremos la nueva versión con su fecha. Si el c
 
 ## 12. Contacto
 
-[RAZÓN SOCIAL] · [DOMICILIO] · [EMAIL DE PRIVACIDAD]
+ITG Solutions · [DOMICILIO] · [EMAIL DE PRIVACIDAD]

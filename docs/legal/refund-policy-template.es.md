@@ -1,6 +1,6 @@
 # Plantilla: política de devoluciones y cancelación del evento
 
-> **Borrador para revisión profesional.** Es un texto para que cada organizador lo adapte y lo publique en la descripción de su evento. No es la política de Smart Entry: Smart Entry no recibe el dinero y no puede devolverlo.
+> **Borrador.** Es un texto para que cada organizador lo adapte y lo publique en la descripción de su evento. No es la política de Smart Entry: Smart Entry no recibe el dinero y no puede devolverlo.
 
 ## Cómo usarla (para el organizador)
 

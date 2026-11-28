@@ -1,17 +1,17 @@
 # Smart Entry privacy policy
 
-> **Draft for professional review. Not published.** Planned effective date: [DATE].
+> **Draft. Not published.** Planned effective date: [DATE].
 > This is a translation. The Spanish version (`privacy.es.md`) is the one that binds.
-> Three statements in this text are not yet true of the product (retention periods, list of countries, error monitoring). They are detailed in `README.md`.
+> Two statements in this text depend on deployment (deleting proofs needs a scheduled task on the server; error monitoring is not turned on). They are detailed in `README.md`.
 
 ## 1. Who answers for your data
 
-Smart Entry is a service of [COMPANY NAME], tax number [RUC], registered at [ADDRESS], Republic of Paraguay. For any request about your data: [PRIVACY EMAIL].
+Smart Entry is a service of ITG Solutions, tax number [RUC], registered at [ADDRESS], Republic of Paraguay. For any request about your data: [PRIVACY EMAIL].
 
 There are two different situations:
 
 - **Data of an event's buyers and attendees.** The event's **Organizer** decides what it is used for: they are the controller. Smart Entry stores and processes it on the Organizer's behalf, so the event can run.
-- **Data of organizers and their teams, and data about use of the service.** The controller is [COMPANY NAME].
+- **Data of organizers and their teams, and data about use of the service.** The controller is ITG Solutions.
 
 ## 2. What data we handle
 
@@ -68,10 +68,10 @@ We use no advertising cookies and no analytics or tracking tools.
 
 - **The event's Organizer and the people on their team, according to their role.** Payment proofs are seen only by those who review payments. Door staff see the name and ticket type, not your proof or your phone. A promoter sees only the orders placed through their link, without proofs.
 - **Providers that serve us**, only to provide that service:
-  - Supabase (database, sign-in and files).
+  - Supabase (database, sign-in and files), in Brazil.
   - Resend (sending email).
   - Cloudflare (bot check).
-  - [HOSTING PROVIDER] (where the application runs).
+  - [HOSTING PROVIDER] (where the application runs), in Brazil.
   - Sentry (error logging), if enabled.
 - **Authorities**, when the law requires it.
 
@@ -79,14 +79,14 @@ We do not sell personal data or use it for advertising.
 
 ## 6. Other countries
 
-Some of those providers store or process data outside Paraguay: [LIST OF COUNTRIES OR REGIONS]. We require them by contract to protect the data to an adequate level.
+Your data is stored outside Paraguay. The application and the database are in Brazil. Sending email (Resend) and the bot check (Cloudflare) may process data in the United States and in other countries where those providers operate. We require them by contract to protect the data to an adequate level.
 
 ## 7. How long we keep it
 
 | Data | Period |
 |---|---|
 | Payment proofs | Deleted 90 days after the event |
-| Orders, tickets, names and reads | 24 months after the event, then deleted or made anonymous |
+| Who bought: name, email, phone, ID number and the names on tickets | 24 months after the event. The order, the tickets and the reads stay, with nothing about the person |
 | The order's IP address | 90 days after the event |
 | The organization's activity log | While the organization exists and 24 months more |
 | A team member's account | Until they ask for it to be closed |
@@ -122,4 +122,4 @@ If we change this policy we will publish the new version with its date. If the c
 
 ## 12. Contact
 
-[COMPANY NAME] · [ADDRESS] · [PRIVACY EMAIL]
+ITG Solutions · [ADDRESS] · [PRIVACY EMAIL]

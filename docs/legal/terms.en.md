@@ -1,11 +1,11 @@
 # Smart Entry terms of use
 
-> **Draft for professional review. Not published.** Planned effective date: [DATE].
+> **Draft. Not published.** Planned effective date: [DATE].
 > This is a translation. The Spanish version (`terms.es.md`) is the one that binds.
 
 ## 1. Who we are
 
-Smart Entry is a service of [COMPANY NAME], tax number [RUC], registered at [ADDRESS], Republic of Paraguay ("Smart Entry", "we"). Contact: [CONTACT EMAIL].
+Smart Entry is a service of ITG Solutions, tax number [RUC], registered at [ADDRESS], Republic of Paraguay ("Smart Entry", "we"). Contact: [CONTACT EMAIL].
 
 Smart Entry is an online tool, available at [DOMAIN], that lets event organizers publish their events, take ticket orders, confirm payments by hand and control entry by reading QR codes, even with no connection.
 
@@ -105,7 +105,7 @@ None of this limits the rights the law gives consumers and that cannot be waived
 
 ## 15. Content and brand
 
-The Organizer keeps the rights to what they upload (text, images) and authorizes Smart Entry to show it in order to provide the service. They must have the right to use everything they upload. Smart Entry's name, design and software belong to [COMPANY NAME].
+The Organizer keeps the rights to what they upload (text, images) and authorizes Smart Entry to show it in order to provide the service. They must have the right to use everything they upload. Smart Entry's name, design and software belong to ITG Solutions.
 
 ## 16. Personal data
 
@@ -125,4 +125,4 @@ These terms are governed by the laws of the Republic of Paraguay. Any dispute go
 
 ## 20. Contact
 
-[COMPANY NAME] · [ADDRESS] · [CONTACT EMAIL]
+ITG Solutions · [ADDRESS] · [CONTACT EMAIL]
