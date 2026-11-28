@@ -6,7 +6,7 @@
 
 ## 1. Who answers for your data
 
-Smart Entry is a service of ITG Solutions, tax number [RUC], registered at [ADDRESS], Republic of Paraguay. For any request about your data: [PRIVACY EMAIL].
+Smart Entry is a service of ITG Solutions. For any request about your data: soporte@smartentry.lat.
 
 There are two different situations:
 
@@ -107,7 +107,7 @@ No system is infallible. If an incident affects your data, we will notify those 
 
 You can ask: to know what data of yours we hold and to get a copy; to correct it; to have it deleted when it is no longer needed; to object to a use, or to have it restricted.
 
-- If you bought tickets, you can ask the event's Organizer or write to [PRIVACY EMAIL]; we pass the request to the Organizer and help them fulfil it.
+- If you bought tickets, you can ask the event's Organizer or write to soporte@smartentry.lat; we pass the request to the Organizer and help them fulfil it.
 - If you are part of a team, write to us directly.
 
 We answer within the time the law sets. We may ask you to confirm who you are (for example, by replying from the order's email). If you are not satisfied, you can complain to Paraguay's personal data protection authority.
@@ -122,4 +122,4 @@ If we change this policy we will publish the new version with its date. If the c
 
 ## 12. Contact
 
-ITG Solutions · [ADDRESS] · [PRIVACY EMAIL]
+ITG Solutions · soporte@smartentry.lat

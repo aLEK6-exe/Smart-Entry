@@ -96,4 +96,4 @@ Si algo de esto falla en un teléfono, ese teléfono no va a la puerta.
 
 Si ningún teléfono funciona: bajá antes del evento el listado de asistentes en CSV y llevalo impreso o en otro dispositivo. Tachá a mano y cargá las admisiones manuales después. Es lento, pero la gente entra.
 
-Soporte durante el evento: [CONTACTO DE SOPORTE].
+Soporte durante el evento: soporte@smartentry.lat.

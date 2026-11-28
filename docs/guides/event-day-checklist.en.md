@@ -97,4 +97,4 @@ If any of this fails on a phone, that phone does not go to the door.
 
 If no phone works: before the event, download the attendee list as CSV and bring it printed or on another device. Cross names off by hand and enter the manual admissions afterwards. It is slow, but people get in.
 
-Support during the event: [SUPPORT CONTACT].
+Support during the event: soporte@smartentry.lat.

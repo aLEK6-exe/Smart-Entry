@@ -19,7 +19,8 @@ The onboarding guide and the event-day checklist are in `docs/guides/`.
 ## Decisions the owner made (2026-11-28)
 
 - **Law:** Paraguay.
-- **Operator:** the company **ITG Solutions**. Its tax number, address and e-mails are not known yet (placeholders).
+- **Operator:** the company **ITG Solutions**. The texts give **no tax number and no address** for it (the owner's answer: "no ruc, no address"), and do not say which country it is registered in.
+- **Contact:** soporte@smartentry.lat, for the service and for data requests alike. The site's address in the terms, smartentry.lat, was taken from that e-mail and not confirmed.
 - **Where the data lives:** the application and the Supabase project are hosted in **Brazil**.
 - **Refunds:** the organizer decides and pays. The platform is not a party to the sale and never holds the money (decisions D1 and D2 of `requirements.md`).
 - **No professional review.**
@@ -31,13 +32,8 @@ Search for the square brackets. Every one of them must be gone before publishing
 
 | Placeholder | What goes there |
 |---|---|
-| `[RUC]` | ITG Solutions' tax number |
-| `[DOMICILIO]` / `[ADDRESS]` | Its registered address |
-| `[EMAIL DE CONTACTO]` / `[CONTACT EMAIL]` | Where people write about the service |
-| `[EMAIL DE PRIVACIDAD]` / `[PRIVACY EMAIL]` | Where people send data requests (may be the same) |
-| `[DOMINIO]` / `[DOMAIN]` | The site's address |
-| `[PROVEEDOR DE ALOJAMIENTO]` / `[HOSTING PROVIDER]` | The name of the company the application is hosted with, in Brazil |
-| `[FECHA]` / `[DATE]` | The date the text takes effect |
+| `[PROVEEDOR DE ALOJAMIENTO]` / `[HOSTING PROVIDER]` | The name of the company the application is hosted with, in Brazil. Not chosen yet |
+| `[FECHA]` / `[DATE]` | The date the text takes effect. Not decided yet |
 
 The company's legal form (S.A., S.R.L., E.A.S.) is not in the name given; add it if the registered name has one.
 
@@ -59,7 +55,7 @@ These were going to be the questions for the lawyer. With no review, each is a p
 1. **Ley 7593/2025 (personal data).** Enacted in late November 2025 with a transition period reported as about 24 months, so it is expected to apply from around November 2027. The policy is written in its general spirit (legal bases, the organizer as controller and the platform as processor for buyer data, transfers abroad, rights), not checked against its articles. Nothing was checked about registering with the new agency.
 2. **Right of withdrawal.** Ley 1334/98 (consumer protection) and Ley 4868/13 (electronic commerce) provide one, and the number of days and its exceptions could not be confirmed. The refund template lets an organizer say "no refund unless the event is cancelled or moved"; that may not hold for a purchase made online. A new consumer code was in public consultation in 2026 and may change this.
 3. **Who is the "provider" towards the buyer.** The terms say the organizer sells the ticket and the platform only supplies the tool. Consumer law may still treat the platform as jointly liable when its name is on the page and on the e-mail.
-4. **Information the buyer must be shown before paying** under Ley 4868/13 (provider's identity, tax number, address, price, conditions). Today the checkout shows the organizer's bank details and the event, not the organizer's legal name or RUC.
+4. **Information the buyer must be shown before paying** under Ley 4868/13 (provider's identity, tax number, address, price, conditions). Today the checkout shows the organizer's bank details and the event, not the organizer's legal name or RUC. **The same applies to the platform itself:** the terms now identify the operator by name and e-mail only, with no tax number and no address.
 5. **Receipts and tax.** The terms say invoicing is the organizer's duty alone.
 6. **Age.** The terms leave age limits to the organizer; checkout asks nothing.
 7. **Limitation of liability and the offline-scanning clause** (sections 9 and 14 of the terms) may not be enforceable as written, least of all against a consumer.

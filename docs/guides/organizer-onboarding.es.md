@@ -115,4 +115,4 @@ Seguí la **lista del día del evento** (`event-day-checklist.es.md`). Lo esenci
 
 ## Si algo falla
 
-Escribí a [EMAIL DE CONTACTO] con el nombre del evento, la referencia del pedido si hay una, y una captura de pantalla.
+Escribí a soporte@smartentry.lat con el nombre del evento, la referencia del pedido si hay una, y una captura de pantalla.

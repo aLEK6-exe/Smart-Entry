@@ -116,4 +116,4 @@ Follow the **event-day checklist** (`event-day-checklist.en.md`). The essential 
 
 ## If something goes wrong
 
-Write to [CONTACT EMAIL] with the event's name, the order's reference if there is one, and a screenshot.
+Write to soporte@smartentry.lat with the event's name, the order's reference if there is one, and a screenshot.

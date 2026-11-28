@@ -5,7 +5,7 @@
 
 ## 1. Quién responde por tus datos
 
-Smart Entry es un servicio de ITG Solutions, RUC [RUC], con domicilio en [DOMICILIO], República del Paraguay. Para cualquier pedido sobre tus datos: [EMAIL DE PRIVACIDAD].
+Smart Entry es un servicio de ITG Solutions. Para cualquier pedido sobre tus datos: soporte@smartentry.lat.
 
 Hay dos situaciones distintas:
 
@@ -106,7 +106,7 @@ Ningún sistema es infalible. Si ocurre un incidente que afecte tus datos, avisa
 
 Podés pedir: saber qué datos tuyos tenemos y recibir una copia; corregirlos; que se borren cuando ya no hagan falta; oponerte a un uso, o pedir que se limite.
 
-- Si compraste entradas, podés pedirlo al Organizador del evento o escribirnos a [EMAIL DE PRIVACIDAD]; nosotros le pasamos el pedido al Organizador y lo ayudamos a cumplirlo.
+- Si compraste entradas, podés pedirlo al Organizador del evento o escribirnos a soporte@smartentry.lat; nosotros le pasamos el pedido al Organizador y lo ayudamos a cumplirlo.
 - Si sos parte de un equipo, escribinos directamente.
 
 Respondemos dentro del plazo que fija la ley. Podemos pedirte que confirmes tu identidad (por ejemplo, respondiendo desde el email del pedido). Si no quedás conforme, podés reclamar ante la autoridad de protección de datos personales del Paraguay.
@@ -121,4 +121,4 @@ Si cambiamos esta política publicaremos la nueva versión con su fecha. Si el c
 
 ## 12. Contacto
 
-ITG Solutions · [DOMICILIO] · [EMAIL DE PRIVACIDAD]
+ITG Solutions · soporte@smartentry.lat

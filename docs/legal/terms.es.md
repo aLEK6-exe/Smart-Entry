@@ -4,9 +4,9 @@
 
 ## 1. Quiénes somos
 
-Smart Entry es un servicio de ITG Solutions, RUC [RUC], con domicilio en [DOMICILIO], República del Paraguay ("Smart Entry", "nosotros"). Contacto: [EMAIL DE CONTACTO].
+Smart Entry es un servicio de ITG Solutions ("Smart Entry", "nosotros"). Contacto: soporte@smartentry.lat.
 
-Smart Entry es una herramienta en línea, disponible en [DOMINIO], para que quienes organizan eventos publiquen sus eventos, reciban pedidos de entradas, confirmen los pagos a mano y controlen el acceso leyendo códigos QR, incluso sin conexión.
+Smart Entry es una herramienta en línea, disponible en smartentry.lat, para que quienes organizan eventos publiquen sus eventos, reciban pedidos de entradas, confirmen los pagos a mano y controlen el acceso leyendo códigos QR, incluso sin conexión.
 
 ## 2. A quién se aplican estos términos
 
@@ -112,7 +112,7 @@ El tratamiento de datos personales se explica en la Política de privacidad, que
 
 ## 17. Fin de la relación
 
-El Organizador puede dejar de usar el servicio cuando quiera y pedir el cierre de su organización escribiendo a [EMAIL DE CONTACTO]. Smart Entry puede suspender o cerrar una organización que incumpla estos términos. Los datos se conservan o borran según la Política de privacidad.
+El Organizador puede dejar de usar el servicio cuando quiera y pedir el cierre de su organización escribiendo a soporte@smartentry.lat. Smart Entry puede suspender o cerrar una organización que incumpla estos términos. Los datos se conservan o borran según la Política de privacidad.
 
 ## 18. Cambios a estos términos
 
@@ -124,4 +124,4 @@ Estos términos se rigen por las leyes de la República del Paraguay. Cualquier 
 
 ## 20. Contacto
 
-ITG Solutions · [DOMICILIO] · [EMAIL DE CONTACTO]
+ITG Solutions · soporte@smartentry.lat
