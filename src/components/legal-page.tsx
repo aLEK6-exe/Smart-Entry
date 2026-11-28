@@ -5,19 +5,15 @@ import { SiteShell } from "@/components/site-shell";
 import { Banner } from "@/components/ui/banner";
 import { textLinkClasses } from "@/components/ui/text-link";
 import { Link } from "@/i18n/navigation";
-import {
-  LEGAL_EFFECTIVE_DATE,
-  legalLocale,
-  loadLegalDocument,
-  type LegalKind,
-} from "@/lib/legal-documents";
+import { legalLocale, loadLegalDocument, type LegalKind } from "@/lib/legal-documents";
+import { LEGAL_EFFECTIVE_DATE, legalTextsInForce } from "@/lib/legal-status";
 
 // The page of one legal text: /terms or /privacy. Both are the same page around a different
 // file, so the two routes only say which.
 //
 // What it adds around the file's own words:
-//   * While the texts have no effective date (LEGAL_EFFECTIVE_DATE is null) a banner says this
-//     is a draft that is not in force. With a date, a line says since when.
+//   * While the texts have no effective date (legal-status.ts) a banner says this is a draft
+//     that is not in force. With a date, a line says since when.
 //   * In English, a line says this is a translation and links the Spanish text, which binds.
 //   * A link to the other text at the foot.
 
@@ -41,7 +37,7 @@ export async function LegalPage({ kind, locale }: { kind: LegalKind; locale: str
         <h1 className="font-display text-3xl font-extrabold tracking-tight text-balance text-fg sm:text-4xl">
           {document.title}
         </h1>
-        {LEGAL_EFFECTIVE_DATE === null ? (
+        {LEGAL_EFFECTIVE_DATE === null || !legalTextsInForce() ? (
           <Banner tone="warning">{t("draft")}</Banner>
         ) : (
           <p className="font-body text-sm text-fg-muted">

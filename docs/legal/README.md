@@ -28,9 +28,9 @@ The onboarding guide and the event-day checklist are in `docs/guides/`.
 
 ## How the pages go from draft to in force
 
-Two constants in `src/lib/legal-documents.ts` decide it:
+Two constants in `src/lib/legal-status.ts` decide it:
 
-- `LEGAL_EFFECTIVE_DATE` (null today). While it is null both pages show "Draft: this text is not in force yet" and ask search engines not to list them. Set it to a date (`"2027-01-15"`) and the banner becomes "In force since …".
+- `LEGAL_EFFECTIVE_DATE` (null today). While it is null both pages show "Draft: this text is not in force yet" and ask search engines not to list them, and **checkout does not say that buying means accepting the texts** (the owner's decision: nobody is asked to accept a draft). Set it to a date (`"2027-01-15"`) and the banner becomes "In force since …" and the sentence "By confirming you accept the Terms of use and the Privacy policy" appears under the checkout's button.
 - `HOSTING_PROVIDER` (null today). While it is null the policy says "our hosting provider"; set it to the company's name once chosen.
 
 The lines at the top of each file that start with `>` are notes to the editor and are never shown on the page. A test fails if a file gains a placeholder the page cannot fill.

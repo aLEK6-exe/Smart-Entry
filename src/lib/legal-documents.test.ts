@@ -10,6 +10,7 @@ import {
   type LegalLocale,
 } from "./legal-documents";
 import { plainText, type Block } from "./legal-markdown";
+import { LEGAL_EFFECTIVE_DATE, legalTextsInForce } from "./legal-status";
 
 const KINDS: LegalKind[] = ["terms", "privacy"];
 const LOCALES: LegalLocale[] = ["es", "en"];
@@ -94,6 +95,25 @@ describe("placeholders", () => {
 
   it("does not mistake ordinary brackets for a placeholder", () => {
     expect("[10] days, [x] done, [Ana]".match(PLACEHOLDER)).toBeNull();
+  });
+});
+
+describe("legalTextsInForce", () => {
+  it("is false with no date, and true with a real one", () => {
+    expect(legalTextsInForce(null)).toBe(false);
+    expect(legalTextsInForce("2027-01-15")).toBe(true);
+  });
+
+  it("does not take a date that is not a day, or is written another way", () => {
+    expect(legalTextsInForce("")).toBe(false);
+    expect(legalTextsInForce("15/01/2027")).toBe(false);
+    expect(legalTextsInForce("2027-02-30")).toBe(false);
+    expect(legalTextsInForce("2027-13-01")).toBe(false);
+    expect(legalTextsInForce("soon")).toBe(false);
+  });
+
+  it("follows the configured date", () => {
+    expect(legalTextsInForce()).toBe(LEGAL_EFFECTIVE_DATE !== null && legalTextsInForce(LEGAL_EFFECTIVE_DATE));
   });
 });
 

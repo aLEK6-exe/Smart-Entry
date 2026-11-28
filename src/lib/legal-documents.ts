@@ -5,19 +5,14 @@
 // SERVER ONLY in practice: it reads files (node:fs), so a client component that imported it
 // would not build. The pages that use it are rendered once, at build time, for each language.
 //
-// THE TWO OPEN THINGS, decided here and nowhere else:
-//   * LEGAL_EFFECTIVE_DATE: the day the texts take force. While it is null the pages say they
-//     are a draft and ask search engines not to list them. Set it (YYYY-MM-DD) to publish.
-//   * HOSTING_PROVIDER: the company the application is hosted with. While it is null the policy
-//     says "our hosting provider" instead of a name.
+// The two things the files leave open, the effective date and the hosting provider's name, are
+// decided in legal-status.ts (a file a client component may also read).
 // A test (legal-documents.test.ts) fails if a file gains a placeholder this module cannot fill.
 
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { parseMarkdown, splitDocument, type LegalDocument } from "./legal-markdown";
-
-export const LEGAL_EFFECTIVE_DATE: string | null = null;
-export const HOSTING_PROVIDER: string | null = null;
+import { HOSTING_PROVIDER } from "./legal-status";
 
 export type LegalKind = "terms" | "privacy";
 export type LegalLocale = "es" | "en";

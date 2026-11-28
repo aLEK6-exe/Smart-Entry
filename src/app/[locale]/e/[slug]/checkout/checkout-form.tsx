@@ -34,6 +34,7 @@ import {
   type LineStructure,
 } from "@/lib/ticket-structure";
 import { formatSaleInstant } from "@/lib/ticket-type-options";
+import { legalTextsInForce } from "@/lib/legal-status";
 import { lineTotalMinor } from "@/lib/ticket-types";
 import type { BankDetailField } from "@/lib/org-settings";
 import { placeOrder } from "./actions";
@@ -702,22 +703,25 @@ export function CheckoutForm({
         {selected.length > 0 && totalText !== null ? `${t("submit")} · ${totalText}` : t("submit")}
       </Button>
 
-      {/* What pressing the button accepts, said where it is pressed. The two texts open in a
+      {/* What pressing the button accepts, said where it is pressed. HELD until the texts are
+          in force (legal-status.ts): nobody is asked to accept a draft. The two texts open in a
           new tab, so reading them does not lose what the buyer typed. */}
-      <p className="text-center font-body text-sm text-fg-muted">
-        {t.rich("legal", {
-          terms: (chunks) => (
-            <Link href="/terms" target="_blank" className={textLinkClasses("inline")}>
-              {chunks}
-            </Link>
-          ),
-          privacy: (chunks) => (
-            <Link href="/privacy" target="_blank" className={textLinkClasses("inline")}>
-              {chunks}
-            </Link>
-          ),
-        })}
-      </p>
+      {legalTextsInForce() && (
+        <p className="text-center font-body text-sm text-fg-muted">
+          {t.rich("legal", {
+            terms: (chunks) => (
+              <Link href="/terms" target="_blank" className={textLinkClasses("inline")}>
+                {chunks}
+              </Link>
+            ),
+            privacy: (chunks) => (
+              <Link href="/privacy" target="_blank" className={textLinkClasses("inline")}>
+                {chunks}
+              </Link>
+            ),
+          })}
+        </p>
+      )}
     </form>
   );
 }

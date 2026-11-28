@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { LegalPage } from "@/components/legal-page";
-import { LEGAL_EFFECTIVE_DATE } from "@/lib/legal-documents";
+import { legalTextsInForce } from "@/lib/legal-status";
 
 // /privacy: the privacy policy. The words are docs/legal/privacy.<language>.md, read at build
 // time (src/lib/legal-documents.ts); the page around them is src/components/legal-page.tsx,
@@ -12,7 +12,7 @@ export async function generateMetadata({ params }: PageProps): Promise<Metadata>
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "Legal" });
   // A draft is nobody's search result.
-  return { title: t("privacyTitle"), robots: LEGAL_EFFECTIVE_DATE === null ? { index: false } : undefined };
+  return { title: t("privacyTitle"), robots: legalTextsInForce() ? undefined : { index: false } };
 }
 
 export default async function PrivacyPage({ params }: PageProps) {
