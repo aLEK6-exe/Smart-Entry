@@ -7,6 +7,7 @@ import {
   isEmailShape,
   type MailAttachment,
 } from "@/lib/mail-message";
+import { isUndeliverableAddress } from "@/lib/data-retention";
 import { resolveMailTransport, type MailTransport } from "@/lib/mail-transport";
 import { SmtpError, sendViaSmtp } from "./smtp";
 
@@ -138,6 +139,9 @@ export async function sendMail(input: MailSendInput): Promise<MailSendResult> {
   // The last guard before any door: an address no door would accept fails the send here, with a
   // word that never names it.
   if (!isEmailShape(input.to)) return { status: "failed", error: "bad_address" };
+  // The buyer of this order was deleted by the retention job (their address is a placeholder
+  // under .invalid): there is nobody to write to, and a send would only bounce.
+  if (isUndeliverableAddress(input.to)) return { status: "skipped", error: "address_deleted" };
 
   if (resolved.kind === "resend") {
     return sendViaResend(resolved.apiKey, resolved.from, input);
