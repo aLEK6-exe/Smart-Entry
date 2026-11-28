@@ -13,9 +13,6 @@ import { APP_NAME } from "@/lib/constants";
 // single `max-w-xl` that only gains side padding on a bigger screen; a form page is narrower
 // and the agenda's grid is wider.
 //
-// It opts in to the Daylight scope itself (`.theme-app` and the page background on its outermost
-// element), like every migrated area until the scope moves to :root.
-//
 // The bar's name is plain text, not a link: a buyer is here for one event, and the way back to
 // it is the page's own.
 //
@@ -60,7 +57,7 @@ export async function SiteShell({
 }: SiteShellProps) {
   const t = await getTranslations("Shell");
   return (
-    <div className="theme-app flex min-h-dvh flex-col bg-page font-body text-fg" style={style}>
+    <div className="flex min-h-dvh flex-col bg-page font-body text-fg" style={style}>
       <header className="border-b border-line bg-surface-1">
         <div className={cx("mx-auto flex w-full items-center justify-between gap-3 px-4 py-1 sm:px-6", WIDTHS[width])}>
           <div className="flex min-w-0 items-center gap-3">

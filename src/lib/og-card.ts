@@ -30,8 +30,8 @@ export const CARD_COVER_TIMEOUT_MS = 2_500;
 /**
  * The palette: the LIGHT theme of Daylight. A picture has no theme toggle, so the card wears the
  * one a first-time visitor sees. The names are the card's, the values are the design's: the test
- * compares each one with its token in `src/app/globals.css` (the `.theme-app` block, and `--accent`
- * above it), so the card cannot drift into its own look.
+ * compares each one with its token in `src/app/globals.css` (the light values are the defaults
+ * there), so the card cannot drift into its own look.
  */
 export const CARD_COLORS = {
   /** `--color-page`: the card's base, the veil over the photo and what the photo fades into. */
@@ -50,15 +50,15 @@ export const CARD_COLORS = {
   accentText: "#6d28d9",
 } as const;
 
-/** Which token each colour of the card is, and where it is declared. */
-export const CARD_TOKENS: Record<keyof typeof CARD_COLORS, { token: string; block: ".theme-app" | ":root" }> = {
-  page: { token: "--color-page", block: ".theme-app" },
-  fg: { token: "--color-fg", block: ".theme-app" },
-  muted: { token: "--color-fg-muted", block: ".theme-app" },
-  line: { token: "--color-line", block: ".theme-app" },
-  accent: { token: "--accent", block: ":root" },
-  accentSoft: { token: "--color-accent-soft", block: ".theme-app" },
-  accentText: { token: "--color-accent-text", block: ".theme-app" },
+/** Which token each colour of the card is. */
+export const CARD_TOKENS: Record<keyof typeof CARD_COLORS, string> = {
+  page: "--color-page",
+  fg: "--color-fg",
+  muted: "--color-fg-muted",
+  line: "--color-line",
+  accent: "--accent",
+  accentSoft: "--color-accent-soft",
+  accentText: "--color-accent-text",
 };
 
 /** How many characters each line of the card may have before it is cut. */

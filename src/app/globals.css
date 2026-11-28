@@ -5,28 +5,24 @@
   This file is the ONLY place a color, radius or duration is written: the spike design page
   and src/lib/design-tokens.test.ts read their numbers from here.
 
-  TWO SCOPES while the Daylight redesign rolls out (2026-11-26). The values at the top are the
-  old dark ones: the pages not migrated yet (the platform admin, /scan) still read them. A
-  migrated area carries .theme-app (further down), which redeclares every color for light and
-  for dark. When the last area is migrated, the .theme-app blocks move to :root and the old
-  values go.
+  ONE SCOPE. Every page of the product wears Daylight (the redesign's rollout finished on
+  2026-11-28), so the tokens live on the root: the light values are the defaults (the @theme
+  block below), and the dark ones apply when <html data-theme="dark"> is set, or when no choice
+  is stored and the device prefers dark. A component never writes "dark:": it names a token
+  (bg-surface-1, text-fg) and the token follows the theme.
 
   No Tailwind default is redefined (rounded-md, shadow-md, font-sans and the palette classes
-  behave as before), and the fonts are only attached to the elements that ask for font-display
-  or font-body.
+  behave as before).
 */
 
 :root {
-  color-scheme: dark;
-
-  /* Unchanged since the scaffold: the old pages and /scan still read these two. */
-  --background: #0a0a0a;
-  --foreground: #ededed;
+  color-scheme: light;
 
   /*
-    The accent pair. Everything new reads the accent through these two names (the utilities
-    below go through them), so any element can override them in one line and its whole subtree
-    follows (UX-06 uses that later). The scanner result colors do NOT read them.
+    The accent pair. Everything reads the accent through these two names (the utilities below
+    go through them), so any element can override them in one line and its whole subtree
+    follows (the agenda does). The same in both themes. The scanner result colors do NOT read
+    them.
   */
   --accent: #7c3aed;
   --accent-2: #db2777;
@@ -38,17 +34,16 @@
   --motion-ui: 250ms;
   --motion-ambient: 9s;
 
-  /* Elevation (UI redesign). None here: the legacy pages are dark and separate surfaces by border. */
-  --elevation-card: none;
-  --elevation-raised: none;
+  /* Elevation. Light separates surfaces with a soft shadow; dark (below) with a border alone. */
+  --elevation-card: 0 1px 2px rgb(28 21 35 / 0.06), 0 4px 16px rgb(28 21 35 / 0.06);
+  --elevation-raised: 0 2px 6px rgb(28 21 35 / 0.08), 0 12px 32px rgb(28 21 35 / 0.12);
 }
 
 /*
   Reduced motion: the durations collapse. The two interaction ones keep a hair of time so
   transitionend still fires; the ambient one goes to zero, and a looping animation must ALSO use
   motion-safe: or animation: none, because a loop is never safe to leave to a zero duration
-  alone. Deliberately no global "* { animation: none }" rule here: that would change /scan and
-  the existing pages.
+  alone. Deliberately no global "* { animation: none }" rule here.
 */
 @media (prefers-reduced-motion: reduce) {
   :root {
@@ -58,46 +53,46 @@
   }
 }
 
-/* Fixed values. "static" so every variable is always written, even before a class uses it. */
+/*
+  Fixed values, and the LIGHT theme: what a token is worth unless the dark rules further down say
+  otherwise. "static" so every variable is always written, even before a class uses it.
+*/
 @theme static {
-  /* Surfaces: near-black tinted toward violet, three elevation steps (1 lowest, 3 highest). */
-  --color-surface-1: #0e0817;
-  --color-surface-2: #150d22;
-  --color-surface-3: #1f1432;
+  /* The page, and three surfaces on it (1 a card, 2 an inset, 3 a field or a menu). */
+  --color-page: #faf8f5;
+  --color-surface-1: #ffffff;
+  --color-surface-2: #f4f1ec;
+  --color-surface-3: #ffffff;
 
   /* Text and lines. line is decorative (dividers); line-strong is for control borders (3:1). */
-  --color-fg: #f6f2fc;
-  --color-fg-muted: #a99dc2;
-  --color-line: #2c2040;
-  --color-line-strong: #75679a;
+  --color-fg: #1c1523;
+  --color-fg-muted: #5f566b;
+  --color-line: #e7e2dc;
+  --color-line-strong: #8a8194;
+
+  /* The accent as text (links, the focus ring) and as a tint. */
+  --color-accent-text: #6d28d9;
+  --color-accent-soft: #ede9fe;
 
   /*
-    Errors and destructive actions. One light red that reads as text on all three surfaces and
-    also as a fill with dark text (surface-1) on it. Not the scanner red.
+    Status: each reads as text on every surface and on its own tinted fill. danger is errors and
+    destructive actions, warning is caution, success is done, info is neutral. Not the scanner's
+    colors.
   */
-  --color-danger: #f87171;
+  --color-success: #166534;
+  --color-success-soft: #dcfce7;
+  --color-warning: #92400e;
+  --color-warning-soft: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+  --color-info: #1d4ed8;
+  --color-info-soft: #dbeafe;
 
   /*
-    Daylight tokens (UI redesign, 2026-11-26). The values written HERE are dark ones, so a shared
-    component still reads correctly on a page that has not been migrated yet. A migrated area
-    carries .theme-app (further down), which redeclares every color for light and for dark.
-  */
-  --color-page: #0a0a0a;
-  --color-accent-text: #a78bfa;
-  --color-accent-soft: #2a2140;
-  --color-success: #4ade80;
-  --color-success-soft: #12301f;
-  --color-warning: #fbbf24;
-  --color-warning-soft: #33270d;
-  --color-danger-soft: #3a1618;
-  --color-info: #60a5fa;
-  --color-info-soft: #14243f;
-
-  /*
-    Scanner result colors (UX-02, UX-04): fixed, never branded, never derived from --accent.
-    Each has its own "on" color for the text and icon that sit on it. /scan draws its result
-    screens and its entry sheet with them (they are the green 700, red 700 and amber 500 it
-    always used).
+    Scanner result colors (UX-02, UX-04): fixed, never branded, never derived from --accent, the
+    same in both themes. Each has its own "on" color for the text and icon that sit on it. /scan
+    draws its result screens and its entry sheet with them (they are the green 700, red 700 and
+    amber 500 it always used).
   */
   --color-scan-ok: #15803d;
   --color-scan-ok-on: #ffffff;
@@ -115,7 +110,7 @@
 
   /*
     Radii. New names on purpose (ui-sm, ui-md, ui-lg): redefining Tailwind's own sm, md or lg
-    would change every existing page.
+    would change what those words mean everywhere.
   */
   --radius-ui-sm: 0.625rem; /* fields and chips */
   --radius-ui-md: 1rem; /* buttons and cards */
@@ -128,7 +123,8 @@
 /*
   "inline": the utility gets var(--accent) itself instead of a copy resolved at :root, which is
   what lets an element override --accent. Same for the fonts: next/font defines its variables on
-  <html> (src/app/[locale]/layout.tsx), and /scan defines none, hence the fallbacks.
+  <html> (src/app/[locale]/layout.tsx), and /scan defines none, hence the fallbacks: the scanner
+  gets the system font.
 */
 @theme inline {
   --color-accent: var(--accent);
@@ -139,38 +135,12 @@
 }
 
 /*
-  DAYLIGHT (UI redesign, 2026-11-26). .theme-app is the scope a migrated area opts in to: it
-  redeclares every color token, light by default and dark when <html data-theme="dark"> is set or
-  when no choice is stored and the device prefers dark. The two dark blocks must stay identical
-  (design-tokens.test.ts compares them). The accent pair and the scanner colors are not
-  redeclared: they are the same in every theme. When the last page is migrated these blocks move
-  to :root and the class goes away.
+  THE DARK THEME. Two rules with the same values, which must stay identical
+  (design-tokens.test.ts compares them): the stored choice, and the device's preference when
+  nothing is stored. The accent pair, the scanner colors and the camera frame are not here: they
+  are the same in every theme.
 */
-.theme-app {
-  color-scheme: light;
-  --color-page: #faf8f5;
-  --color-surface-1: #ffffff;
-  --color-surface-2: #f4f1ec;
-  --color-surface-3: #ffffff;
-  --color-fg: #1c1523;
-  --color-fg-muted: #5f566b;
-  --color-line: #e7e2dc;
-  --color-line-strong: #8a8194;
-  --color-accent-text: #6d28d9;
-  --color-accent-soft: #ede9fe;
-  --color-success: #166534;
-  --color-success-soft: #dcfce7;
-  --color-warning: #92400e;
-  --color-warning-soft: #fef3c7;
-  --color-danger: #b91c1c;
-  --color-danger-soft: #fee2e2;
-  --color-info: #1d4ed8;
-  --color-info-soft: #dbeafe;
-  --elevation-card: 0 1px 2px rgb(28 21 35 / 0.06), 0 4px 16px rgb(28 21 35 / 0.06);
-  --elevation-raised: 0 2px 6px rgb(28 21 35 / 0.08), 0 12px 32px rgb(28 21 35 / 0.12);
-}
-
-[data-theme="dark"] .theme-app {
+[data-theme="dark"] {
   color-scheme: dark;
   --color-page: #121214;
   --color-surface-1: #1a1a1e;
@@ -195,7 +165,7 @@
 }
 
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .theme-app {
+  :root:not([data-theme="light"]) {
     color-scheme: dark;
     --color-page: #121214;
     --color-surface-1: #1a1a1e;
@@ -253,9 +223,12 @@
   }
 }
 
-/* Unchanged since the scaffold. */
+/*
+  The page itself: the theme's page color and text, and the body font (the system font on /scan,
+  which loads none). This is also what shows behind a page when a phone over-scrolls.
+*/
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, sans-serif;
+  background: var(--color-page);
+  color: var(--color-fg);
+  font-family: var(--font-body);
 }

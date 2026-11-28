@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { AA_TEXT, contrastRatio, parseHex, readBlockHexTokens, readHexTokens } from "./design-tokens";
+import { AA_TEXT, contrastRatio, parseHex, readHexTokens } from "./design-tokens";
 import {
   CARD_COLORS,
   CARD_MAX_CHARS,
@@ -14,13 +14,14 @@ import {
 
 // The tokens the card draws with, read from the same file the rest of the app reads.
 const CSS = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
-const TOKENS = { ":root": readHexTokens(CSS), ".theme-app": readBlockHexTokens(CSS, ".theme-app") };
+// The light values are the defaults of that file: the first declaration of each token.
+const TOKENS = readHexTokens(CSS);
 
 describe("the card's palette", () => {
   it("is the light theme of Daylight and not a copy of it", () => {
-    for (const [key, { token, block }] of Object.entries(CARD_TOKENS)) {
-      const value = TOKENS[block].get(token);
-      expect(value, `${token} is not in the ${block} block of globals.css`).toBeDefined();
+    for (const [key, token] of Object.entries(CARD_TOKENS)) {
+      const value = TOKENS.get(token);
+      expect(value, `${token} is not in globals.css`).toBeDefined();
       expect(CARD_COLORS[key as keyof typeof CARD_COLORS], `${key} drifted from ${token}`).toBe(value);
     }
     expect(Object.keys(CARD_TOKENS).sort()).toEqual(Object.keys(CARD_COLORS).sort());

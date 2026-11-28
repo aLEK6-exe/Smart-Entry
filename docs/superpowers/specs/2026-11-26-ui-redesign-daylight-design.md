@@ -2,7 +2,7 @@
 
 Date: 2026-11-26
 
-> **Status (2026-11-27):** Steps 1 to 7 are on `main`, and step 8 is built and checked. Step 6 also deleted the retired look of section 1.3 (the agenda still wore it, so step 5 could not). The next step is step 9, emails. See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
+> **Status (2026-11-27):** All nine steps are built and checked, and the tokens are on the root as section 1.1 describes (the temporary `.theme-app` scope of the rollout is gone). Step 6 also deleted the retired look of section 1.3 (the agenda still wore it, so step 5 could not). See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
 Branch: `ui-redesign` (starts from checkpoint commit `908f086` on `main`)
 Companion spec: `2026-11-26-org-wide-pages-design.md` (the four organization-level pages)
 

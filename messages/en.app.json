@@ -1015,7 +1015,12 @@
     "alertSubject": "Over-admission detected — {title}",
     "alertIntro": "A scan at {title} admitted more entries than the pass was worth:",
     "alertLine": "{holder} ({reference}): {admitted} of {allowance} admitted · {excess} over",
-    "alertAction": "See it in the report:"
+    "alertAction": "See it in the report:",
+    "ticketButton": "View ticket",
+    "orderButton": "View my order",
+    "linksButton": "Open order",
+    "proofButton": "Review payment",
+    "alertButton": "See report"
   },
   "Ticket": {
     "title": "Your ticket",

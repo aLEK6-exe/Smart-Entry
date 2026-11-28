@@ -1,8 +1,15 @@
 // The bodies of this product's e-mails (step 2.7, DLV-01/03/04, UX-11): pure string work — the
 // WORDS are resolved by the caller (next-intl, in the senders' own files), this file only gives
 // them a shape that survives every mail client: inline styles (no <style> block survives most of
-// them), table-free simple divs, a dark violet header that is the brand's, and a white body with
-// dark text so both light and dark clients render one legible thing (UX-11's rule).
+// them), simple divs, the Daylight violet header with the product's name, and a light body with
+// dark text so both light and dark clients render one legible thing (UX-11's rule). An e-mail
+// has no theme toggle and a mail app may force its own colours, so it wears the LIGHT theme and
+// states every colour it uses.
+//
+// EVERY LINK IS A BUTTON (UI redesign, rollout step 9): a violet button with a word on it, and
+// under it the address itself in small type. The address stays because a mail app can strip a
+// button's look, and because an address can be copied to another device. The button is one
+// table cell, the only table here: it is what makes the fill and the padding hold in Outlook.
 //
 // THE QR (DLV-01): one attachment per ticket, `image/png`, referred to as `cid:qr-N` from the HTML
 // and carried as Content-ID by the MIME builder — inline by the standard's own mechanism, no
@@ -18,16 +25,51 @@ import {
   type MailAttachment,
 } from "@/lib/mail-message";
 
-/** The dark header's two lines: the product's name and, under it, the event's title. */
-const HEADER_BG = "#270c43";
-const HEADER_TITLE = "#ffffff";
-const HEADER_SUB = "#c9b8e8";
+/**
+ * The colours, which are Daylight's light theme: the names are the e-mail's, the values are the
+ * design's. `EMAIL_TOKENS` says which token of `src/app/globals.css` each one is, and the test
+ * compares them, so an e-mail cannot drift into its own look.
+ */
+export const EMAIL_COLORS = {
+  /** The header's fill, and the button's. */
+  accent: "#7c3aed",
+  /** What is written on the accent: the product's name, the button's word. */
+  onAccent: "#ffffff",
+  /** The event's title under the product's name, on the accent. */
+  headerSub: "#ede9fe",
+  /** The page behind the words. */
+  page: "#faf8f5",
+  /** A ticket's card. */
+  card: "#ffffff",
+  text: "#1c1523",
+  muted: "#5f566b",
+  border: "#e7e2dc",
+  /** The address under a button. */
+  link: "#6d28d9",
+} as const;
 
-const BODY_BG = "#f4f1f7";
-const BODY_TEXT = "#1c1523";
-const BODY_MUTED = "#574b66";
-const BODY_BORDER = "#d9d2e3";
-const LINK = "#6d3bd8";
+/** Which token each colour is. `onAccent` and `card` are plain white: the accent's own rule and surface 1. */
+export const EMAIL_TOKENS: Record<keyof typeof EMAIL_COLORS, string | null> = {
+  accent: "--accent",
+  onAccent: null,
+  headerSub: "--color-accent-soft",
+  page: "--color-page",
+  card: "--color-surface-1",
+  text: "--color-fg",
+  muted: "--color-fg-muted",
+  border: "--color-line",
+  link: "--color-accent-text",
+};
+
+const HEADER_BG = EMAIL_COLORS.accent;
+const HEADER_TITLE = EMAIL_COLORS.onAccent;
+const HEADER_SUB = EMAIL_COLORS.headerSub;
+
+const BODY_BG = EMAIL_COLORS.page;
+const BODY_TEXT = EMAIL_COLORS.text;
+const BODY_MUTED = EMAIL_COLORS.muted;
+const BODY_BORDER = EMAIL_COLORS.border;
+const LINK = EMAIL_COLORS.link;
 
 const FONT = "Arial, Helvetica, sans-serif";
 
@@ -46,8 +88,17 @@ function paragraph(text: string, muted: boolean): string {
   return `  <p style="margin:0 0 16px;font:16px/1.5 ${FONT};color:${color};">${escapeHtml(text)}</p>`;
 }
 
-function linkLine(url: string): string {
-  return `  <p style="margin:0 0 20px;font:16px/1.5 ${FONT};"><a href="${url}" style="color:${LINK};word-break:break-all;">${url}</a></p>`;
+/**
+ * A link: the violet button with its word, and under it the address in small type. `centered`
+ * is for a ticket's card, where the button sits under the QR.
+ */
+function linkButton(url: string, action: string, centered = false): string {
+  const align = centered ? "center" : "left";
+  const table = centered ? "margin:0 auto 8px;" : "margin:0 0 8px;";
+  return `  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="${table}border-collapse:separate;">
+      <tr><td bgcolor="${EMAIL_COLORS.accent}" style="background:${EMAIL_COLORS.accent};border-radius:12px;padding:13px 22px;"><a href="${url}" style="display:inline-block;font:700 16px/1.2 ${FONT};color:${EMAIL_COLORS.onAccent};text-decoration:none;">${escapeHtml(action)}</a></td></tr>
+    </table>
+    <p style="margin:0 0 20px;text-align:${align};font:13px/1.4 ${FONT};"><a href="${url}" style="color:${LINK};word-break:break-all;">${url}</a></p>`;
 }
 
 function textHeader(appName: string, eventTitle: string | null): string {
@@ -77,6 +128,9 @@ export type TicketsEmailTicket = {
   url: string;
 };
 
+/** The word on a button, already worded by the caller ("Ver entrada"). */
+export type ButtonWord = string;
+
 export type TicketsEmailInput = {
   subject: string;
   appName: string;
@@ -88,9 +142,13 @@ export type TicketsEmailInput = {
   greeting: string;
   intro: string;
   tickets: readonly TicketsEmailTicket[];
+  /** The word on each ticket's button. */
+  ticketAction: ButtonWord;
   /** "Tu pedido…", already worded. */
   orderLinkLine: string;
   orderUrl: string | null;
+  /** The word on the order's button. */
+  orderAction: ButtonWord;
   footer: string;
 };
 
@@ -111,11 +169,13 @@ export function composeTicketsEmail(input: TicketsEmailInput): ComposedEmail {
         ticket.admitsLine === null
           ? ""
           : `\n        <p style="margin:0 0 4px;font:16px/1.5 ${FONT};color:${BODY_MUTED};">${escapeHtml(ticket.admitsLine)}</p>`;
-      return `    <div style="border:1px solid ${BODY_BORDER};border-radius:12px;padding:16px;margin:0 0 16px;">
+      // The QR sits on plain white whatever the theme of the mail app: a tinted or inverted QR
+      // is one a door cannot read (UX-07).
+      return `    <div style="background:${EMAIL_COLORS.card};border:1px solid ${BODY_BORDER};border-radius:16px;padding:16px 16px 0;margin:0 0 16px;">
         <p style="margin:0 0 4px;font:700 16px/1.4 ${FONT};color:${BODY_TEXT};">${escapeHtml(ticket.typeName)}</p>
         <p style="margin:0 0 4px;font:16px/1.5 ${FONT};color:${BODY_MUTED};">${escapeHtml(ticket.holderLine)}</p>${admits}
-        <img src="cid:qr-${index + 1}" alt="QR" width="240" height="240" style="display:block;margin:12px auto 4px;background:#ffffff;border-radius:8px;" />
-        <p style="margin:0;text-align:center;font:16px/1.5 ${FONT};"><a href="${ticket.url}" style="color:${LINK};">${ticket.url}</a></p>
+        <img src="cid:qr-${index + 1}" alt="QR" width="240" height="240" style="display:block;margin:12px auto 16px;background:#ffffff;border-radius:8px;" />
+      ${linkButton(ticket.url, input.ticketAction, true)}
       </div>`;
     })
     .join("\n");
@@ -131,7 +191,7 @@ ${paragraph(input.eventWhen === null ? "" : input.eventWhen, true)}
 ${paragraph(input.eventWhere === null ? "" : input.eventWhere, true)}
 ${cards}
 ${paragraph(input.orderLinkLine, false)}
-${input.orderUrl === null ? "" : linkLine(input.orderUrl)}
+${input.orderUrl === null ? "" : linkButton(input.orderUrl, input.orderAction)}
 ${paragraph(input.footer, true)}
   </div>
 </body>
@@ -174,8 +234,8 @@ export type SimpleEmailInput = {
    * the answer exactly as it was written, the same rule the buyer's page follows.
    */
   reason: string | null;
-  /** Link sections: a worded label line, then the address on its own line. */
-  links: readonly { label: string; url: string }[];
+  /** Link sections: a worded label line, then the button with its word, then the address. */
+  links: readonly { label: string; url: string; action: ButtonWord }[];
   footer: string | null;
 };
 
@@ -187,7 +247,7 @@ export function composeSimpleEmail(input: SimpleEmailInput): ComposedEmail {
       : `  <blockquote style="margin:0 0 16px;padding:12px 16px;border-left:4px solid ${BODY_BORDER};font:16px/1.5 ${FONT};color:${BODY_TEXT};white-space:pre-line;">${escapeHtml(input.reason)}</blockquote>`;
 
   const linkBlocks = input.links
-    .map((link) => `${paragraph(link.label, false)}${linkLine(link.url)}`)
+    .map((link) => `${paragraph(link.label, false)}\n${linkButton(link.url, link.action)}`)
     .join("\n");
 
   const html = `<!doctype html>

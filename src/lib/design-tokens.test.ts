@@ -65,22 +65,25 @@ describe("contrast helpers", () => {
 describe("readBlockHexTokens", () => {
   const css = `@import "x";
 :root { --a: #111111; }
-.theme-app { --a: #AAAAAA; --b: #bbbbbb; /* --c: #cccccc; */ }
-[data-theme="dark"]   .theme-app { --a: #222222; }
+.card { --a: #AAAAAA; --b: #bbbbbb; /* --c: #cccccc; */ }
+[data-theme="dark"]   .card { --a: #222222; }
+[data-theme="dark"] { --a: #444444; }
 @media (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) .theme-app { --a: #333333; }
+  :root:not([data-theme="light"]) { --a: #333333; }
 }`;
 
   it("reads only the block of the selector it is asked for", () => {
-    const light = readBlockHexTokens(css, ".theme-app");
-    expect(light.get("--a")).toBe("#aaaaaa");
-    expect(light.get("--b")).toBe("#bbbbbb");
-    expect(light.has("--c")).toBe(false);
-    expect(readBlockHexTokens(css, '[data-theme="dark"] .theme-app').get("--a")).toBe("#222222");
+    const card = readBlockHexTokens(css, ".card");
+    expect(card.get("--a")).toBe("#aaaaaa");
+    expect(card.get("--b")).toBe("#bbbbbb");
+    expect(card.has("--c")).toBe(false);
+    expect(readBlockHexTokens(css, '[data-theme="dark"] .card').get("--a")).toBe("#222222");
+    // The selector must match whole: the dark rule is not the rule of something inside it.
+    expect(readBlockHexTokens(css, '[data-theme="dark"]').get("--a")).toBe("#444444");
   });
 
   it("reads a block nested in a media query, and the rule that follows an at-rule statement", () => {
-    expect(readBlockHexTokens(css, ':root:not([data-theme="light"]) .theme-app').get("--a")).toBe("#333333");
+    expect(readBlockHexTokens(css, ':root:not([data-theme="light"])').get("--a")).toBe("#333333");
     expect(readBlockHexTokens(css, ":root").get("--a")).toBe("#111111");
   });
 
@@ -90,17 +93,18 @@ describe("readBlockHexTokens", () => {
 });
 
 describe("design tokens (globals.css)", () => {
-  it("keeps the two scaffold tokens that the old pages and /scan read", () => {
-    expect(HEX_TOKENS.get("--background")).toBe("#0a0a0a");
-    expect(HEX_TOKENS.get("--foreground")).toBe("#ededed");
+  it("the scaffold's two variables are gone, and the page is painted with the theme's own", () => {
+    expect(CSS).not.toMatch(/--background|--foreground/);
+    const body = /\nbody\s*\{([^}]*)\}/.exec(CSS)?.[1] ?? "";
+    expect(body).toContain("background: var(--color-page);");
+    expect(body).toContain("color: var(--color-fg);");
+    expect(body).toContain("font-family: var(--font-body);");
   });
 
-  it("text and muted text pass AA on the three surfaces", () => {
-    const backgrounds = ["--color-surface-1", "--color-surface-2", "--color-surface-3"];
-    for (const text of ["--color-fg", "--color-fg-muted"]) {
-      for (const background of backgrounds) {
-        expect(contrastRatio(color(text), color(background)), `${text} on ${background}`).toBeGreaterThanOrEqual(AA_TEXT);
-      }
+  it("no scope class is left: the tokens are on the root", () => {
+    expect(CSS).not.toContain("theme-app");
+    for (const file of sourceFiles(join(ROOT, "src")).filter((path) => !path.endsWith(".test.ts"))) {
+      expect(readFileSync(file, "utf8"), posix(file)).not.toContain("theme-app");
     }
   });
 
@@ -110,19 +114,6 @@ describe("design tokens (globals.css)", () => {
     expect(contrastRatio(WHITE, accent)).toBeGreaterThanOrEqual(AA_TEXT);
     expect(contrastRatio(WHITE, accent2)).toBeGreaterThanOrEqual(AA_TEXT);
     expect(contrastRatio(WHITE, mixRgb(accent, accent2, 0.5))).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it("danger reads as text on the three surfaces; dark text reads on a danger fill", () => {
-    for (const surface of ["--color-surface-1", "--color-surface-2", "--color-surface-3"]) {
-      expect(contrastRatio(color("--color-danger"), color(surface))).toBeGreaterThanOrEqual(AA_TEXT);
-    }
-    expect(contrastRatio(color("--color-surface-1"), color("--color-danger"))).toBeGreaterThanOrEqual(AA_TEXT);
-  });
-
-  it("control borders (line-strong) reach 3 to 1 on the three surfaces", () => {
-    for (const surface of ["--color-surface-1", "--color-surface-2", "--color-surface-3"]) {
-      expect(contrastRatio(color("--color-line-strong"), color(surface))).toBeGreaterThanOrEqual(AA_LARGE);
-    }
   });
 
   it("each scanner result color has an on-color that passes AA", () => {
@@ -164,7 +155,7 @@ describe("design tokens (globals.css)", () => {
   });
 });
 
-describe("Daylight themes (.theme-app)", () => {
+describe("Daylight themes", () => {
   const THEME_TOKENS = [
     "--color-page",
     "--color-surface-1",
@@ -187,12 +178,12 @@ describe("Daylight themes (.theme-app)", () => {
   ];
   const SURFACES = ["--color-page", "--color-surface-1", "--color-surface-2", "--color-surface-3"];
   const STATUSES = ["success", "warning", "danger", "info"];
-  const light = readBlockHexTokens(CSS, ".theme-app");
-  const dark = readBlockHexTokens(CSS, '[data-theme="dark"] .theme-app');
+  // Light is the default: the first declaration of each token. Dark is its own rule.
+  const light = HEX_TOKENS;
+  const dark = readBlockHexTokens(CSS, '[data-theme="dark"]');
   const scopes = [
     { name: "light", tokens: light },
     { name: "dark", tokens: dark },
-    { name: "legacy", tokens: HEX_TOKENS },
   ];
 
   it("every scope declares every theme token", () => {
@@ -204,7 +195,7 @@ describe("Daylight themes (.theme-app)", () => {
   });
 
   it("the system-dark block is the same as the explicit dark block", () => {
-    const system = readBlockHexTokens(CSS, ':root:not([data-theme="light"]) .theme-app');
+    const system = readBlockHexTokens(CSS, ':root:not([data-theme="light"])');
     expect(system.size).toBeGreaterThan(0);
     expect([...system.entries()].sort()).toEqual([...dark.entries()].sort());
   });
@@ -245,8 +236,8 @@ describe("Daylight themes (.theme-app)", () => {
     });
   }
 
-  it("the theme blocks leave the accent pair and the scanner colors alone", () => {
-    for (const tokens of [light, dark]) {
+  it("the dark rule leaves the accent pair and the scanner colors alone", () => {
+    for (const tokens of [dark]) {
       expect(tokens.has("--accent")).toBe(false);
       expect(tokens.has("--accent-2")).toBe(false);
       expect([...tokens.keys()].some((token) => token.startsWith("--color-scan-"))).toBe(false);
@@ -255,10 +246,11 @@ describe("Daylight themes (.theme-app)", () => {
   });
 
   it("each scope sets color-scheme, and only light has card elevation", () => {
-    expect(CSS).toMatch(/\n\.theme-app\s*\{[^}]*color-scheme:\s*light;/);
-    expect(CSS).toMatch(/\[data-theme="dark"\] \.theme-app\s*\{[^}]*color-scheme:\s*dark;/);
-    expect(CSS).toMatch(/\[data-theme="dark"\] \.theme-app\s*\{[^}]*--elevation-card:\s*none;/);
-    expect(CSS).toMatch(/:root\s*\{[^}]*--elevation-card:\s*none;/);
+    expect(CSS).toMatch(/\n:root\s*\{[^}]*color-scheme:\s*light;/);
+    expect(CSS).toMatch(/\n\[data-theme="dark"\]\s*\{[^}]*color-scheme:\s*dark;/);
+    expect(CSS).toMatch(/\n\[data-theme="dark"\]\s*\{[^}]*--elevation-card:\s*none;/);
+    expect(CSS).toMatch(/:root:not\(\[data-theme="light"\]\)\s*\{[^}]*color-scheme:\s*dark;[^}]*--elevation-card:\s*none;/);
+    expect(CSS).toMatch(/\n:root\s*\{[^}]*--elevation-card:\s*0 /);
   });
 });
 

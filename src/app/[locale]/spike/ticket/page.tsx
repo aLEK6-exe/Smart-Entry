@@ -80,7 +80,7 @@ export default async function SpikeTicketPage({ params, searchParams }: PageProp
     return (
       <main className="mx-auto max-w-xl p-6">
         <h1 className="text-2xl font-bold">Spike A2: ticket</h1>
-        <p className="mt-4 text-red-400">
+        <p className="mt-4 text-danger">
           Could not sign: {error instanceof Error ? error.message : "unknown error"}
         </p>
       </main>
@@ -98,21 +98,21 @@ export default async function SpikeTicketPage({ params, searchParams }: PageProp
       />
 
       <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-sm">
-        <dt className="opacity-60">Entries</dt>
+        <dt className="text-fg-muted">Entries</dt>
         <dd>{entries}</dd>
-        <dt className="opacity-60">Event</dt>
+        <dt className="text-fg-muted">Event</dt>
         <dd className="break-all">{eventId}</dd>
-        <dt className="opacity-60">Ticket</dt>
+        <dt className="text-fg-muted">Ticket</dt>
         <dd className="break-all">{ticketId}</dd>
-        <dt className="opacity-60">Token length</dt>
+        <dt className="text-fg-muted">Token length</dt>
         <dd>{token.length} characters</dd>
-        <dt className="opacity-60">QR</dt>
+        <dt className="text-fg-muted">QR</dt>
         <dd>
           version {version}, {modules}×{modules} modules, level M
         </dd>
       </dl>
 
-      <label className="text-sm opacity-60" htmlFor="token">
+      <label className="text-sm text-fg-muted" htmlFor="token">
         Token text (what the QR contains)
       </label>
       <textarea
@@ -120,7 +120,7 @@ export default async function SpikeTicketPage({ params, searchParams }: PageProp
         readOnly
         rows={4}
         value={token}
-        className="w-full rounded-lg border border-white/20 bg-transparent p-2 font-mono text-xs"
+        className="w-full rounded-lg border border-line-strong bg-surface-3 p-2 font-mono text-xs text-fg"
       />
 
       <p className="text-sm">

@@ -2,12 +2,6 @@
 // phone a slim header on top and a tab bar at the bottom. Server component: the active item is
 // NavLink's job.
 //
-// The chrome (sidebar, phone header, bottom bar) opts in to the Daylight scope with .theme-app.
-// The content area does NOT by itself: the caller decides whether its pages are Daylight already
-// (the organization's dashboard is; an area that is still being migrated may not be) and says
-// so through contentClassName. When the last page of the product is migrated the scope moves to
-// :root and these classes go away.
-//
 // The footer (account, language, theme, sign out) is rendered twice: at the bottom of the
 // sidebar, and inside the phone header's menu, which is a plain <details> and needs no script.
 //
@@ -40,14 +34,14 @@ export type AppShellProps = {
   items: readonly ShellNavItem[];
   footer: React.ReactNode;
   /**
-   * Classes for the content area: the scope and the page background of an area whose pages are
-   * Daylight already. They cover the room the shell leaves above the phone's tab bar as well.
+   * Classes for the content area, its background above all. They cover the room the shell leaves
+   * above the phone's tab bar as well, so that room is the page's color and not the bar's.
    */
   contentClassName?: string;
   children: React.ReactNode;
 };
 
-const CHROME = "theme-app bg-surface-1 font-body text-fg";
+const CHROME = "bg-surface-1 font-body text-fg";
 
 /** How many places the phone tab bar has. */
 const BOTTOM_PLACES = 4;

@@ -3,9 +3,9 @@
 // on purpose (no messages).
 //
 // Every color and every contrast ratio is read here, on the server, from src/app/globals.css,
-// so the page cannot drift from the tokens: the light values from the `.theme-app` block, the
-// dark ones from `[data-theme="dark"] .theme-app`, and the values every theme shares (the accent
-// pair, the scanner's result colors) from the top of the file. The two token tables show both
+// so the page cannot drift from the tokens: the light values are the defaults (the first
+// declaration of each token), the dark ones are the `[data-theme="dark"]` rule, and the values
+// every theme shares (the accent pair, the scanner's result colors) are declared once. The two token tables show both
 // themes side by side whatever the toggle says; the components under them follow the toggle.
 
 import { readFile } from "node:fs/promises";
@@ -38,9 +38,10 @@ import { ReplayDemo } from "./replay";
 
 export const dynamic = "force-dynamic";
 
+// `selector: null` is the default theme: what a token is worth where no rule overrides it.
 const THEMES = [
-  { name: "Light", selector: ".theme-app" },
-  { name: "Dark", selector: '[data-theme="dark"] .theme-app' },
+  { name: "Light", selector: null },
+  { name: "Dark", selector: '[data-theme="dark"]' },
 ] as const;
 
 const SURFACES = ["page", "surface-1", "surface-2", "surface-3"] as const;
@@ -85,7 +86,7 @@ export default async function SpikeDesignPage({
 
   // One theme's colors, by the name a utility uses ("surface-1", "fg-muted").
   const themes = THEMES.map(({ name, selector }) => {
-    const tokens = readBlockHexTokens(css, selector);
+    const tokens = selector === null ? shared : readBlockHexTokens(css, selector);
     const value = (token: string) => tokens.get(`--color-${token}`) ?? "";
     const pairs: Pair[] = [
       ...TEXTS.flatMap((text) =>

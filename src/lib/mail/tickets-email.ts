@@ -177,8 +177,10 @@ export async function sendTicketsEmail(orderId: string, trigger: "approval" | "r
     greeting: t("greeting", { name: facts.buyerName }),
     intro: trigger === "approval" ? t("intro", { reference: facts.reference }) : t("resentIntro", { reference: facts.reference }),
     tickets,
+    ticketAction: t("ticketButton"),
     orderLinkLine: t("orderLinkLine"),
     orderUrl,
+    orderAction: t("orderButton"),
     footer: t("footer"),
   });
 
@@ -223,7 +225,7 @@ export async function sendRejectionEmail(orderId: string, reason: string): Promi
     links:
       orderUrl === null
         ? []
-        : [{ label: t("rejectionLink"), url: orderUrl }],
+        : [{ label: t("rejectionLink"), url: orderUrl, action: t("orderButton") }],
     footer: null,
   });
   const result = await sendMail({ to: facts.buyerEmail, ...email });
@@ -286,7 +288,7 @@ export async function sendProofNoticeEmail(orderId: string): Promise<EmailOutcom
     eventTitle: facts.eventTitle,
     paragraphs: [t("proofIntro", { name: facts.buyerName, reference: facts.reference, title: facts.eventTitle })],
     reason: null,
-    links: [{ label: t("proofAction"), url: queueUrl }],
+    links: [{ label: t("proofAction"), url: queueUrl, action: t("proofButton") }],
     footer: null,
   });
 
@@ -414,7 +416,7 @@ export async function sendAlertEmail(eventId: string, alerts: readonly AlertEmai
       eventTitle: title === "" ? null : title,
       paragraphs,
       reason: null,
-      links: reportUrl === null ? [] : [{ label: t("alertAction"), url: reportUrl }],
+      links: reportUrl === null ? [] : [{ label: t("alertAction"), url: reportUrl, action: t("alertButton") }],
       footer: null,
     });
 
@@ -467,7 +469,7 @@ export async function sendOrderLinksEmail(buyerEmail: string, orders: readonly O
   }
 
   const t = await getTranslations({ locale: "es", namespace: "TicketEmail" });
-  const links: { label: string; url: string }[] = [];
+  const links: { label: string; url: string; action: string }[] = [];
   const logged: { orderId: string }[] = [];
   for (const order of orders) {
     const token = orderLinkToken(order.orderId);
@@ -476,6 +478,7 @@ export async function sendOrderLinksEmail(buyerEmail: string, orders: readonly O
     links.push({
       label: t("linksLine", { reference: order.reference, title: order.eventTitle }),
       url: await pageUrl(orderLinkPath(token), "es", origin),
+      action: t("linksButton"),
     });
   }
   if (links.length === 0) return "skipped";

@@ -65,8 +65,8 @@ function withoutComments(css: string): string {
 
 /**
  * Every `--name: #rrggbb;` declaration of the CSS, name with its two dashes, value lowercased.
- * Comments are ignored. If a name is declared twice the FIRST one wins (the plain :root value,
- * not an override inside a media query).
+ * Comments are ignored. If a name is declared twice the FIRST one wins: the default, which is
+ * the light theme's value, and not the dark one further down the file.
  */
 export function readHexTokens(css: string): Map<string, string> {
   const tokens = new Map<string, string>();
@@ -86,9 +86,10 @@ function normalizeSelector(selector: string): string {
 
 /**
  * The `--name: #rrggbb;` declarations inside the FIRST rule whose selector is exactly `selector`
- * (spacing does not matter). This is how the tests read one theme at a time: the legacy values
- * sit on :root, the light ones on `.theme-app` and the dark ones on
- * `[data-theme="dark"] .theme-app`. A rule nested in a media query is found by its own selector.
+ * (spacing does not matter). This is how the tests read the dark theme: its values sit on
+ * `[data-theme="dark"]`, and again on `:root:not([data-theme="light"])` inside the media query
+ * for a device that prefers dark. (The light values are the defaults: `readHexTokens`.) A rule
+ * nested in a media query is found by its own selector.
  * A selector the CSS does not have gives an empty map.
  */
 export function readBlockHexTokens(css: string, selector: string): Map<string, string> {

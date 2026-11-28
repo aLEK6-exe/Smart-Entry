@@ -64,10 +64,8 @@ export default async function AdminLayout({
         { href: "/dashboard", label: t("dashboard"), icon: "arrow-left" },
       ]}
       footer={<ShellFooter email={user.email} />}
-      // Both pages under this shell are Daylight, so the content opts in here, once. TEMPORARY
-      // like the class itself: when the last area of the product is migrated the scope moves to
-      // :root.
-      contentClassName="theme-app bg-page font-body text-fg"
+      // The page background, on the shell's own content element (see the organization's layout).
+      contentClassName="bg-page font-body text-fg"
     >
       {children}
     </AppShell>

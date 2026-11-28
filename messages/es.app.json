@@ -1015,7 +1015,12 @@
     "alertSubject": "Sobreadmisión detectada — {title}",
     "alertIntro": "Una lectura en «{title}» admitió más entradas de las que valía el pase:",
     "alertLine": "{holder} ({reference}): {admitted} de {allowance} admitidas · {excess} de más",
-    "alertAction": "Verlo en el informe:"
+    "alertAction": "Verlo en el informe:",
+    "ticketButton": "Ver entrada",
+    "orderButton": "Ver mi pedido",
+    "linksButton": "Abrir pedido",
+    "proofButton": "Revisar pago",
+    "alertButton": "Ver informe"
   },
   "Ticket": {
     "title": "Tu entrada",

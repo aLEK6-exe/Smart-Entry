@@ -58,9 +58,10 @@ describe("the no-flash script", () => {
   it("the scanner's browser bar takes the page color of each theme", () => {
     const css = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
     const layout = readFileSync(join(process.cwd(), "src/app/scan/layout.tsx"), "utf8");
-    const page = (block: string) => new RegExp(`\\n${block}\\s*\\{[^}]*--color-page:\\s*(#[0-9a-f]{6})`).exec(css)?.[1];
-    const light = page("\\.theme-app");
-    const dark = page('\\[data-theme="dark"\\] \\.theme-app');
+    // Light is the default (the first --color-page of the file); dark is the rule on <html>.
+    const light = /--color-page:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
+    const dark = /\n\[data-theme="dark"\]\s*\{[^}]*--color-page:\s*(#[0-9a-f]{6})/.exec(css)?.[1];
+    expect(light).not.toBe(dark);
     expect(light).toBeDefined();
     expect(dark).toBeDefined();
     expect(layout).toContain(`{ media: "(prefers-color-scheme: light)", color: "${light}" }`);

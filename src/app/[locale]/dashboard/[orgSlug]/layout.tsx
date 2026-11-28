@@ -80,11 +80,9 @@ export default async function OrgLayout({
         settings: t("settings"),
       })}
       footer={<ShellFooter email={user.email} moderation={platformAdmin === true} />}
-      // Every page under the shell is Daylight (rollout step 4), so the content opts in here,
-      // once, with the page background and the body font. On the shell's own content element,
-      // so the room it leaves above the phone's tab bar is the page's color too. TEMPORARY like
-      // the class itself: when the last area of the product is migrated the scope moves to :root.
-      contentClassName="theme-app bg-page font-body text-fg"
+      // The page background, on the shell's own content element, so the room it leaves above the
+      // phone's tab bar is the page's color too.
+      contentClassName="bg-page font-body text-fg"
     >
       {children}
     </AppShell>

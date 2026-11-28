@@ -30,7 +30,7 @@ function subscribeOnline(onChange: () => void) {
 }
 
 const field =
-  "w-full rounded-lg border border-white/20 bg-transparent p-2 font-mono text-xs";
+  "w-full rounded-lg border border-line-strong bg-surface-3 p-2 font-mono text-xs text-fg";
 
 export function VerifyForm() {
   const online = useSyncExternalStore(
@@ -72,18 +72,18 @@ export function VerifyForm() {
         <h1 className="text-2xl font-bold">Spike A2: offline verify</h1>
         <span
           className={`rounded-full px-3 py-1 text-xs font-semibold ${
-            online ? "bg-green-700" : "bg-amber-600"
+            online ? "bg-success-soft text-success" : "bg-warning-soft text-warning"
           }`}
         >
           {online ? "Online" : "Offline"}
         </span>
       </div>
-      <p className="text-sm opacity-70">
+      <p className="text-sm text-fg-muted">
         Paste the token text, then turn the network off (DevTools, Network, Offline, or airplane
         mode) and verify again. It must give the same answer.
       </p>
 
-      <label className="text-sm opacity-60" htmlFor="token">
+      <label className="text-sm text-fg-muted" htmlFor="token">
         Token
       </label>
       <textarea
@@ -97,7 +97,7 @@ export function VerifyForm() {
         spellCheck={false}
       />
 
-      <label className="text-sm opacity-60" htmlFor="keys">
+      <label className="text-sm text-fg-muted" htmlFor="keys">
         Public keys (kid:key, comma or one per line). Public keys only, never the private key.
       </label>
       <textarea
@@ -109,7 +109,7 @@ export function VerifyForm() {
         spellCheck={false}
       />
 
-      <label className="text-sm opacity-60" htmlFor="event">
+      <label className="text-sm text-fg-muted" htmlFor="event">
         Selected event id (optional: leave empty to accept any event)
       </label>
       <input
@@ -123,17 +123,17 @@ export function VerifyForm() {
       <button
         type="button"
         onClick={onVerify}
-        className="rounded-xl bg-violet-600 px-4 py-3 font-semibold"
+        className="rounded-xl bg-accent px-4 py-3 font-semibold text-white"
       >
         Verify
       </button>
 
-      {problem !== null && <p className="text-sm text-amber-400">{problem}</p>}
+      {problem !== null && <p className="text-sm text-warning">{problem}</p>}
 
       {outcome !== null && (
         <section
           aria-live="polite"
-          className={`rounded-xl p-4 ${outcome.result.ok ? "bg-green-700" : "bg-red-700"}`}
+          className={`rounded-xl p-4 ${outcome.result.ok ? "bg-scan-ok text-scan-ok-on" : "bg-scan-fail text-scan-fail-on"}`}
         >
           {outcome.result.ok ? (
             <>
@@ -144,17 +144,17 @@ export function VerifyForm() {
                   : `${outcome.result.claims.entries} entries`}{" "}
                 · key {outcome.result.kid}
               </p>
-              <p className="break-all text-xs opacity-80">
+              <p className="break-all text-xs">
                 ticket {outcome.result.claims.ticketId}
               </p>
-              <p className="break-all text-xs opacity-80">
+              <p className="break-all text-xs">
                 event {outcome.result.claims.eventId}
               </p>
             </>
           ) : (
             <p className="text-xl font-bold">{FAILURE_LABEL[outcome.result.reason]}</p>
           )}
-          <p className="mt-2 text-xs opacity-80">checked in {outcome.ms.toFixed(1)} ms</p>
+          <p className="mt-2 text-xs">checked in {outcome.ms.toFixed(1)} ms</p>
         </section>
       )}
     </main>

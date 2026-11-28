@@ -996,11 +996,8 @@ export function ScannerShell() {
   const pendingBadge = ctx.sync.pending !== null && ctx.sync.pending > 0 ? ctx.sync.pending : null;
 
   return (
-    // The Daylight scope and the page color (UI redesign, rollout step 8) sit on a wrapper as
-    // wide and as tall as the screen: <main> is a narrow column, and the page behind it must be
-    // the theme's too. TEMPORARY like the class itself: when the last area of the product is
-    // migrated the scope moves to :root. No font class: the scanner keeps the system font.
-    <div className="theme-app min-h-dvh bg-page text-fg">
+    // No color and no font class here: the body paints the theme's page and text (globals.css),
+    // and the scanner keeps the system font.
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
       <header className="flex items-center justify-between gap-3">
         <h1 className="text-2xl font-bold">Scanner</h1>
@@ -1040,6 +1037,5 @@ export function ScannerShell() {
         <ScanView ctx={ctx} undoAdmission={undoAdmission} undoBusy={undoBusy} />
       </div>
     </main>
-    </div>
   );
 }

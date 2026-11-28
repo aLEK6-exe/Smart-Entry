@@ -326,9 +326,9 @@ describe("rules of step 1.13 Part 2, read from the source", () => {
 
 describe("contrast of what the components put together (NFR-11)", () => {
   const scopes = [
-    { name: "light", tokens: readBlockHexTokens(CSS, ".theme-app") },
-    { name: "dark", tokens: readBlockHexTokens(CSS, '[data-theme="dark"] .theme-app') },
-    { name: "legacy", tokens: HEX },
+    // Light is the default: the first declaration of each token. Dark is its own rule.
+    { name: "light", tokens: HEX },
+    { name: "dark", tokens: readBlockHexTokens(CSS, '[data-theme="dark"]') },
   ];
   const surfaces = ["--color-page", "--color-surface-1", "--color-surface-2", "--color-surface-3"];
   const accent = tokenColor(HEX, "--accent");

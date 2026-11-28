@@ -448,10 +448,8 @@ describe("AppShell", () => {
     expect(markup).toContain('aria-label="Menu"');
   });
 
-  it("its chrome opts in to the Daylight scope; the content area does not", () => {
-    const markup = shell();
-    expect(markup.match(/theme-app/g)?.length).toBe(3);
-    expect(/<div class="[^"]*theme-app[^"]*">\s*<p id="content"/.test(markup)).toBe(false);
+  it("carries no scope class: the tokens are on the root", () => {
+    expect(shell()).not.toContain("theme-app");
   });
 
   it("the phone tab bar fades what scrolls under it, and leaves room for itself and the fade", () => {
@@ -485,14 +483,14 @@ describe("AppShell", () => {
           brand: "b",
           items,
           footer: "f",
-          contentClassName: "theme-app bg-page",
+          contentClassName: "bg-page font-body",
         },
         h("p", { id: "content" }, "Page"),
       ),
     );
     const content = /<div class="([^"]*)"><p id="content"/.exec(markup)?.[1] ?? "";
     expect(content.split(" ")).toEqual(
-      expect.arrayContaining(["pb-[calc(5.5rem+env(safe-area-inset-bottom))]", "theme-app", "bg-page"]),
+      expect.arrayContaining(["pb-[calc(5.5rem+env(safe-area-inset-bottom))]", "bg-page", "font-body"]),
     );
   });
 

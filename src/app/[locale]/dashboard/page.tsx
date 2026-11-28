@@ -49,11 +49,9 @@ export default async function DashboardPage({ params }: { params: Promise<{ loca
     supabase.rpc("is_platform_admin"),
   ]);
 
-  // This page sits above the organization's shell, so it opts in to the Daylight scope itself
-  // (the class and the page background on its outermost element), like every migrated area
-  // until the scope moves to :root.
+  // This page sits above the organization's shell: it is its own frame.
   return (
-    <main className="theme-app min-h-dvh bg-page font-body text-fg">
+    <main className="min-h-dvh bg-page font-body text-fg">
       <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 p-4 sm:p-6 lg:py-12">
         <PageHeader
           title={t("title")}
