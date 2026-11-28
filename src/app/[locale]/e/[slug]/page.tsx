@@ -2,11 +2,10 @@ import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
 import { BuyerShell } from "@/components/buyer-shell";
-import { buttonClasses } from "@/components/ui/button";
-import { Link } from "@/i18n/navigation";
 import { APP_NAME } from "@/lib/constants";
-import { eventSaleState, lowestPriceMinor } from "@/lib/public-event";
+import { eventSaleState, lowestPriceMinor, publicPriceFromText } from "@/lib/public-event";
 import { eventSummaryLine } from "@/lib/event-when";
+import { BuyBar } from "./buy-bar";
 import { EventHero } from "./event-hero";
 import { loadPublicEvent } from "./load-event";
 import { pageUrl } from "@/lib/page-url";
@@ -130,20 +129,26 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
               ))}
             </ul>
           )}
-          {/* The way into checkout (2.2, ORD-01): only when at least one type can be bought
-              now — a page of sold-out types gets no buy button, the same rule the card itself
-              follows about pickers. Full width: on a phone it is the thumb's button. */}
-          {types.some((type) => type.state === "on_sale") && (
-            <Link href={withRrppCode(`/e/${event.slug}/checkout`, rrppCode)} className={buttonClasses("primary", "w-full")}>
-              {t("buy")}
-            </Link>
-          )}
           {ticketTypes.unreadable > 0 && (
             <p role="alert" className="font-body text-sm font-medium text-danger">
               {t("someUnreadable")}
             </p>
           )}
         </section>
+      )}
+
+      {/* The way into checkout (2.2, ORD-01): only when at least one type can be bought now — a
+          page of sold-out types gets no buy button, the same rule the card itself follows about
+          pickers. Outside the tickets section on purpose: on a phone the bar sticks to the bottom
+          of the screen, and it can only do that as a child of the page's column (buy-bar.tsx). */}
+      {selling && types.some((type) => type.state === "on_sale") && (
+        <BuyBar
+          href={withRrppCode(`/e/${event.slug}/checkout`, rrppCode)}
+          label={t("buy")}
+          detail={publicPriceFromText(lowestPriceMinor(types), event.currency, t("free"), locale, (price) =>
+            t("priceFrom", { price }),
+          )}
+        />
       )}
 
       <footer className="border-t border-line pt-4 font-body text-sm text-fg-muted">

@@ -6,6 +6,7 @@ import {
   lowestPriceMinor,
   publicEventFromRow,
   publicEventPage,
+  publicPriceFromText,
   publicPriceText,
   publicTicketTypes,
   ticketTypeSaleState,
@@ -370,6 +371,25 @@ describe("publicPriceText", () => {
     expect(publicPriceText(-1, "PYG", "Gratis")).toBeNull();
     expect(publicPriceText(50_000, "pyg", "Gratis")).toBeNull();
     expect(publicPriceText("50000", "PYG", "Gratis")).toBeNull();
+  });
+});
+
+describe("publicPriceFromText", () => {
+  const desde = (price: string) => `Desde ${price}`;
+
+  it("puts 'from' before a real amount", () => {
+    expect(publicPriceFromText(50_000, "PYG", "Gratis", "es", desde)).toBe(
+      `Desde ${formatPriceMinor(50_000, "PYG", "es")}`,
+    );
+  });
+
+  it("says only the free word for a free cheapest type: never 'Desde Gratis'", () => {
+    expect(publicPriceFromText(0, "PYG", "Gratis", "es", desde)).toBe("Gratis");
+  });
+
+  it("is null with no price, or with one that cannot be formatted", () => {
+    expect(publicPriceFromText(null, "PYG", "Gratis", "es", desde)).toBeNull();
+    expect(publicPriceFromText(50_000, "pyg", "Gratis", "es", desde)).toBeNull();
   });
 });
 

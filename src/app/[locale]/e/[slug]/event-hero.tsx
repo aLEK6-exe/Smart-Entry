@@ -4,7 +4,7 @@ import { Icon } from "@/components/ui/icon";
 import { Surface } from "@/components/ui/surface";
 import { textLinkClasses } from "@/components/ui/text-link";
 import { coverPublicUrl } from "@/lib/event-cover";
-import { publicPriceText, type PublicEventView } from "@/lib/public-event";
+import { publicPriceFromText, type PublicEventView } from "@/lib/public-event";
 import { supabaseEnv } from "@/lib/supabase/env";
 import { eventWhenText } from "@/lib/event-when";
 
@@ -34,11 +34,11 @@ export async function EventHero({ event, locale, priceFromMinor }: EventHeroProp
   // date differently from the page it advertises.
   const whenText = await eventWhenText(event, locale);
   // "Desde Gratis" is not Spanish and not English: a free cheapest type says just "Gratis"/"Free",
-  // and only a real amount gets the "desde"/"from".
-  const priceText =
-    priceFromMinor === null ? null : publicPriceText(priceFromMinor, event.currency, t("free"), locale);
-  const priceFrom =
-    priceText === null ? null : priceFromMinor === 0 ? priceText : t("priceFrom", { price: priceText });
+  // and only a real amount gets the "desde"/"from" (publicPriceFromText; the Buy bar says the
+  // same words).
+  const priceFrom = publicPriceFromText(priceFromMinor, event.currency, t("free"), locale, (price) =>
+    t("priceFrom", { price }),
+  );
   const hasPlace = event.venueName !== null || event.address !== null || event.mapUrl !== null;
 
   return (

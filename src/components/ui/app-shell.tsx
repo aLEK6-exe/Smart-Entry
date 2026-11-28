@@ -3,9 +3,10 @@
 // NavLink's job.
 //
 // The chrome (sidebar, phone header, bottom bar) opts in to the Daylight scope with .theme-app.
-// The content area does NOT: the caller decides whether its pages are Daylight already (the
-// organization's dashboard is; an area that is still being migrated may not be). When the last
-// page of the product is migrated the scope moves to :root and these classes go away.
+// The content area does NOT by itself: the caller decides whether its pages are Daylight already
+// (the organization's dashboard is; an area that is still being migrated may not be) and says
+// so through contentClassName. When the last page of the product is migrated the scope moves to
+// :root and these classes go away.
 //
 // The footer (account, language, theme, sign out) is rendered twice: at the bottom of the
 // sidebar, and inside the phone header's menu, which is a plain <details> and needs no script.
@@ -38,6 +39,11 @@ export type AppShellProps = {
   brand: React.ReactNode;
   items: readonly ShellNavItem[];
   footer: React.ReactNode;
+  /**
+   * Classes for the content area: the scope and the page background of an area whose pages are
+   * Daylight already. They cover the room the shell leaves above the phone's tab bar as well.
+   */
+  contentClassName?: string;
   children: React.ReactNode;
 };
 
@@ -46,7 +52,16 @@ const CHROME = "theme-app bg-surface-1 font-body text-fg";
 /** How many places the phone tab bar has. */
 const BOTTOM_PLACES = 4;
 
-export function AppShell({ navLabel, menuLabel, moreLabel, brand, items, footer, children }: AppShellProps) {
+export function AppShell({
+  navLabel,
+  menuLabel,
+  moreLabel,
+  brand,
+  items,
+  footer,
+  contentClassName,
+  children,
+}: AppShellProps) {
   const overflows = items.length > BOTTOM_PLACES;
   const bottomItems = overflows ? items.slice(0, BOTTOM_PLACES - 1) : items;
   const moreItems = overflows ? items.slice(BOTTOM_PLACES - 1) : [];
@@ -82,7 +97,17 @@ export function AppShell({ navLabel, menuLabel, moreLabel, brand, items, footer,
         </details>
       </header>
 
-      <div className="flex min-w-0 flex-1 flex-col pb-20 lg:pb-0">{children}</div>
+      {/* The room under the content on phone: the tab bar (56 px and the phone's own inset) and
+          the fade above it, so the last line of a page ends clear of both. The caller's classes
+          go on this same element, so that room wears the page's background too. */}
+      <div
+        className={cx(
+          "flex min-w-0 flex-1 flex-col pb-[calc(5.5rem+env(safe-area-inset-bottom))] lg:pb-0",
+          contentClassName,
+        )}
+      >
+        {children}
+      </div>
 
       <nav
         aria-label={navLabel}
@@ -91,6 +116,14 @@ export function AppShell({ navLabel, menuLabel, moreLabel, brand, items, footer,
           "fixed inset-x-0 bottom-0 z-10 flex border-t border-line pb-[env(safe-area-inset-bottom)] lg:hidden",
         )}
       >
+        {/* A cue that the page goes on under the bar: what scrolls behind it fades out instead
+            of being cut. It is the page's color, so at the end of a page it lies on the empty
+            room above and shows nothing. Decoration only: nothing to read, nothing to press.
+            mb-px lifts it off the bar's own top line, which it would otherwise paint over. */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-full mb-px h-6 bg-linear-to-t from-page to-transparent"
+        />
         {bottomItems.map((item) => (
           <NavLink key={item.href} {...item} variant="bottom" />
         ))}

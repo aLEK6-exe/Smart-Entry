@@ -490,6 +490,25 @@ export function publicPriceText(
   return formatPriceMinor(priceMinor, currency, locale);
 }
 
+/**
+ * The cheapest price as a page words it: "From PYG 80,000", or just the free word. "Desde
+ * Gratis" is not Spanish and "From Free" is not English, so a free cheapest type says only
+ * "Gratis" / "Free", and only a real amount goes through `withFrom` (the page's "from {price}"
+ * message). null when there is no price to show, or one that cannot be formatted.
+ */
+export function publicPriceFromText(
+  priceMinor: number | null,
+  currency: unknown,
+  freeLabel: string,
+  locale: string,
+  withFrom: (price: string) => string,
+): string | null {
+  if (priceMinor === null) return null;
+  const price = publicPriceText(priceMinor, currency, freeLabel, locale);
+  if (price === null) return null;
+  return isFreePrice(priceMinor) ? price : withFrom(price);
+}
+
 // ---------------------------------------------------------------------------
 // The whole payload
 // ---------------------------------------------------------------------------

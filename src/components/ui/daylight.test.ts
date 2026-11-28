@@ -445,6 +445,48 @@ describe("AppShell", () => {
     expect(/<div class="[^"]*theme-app[^"]*">\s*<p id="content"/.test(markup)).toBe(false);
   });
 
+  it("the phone tab bar fades what scrolls under it, and leaves room for itself and the fade", () => {
+    const markup = shell();
+    const bar = bottomBar(markup);
+    // The fade: just above the bar, in the page's color, decoration only.
+    const fade = /<div aria-hidden="true" class="([^"]*)"><\/div>/.exec(bar)?.[1] ?? "";
+    expect(fade.split(" ")).toEqual(
+      expect.arrayContaining([
+        "pointer-events-none",
+        "absolute",
+        "bottom-full",
+        "bg-linear-to-t",
+        "from-page",
+        "to-transparent",
+      ]),
+    );
+    // The content keeps clear of the bar (56 px), the fade (24 px) and the phone's own inset.
+    expect(markup).toContain("pb-[calc(5.5rem+env(safe-area-inset-bottom))]");
+    expect(markup).toContain("lg:pb-0");
+  });
+
+  it("the caller's content classes land on the element that holds that room, so it wears the page's color", () => {
+    const markup = html(
+      h(
+        AppShell,
+        {
+          navLabel: "n",
+          menuLabel: "m",
+          moreLabel: "o",
+          brand: "b",
+          items,
+          footer: "f",
+          contentClassName: "theme-app bg-page",
+        },
+        h("p", { id: "content" }, "Page"),
+      ),
+    );
+    const content = /<div class="([^"]*)"><p id="content"/.exec(markup)?.[1] ?? "";
+    expect(content.split(" ")).toEqual(
+      expect.arrayContaining(["pb-[calc(5.5rem+env(safe-area-inset-bottom))]", "theme-app", "bg-page"]),
+    );
+  });
+
   it("each item is in the sidebar and in the bottom bar", () => {
     const markup = shell();
     expect(markup.match(/>Events</g)?.length).toBe(2);

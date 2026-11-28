@@ -7,6 +7,7 @@ import { APP_NAME } from "@/lib/constants";
 import { Link } from "@/i18n/navigation";
 import { eventSaleState, publicPriceText } from "@/lib/public-event";
 import { eventSummaryLine } from "@/lib/event-when";
+import { BuyBar } from "../../buy-bar";
 import { EventHero } from "../../event-hero";
 import { loadPublicEvent } from "../../load-event";
 import { pageUrl } from "@/lib/page-url";
@@ -127,21 +128,22 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
               locale={locale}
             />
           </ul>
-          {/* Carry the selected type and referral into checkout while the type is on sale. */}
-          {type.state === "on_sale" && (
-            <Link
-              href={withRrppCode(`/e/${event.slug}/checkout?t=${type.id}`, rrppCode)}
-              className={buttonClasses("primary", "w-full")}
-            >
-              {t("buy")}
-            </Link>
-          )}
           {ticketTypes.unreadable > 0 && (
             <p role="alert" className="font-body text-sm font-medium text-danger">
               {t("someUnreadable")}
             </p>
           )}
         </section>
+      )}
+
+      {/* Carry the selected type and referral into checkout while the type is on sale. Outside
+          the section, like on the event page: the bar sticks to the bottom of a phone's screen. */}
+      {selling && type !== undefined && type.state === "on_sale" && (
+        <BuyBar
+          href={withRrppCode(`/e/${event.slug}/checkout?t=${type.id}`, rrppCode)}
+          label={t("buy")}
+          detail={publicPriceText(type.priceMinor, event.currency, t("free"), locale)}
+        />
       )}
 
       {selling && type === undefined && (
