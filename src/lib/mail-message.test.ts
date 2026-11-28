@@ -7,6 +7,7 @@ import {
   escapeHtml,
   formatRfc5322Date,
   isEmailShape,
+  isReservedTestAddress,
   parseSmtpReply,
   wrapBase64,
   type MailMessage,
@@ -88,6 +89,29 @@ describe("isEmailShape", () => {
     expect(isEmailShape("")).toBe(false);
     expect(isEmailShape(null)).toBe(false);
     expect(isEmailShape("buyer@example..com")).toBe(false);
+  });
+});
+
+describe("isReservedTestAddress", () => {
+  it("knows the domains set aside for tests", () => {
+    expect(isReservedTestAddress("redesign-owner@example.test")).toBe(true);
+    expect(isReservedTestAddress("buyer@something.example")).toBe(true);
+    expect(isReservedTestAddress("deleted@smartentry.invalid")).toBe(true);
+    expect(isReservedTestAddress("dev@app.localhost")).toBe(true);
+    expect(isReservedTestAddress("buyer@example.com")).toBe(true);
+    expect(isReservedTestAddress("buyer@mail.example.org")).toBe(true);
+    expect(isReservedTestAddress("  Buyer@EXAMPLE.NET ")).toBe(true);
+  });
+
+  it("leaves real addresses alone, also the ones that only look alike", () => {
+    expect(isReservedTestAddress("ana.ramirez@mail.com.py")).toBe(false);
+    expect(isReservedTestAddress("soporte@smartentry.lat")).toBe(false);
+    expect(isReservedTestAddress("test@gmail.com")).toBe(false);
+    expect(isReservedTestAddress("example@gmail.com")).toBe(false);
+    expect(isReservedTestAddress("buyer@myexample.com")).toBe(false);
+    expect(isReservedTestAddress("buyer@example.com.py")).toBe(false);
+    expect(isReservedTestAddress("buyer@contest.io")).toBe(false);
+    expect(isReservedTestAddress(null)).toBe(false);
   });
 });
 

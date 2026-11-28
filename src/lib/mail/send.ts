@@ -5,6 +5,7 @@ import {
   domainOfAddress,
   formatRfc5322Date,
   isEmailShape,
+  isReservedTestAddress,
   type MailAttachment,
 } from "@/lib/mail-message";
 import { isUndeliverableAddress } from "@/lib/data-retention";
@@ -22,7 +23,9 @@ import { SmtpError, sendViaSmtp } from "./smtp";
 //           queue's block shows the status, not the id)
 //   failed  the transport refused — the error is a SHORT SANITIZED WORD (resend_429, smtp_rcpt_550,
 //           bad_address), never a reply text and never the buyer's address: the log is append-only
-//   skipped this build cannot send (no transport)
+//   skipped nothing was sent and nothing went wrong: this build cannot send (no_transport), the
+//           buyer was deleted by the retention job (address_deleted), or the real door was asked
+//           to mail a domain reserved for tests (test_address)
 //
 // Resend's API: POST /emails with {from, to, subject, text, html, attachments:[{filename, content,
 // content_type, content_id}]}, the attachments' content as bare base64 and the HTML referring to
@@ -144,6 +147,10 @@ export async function sendMail(input: MailSendInput): Promise<MailSendResult> {
   if (isUndeliverableAddress(input.to)) return { status: "skipped", error: "address_deleted" };
 
   if (resolved.kind === "resend") {
+    // The real door never mails a domain reserved for tests (buyer@example.test): nobody is
+    // there, the message would bounce, and bounces count against the sending domain. This is
+    // what keeps a developer's machine that holds a real key from mailing its test data.
+    if (isReservedTestAddress(input.to)) return { status: "skipped", error: "test_address" };
     return sendViaResend(resolved.apiKey, resolved.from, input);
   }
   return sendViaDevSmtp(resolved.host, resolved.port, resolved.from, input);

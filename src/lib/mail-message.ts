@@ -98,6 +98,28 @@ export function isEmailShape(text: unknown): boolean {
   return labels.every((label) => /^[a-z0-9]([a-z0-9-]*[a-z0-9])?$/i.test(label) && label.length <= 63);
 }
 
+// Domains nobody can own, set aside for tests and documentation (RFC 2606 and RFC 6761): the
+// top-level names .test, .example, .invalid and .localhost, and example.com, example.net and
+// example.org with everything under them.
+const RESERVED_TOP_LEVEL = new Set(["test", "example", "invalid", "localhost"]);
+const RESERVED_DOMAINS = ["example.com", "example.net", "example.org"];
+
+/**
+ * True for an address on a domain that is reserved for tests and can never receive mail, such as
+ * `buyer@example.test`. The local test data is full of them. The real mail door (Resend) skips
+ * these: sending one only produces a bounce, and bounces count against the sending domain. The
+ * development door (Mailpit) still takes them, since catching test mail is what it is for.
+ */
+export function isReservedTestAddress(text: unknown): boolean {
+  if (typeof text !== "string") return false;
+  const host = text.trim().toLowerCase().split("@").pop() ?? "";
+  const top = host.split(".").pop() ?? "";
+  return (
+    RESERVED_TOP_LEVEL.has(top) ||
+    RESERVED_DOMAINS.some((domain) => host === domain || host.endsWith(`.${domain}`))
+  );
+}
+
 /** The domain after the @, lower-cased; "smartentry.local" when there is none to read. */
 export function domainOfAddress(email: string): string {
   const at = email.lastIndexOf("@");
