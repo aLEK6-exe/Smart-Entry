@@ -1,4 +1,9 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { Badge } from "@/components/ui/badge";
+import { Banner } from "@/components/ui/banner";
+import { EmptyState } from "@/components/ui/empty-state";
+import { PageHeader } from "@/components/ui/page-header";
+import { Surface } from "@/components/ui/surface";
 import { Link } from "@/i18n/navigation";
 import { requirePlatformAdmin } from "./access";
 import { MODERATION_PAGE_SIZE, ModerationPagination, moderationPage } from "./pagination";
@@ -22,31 +27,38 @@ export default async function AdminPage({ params, searchParams }: {
   const organizations = data ?? [];
 
   return (
-    <main className="mx-auto flex min-h-dvh max-w-3xl flex-col gap-6 p-6">
-      <header className="flex flex-col gap-2">
-        <Link href="/dashboard" className="w-fit text-sm underline">{t("dashboard")}</Link>
-        <h1 className="text-2xl font-bold">{t("title")}</h1>
-      </header>
+    <main className="mx-auto flex w-full max-w-3xl flex-col gap-6 p-4 sm:p-6 lg:p-8">
+      <PageHeader title={t("title")} />
       <section className="flex flex-col gap-3" aria-labelledby="organizations-title">
-        <h2 id="organizations-title" className="text-lg font-semibold">{t("organizations")}</h2>
+        <h2 id="organizations-title" className="font-display text-lg font-semibold text-fg">
+          {t("organizations")}
+        </h2>
         {error ? (
-          <p role="alert">{t("loadFailed")}</p>
+          <Banner tone="warning" role="alert">
+            {t("loadFailed")}
+          </Banner>
         ) : organizations.length === 0 ? (
-          <p>{t("noOrganizations")}</p>
+          <EmptyState title={t("noOrganizations")} headingLevel={3} />
         ) : (
-          <ul className="grid gap-2">
-            {organizations.slice(0, MODERATION_PAGE_SIZE).map((org) => (
-              <li key={org.id}>
-                <Link
-                  href={`/admin/${org.slug}`}
-                  className="flex min-h-12 flex-wrap items-center justify-between gap-2 rounded-xl border border-white/15 px-4 py-3"
-                >
-                  <span className="break-all font-medium underline">{org.name}</span>
-                  <span className="text-sm">{t(org.suspended_at ? "suspended" : "active")}</span>
-                </Link>
-              </li>
-            ))}
-          </ul>
+          <Surface padded={false} className="overflow-hidden">
+            <ul className="divide-y divide-line">
+              {organizations.slice(0, MODERATION_PAGE_SIZE).map((org) => (
+                <li key={org.id}>
+                  {/* The whole row is the link. The ring sits inside it, so the card's rounded
+                      corners do not clip it. */}
+                  <Link
+                    href={`/admin/${org.slug}`}
+                    className="flex min-h-14 flex-wrap items-center justify-between gap-x-4 gap-y-1 px-4 py-3 hover:bg-surface-2 focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-accent-text sm:px-6"
+                  >
+                    <span className="min-w-0 font-body text-sm font-semibold break-words text-fg">{org.name}</span>
+                    <Badge tone={org.suspended_at ? "danger" : "success"}>
+                      {t(org.suspended_at ? "suspended" : "active")}
+                    </Badge>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          </Surface>
         )}
         {!error && (
           <ModerationPagination path="/admin" page={page} hasNext={organizations.length > MODERATION_PAGE_SIZE} />

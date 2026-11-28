@@ -2,7 +2,7 @@
 
 Date: 2026-11-26
 
-> **Resumed (2026-11-27).** The owner asked to continue the redesign. Rollout steps 3 (the organization-wide pages), 4 (the organizer pages), 5 (the buyer pages) and 6 (the public pages, and the deletion of the retired look) are built and checked. The next step is **rollout step 7: platform admin**.
+> **Resumed (2026-11-27).** The owner asked to continue the redesign. Rollout steps 3 (the organization-wide pages), 4 (the organizer pages), 5 (the buyer pages), 6 (the public pages, and the deletion of the retired look) and 7 (the platform admin) are built and checked. The next step is **rollout step 8: the scanner**.
 
 Read this before writing any more UI. The specs and the foundation plan are still the source of truth for how to build; this file only says what is already on `main` and what to do next.
 
@@ -18,7 +18,7 @@ Read this before writing any more UI. The specs and the foundation plan are stil
 
 ## What is done
 
-Rollout steps 1 to 6 of `docs/superpowers/specs/2026-11-26-ui-redesign-daylight-design.md` are implemented. Tasks 1–12 of `2026-11-26-ui-redesign-foundation-and-reference-page.md` are done, and so is `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`. Do not rebuild them.
+Rollout steps 1 to 7 of `docs/superpowers/specs/2026-11-26-ui-redesign-daylight-design.md` are implemented. Tasks 1–12 of `2026-11-26-ui-redesign-foundation-and-reference-page.md` are done, and so is `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`. Do not rebuild them.
 
 On disk that means:
 
@@ -40,6 +40,9 @@ On disk that means:
 - Step 6 also deleted the retired look, as section 1.3 of the spec asks: `gradient-accent`, `glow-accent`, `.atmosphere`, `.ambient-drift` and its keyframes, `--color-neon-cyan`, the `AmbientGlow` component and the `Badge`'s `cyan` tone, with their tests. Nothing in `src` names them any more. `--motion-ambient` stays as a token; only `design-tokens.test.ts` reads it now.
 - `/spike/design` (dev only, `SPIKE_PAGES=1`) is rewritten for Daylight: the tokens of both themes side by side, 79 contrast pairs worked out from `globals.css` (all pass), and every shared component. It follows the theme toggle.
 - `Icon` no longer adds its default `size-5` when the caller's class names a size, so an icon never carries two sizes.
+- The share preview image (`/api/og`, `src/lib/og-card.ts`, `e/[slug]/event-card.tsx`), asked for by the owner after step 6: it wears Daylight's light theme. A picture has no theme toggle, so it is the theme a first-time visitor sees. Warm page color, dark text, the violet only as the mark beside the product's name. An event with no cover gets the tinted band with the calendar icon, as on the event page (the ticket icon when there is no event), instead of the old gradient. The layout, the 200 px band, the 35% veil over a photo and the fade under it are unchanged, because those are what keep the file small enough for WhatsApp; the veil and the fade are the page color now. Every color is a token: `CARD_TOKENS` names each one and the block of `globals.css` it comes from, and the test compares them. The step records in `requirements.md` (1.15 Part 3) still describe the card as it was built then.
+- Step 7, the platform admin (`src/app/[locale]/admin`): its own shell from `AppShell` (`admin/layout.tsx`), around the list of organizations and one organization's moderation page. The layout is presentation only, like the organization's: it draws the shell when a platform admin asks and nothing otherwise, and both pages keep `requirePlatformAdmin`. The shell has two places, "Organizations" and "Back to dashboard", not the "Organizations, Moderation" the spec named: moderation is the list of organizations, so there is one section. The per-page back links are gone (the shell's "Organizations" stays lit on an organization's page). Statuses are badges (active green, suspended and "unlisted by platform" red, the event's own status with `eventStatusTone`). The confirm step keeps its `<details>` (no script to open it); taking something offline shows the red box and the danger button, giving it back the plain box and the primary button. `Moderation.saving` is deleted (the button's spinner replaced it). What the pages read, the action, its arguments and the paging are unchanged.
+- The foot of a shell (account, theme, language, sign out) is one component now, `ShellFooter` (`src/components/shell-footer.tsx`), used by the organization's layout and the admin's.
 
 Verified for steps 1 and 2 before their commit: `npm run check` (0 errors, 4 pre-existing warnings, 2281 tests) and `npm run e2e` (7 passed). That visual pass used a local-only draft event with no sales, so charts with real rows, covers, the alert banner, and non-owner roles were covered by unit tests, not by the browser.
 
@@ -51,17 +54,21 @@ Verified for step 5 on 2026-11-27: `npm run check` (0 errors, the same 4 warning
 
 Verified for step 6 on 2026-11-27: `npm run check` (0 errors, the same 4 warnings, 2340 tests; fewer than step 5 because the tests of the deleted look went with it), `npm run build`, `npm run e2e` (7 passed, on Playwright's own Chromium), and a browser pass in both themes at 360 px and 1280 px of: the home page in Spanish and English, the agenda in both languages and with a filter that matches nothing, sign in at the email step, the code step and after a wrong code, the invitation signed out (it sends to sign in and keeps where to come back), signed in, and with the scanner guide open, and `/spike/design`. Each has one `h1` and the theme toggle, and none scrolls sideways. A full sign-in through the new form (email, code from Mailpit, landing on the dashboard) was done as the test promoter with no saved session. Not checked in the browser: accepting an invitation. After the dev server was restarted for the end-to-end run, Team and New event were reloaded; the event tabs were not, and rest on the type-check and the build.
 
+Verified for the share preview on 2026-11-27: `npm run check` (0 errors, the same 4 warnings, 2340 tests), and the three cards opened and looked at on the local stack: an event with a cover (106 KB, as before), an event without one in English and Spanish (40 KB, was 56 KB), and a slug that does not exist (24 KB, was 39 KB). The local cover is a flat poster, so the size with a real photograph was not measured again; the veil and the fade that decide it are as strong as before (the record of 1.15 measured 449 KB).
+
+Verified for step 7 on 2026-11-27: `npm run check` (0 errors, the same 4 warnings, 2340 tests), `npm run e2e` (7 passed; it runs the production build first), and a browser pass on the local stack with the test owner made a platform admin (the owner allowed that one database row): the list in English and Spanish and the organization's page, in both themes at 360 px and 1280 px, each with one `h1` and no sideways scroll; the confirm step opened and closed; and every action for real, each undone right after: unlist (the event left the public agenda) and remove the override on Neon Nights, suspend and reinstate on the test organization. The end state was checked: organization active, no event unlisted, Neon Nights in the agenda. A signed-out visitor is sent to sign in and a member who is no platform admin gets the 404 with no shell (checked before the row was added). Both shells still show the account, theme, language and sign-out in both languages. Not seen: the list's and the events' paging (the local data has one organization and five events; the page size is 25), and the "denied", "missing" and "failed" messages of an action.
+
 Not seen in the browser in step 4, because seeing them means changing the shared test data: the success state of approve, reject, void, extend, reopen, resend and reassign on the Orders tab; publish, close sales and cancel on the Settings tab; acknowledge and resolve on an alert. Their confirm steps and validation errors were opened and cancelled.
 
 The owner approved the specs ("looks good"), then asked to merge before a separate review of the built pages because they ran out of credits. Task 12's "stop and wait for review" already happened as a merge. Do not revert `main` to wait for that review.
 
 ## What to do next
 
-Start **rollout step 7: platform admin** (section 7 of the Daylight spec): the pages under `src/app/[locale]/admin`. Then the scanner (step 8; result colors stay the fixed green/red/amber, and it includes the end-to-end offline test), then emails (step 9).
+Start **rollout step 8: the scanner** (section 7 of the Daylight spec): `/scan` (`src/app/scan`), which sits outside `[locale]`. It gets tokens, not effects, keeps its system font, and its result colors stay the fixed green/red/amber; the step includes the end-to-end offline test. The scanner guide (`src/components/scan-guide-view.tsx`) goes with it. Then emails (step 9).
 
-When the last area is migrated, the `.theme-app` blocks of `globals.css` move to `:root` and the old dark values at the top go. Two things read those old values on purpose and must be dealt with then: the share preview image (`src/lib/og-card.ts`, whose test compares six of its colors with them) and the scanner guide's `opacity-80` text (`src/components/scan-guide-view.tsx`, shared by the invitation page and the scanner, left for step 8).
+When the last area is migrated, the `.theme-app` blocks of `globals.css` move to `:root` and the old dark values at the top go. Two things must follow that move: `CARD_TOKENS` in `src/lib/og-card.ts` says which block each color of the share preview comes from (`.theme-app` today), and the scanner guide's `opacity-80` text (`src/components/scan-guide-view.tsx`, shared by the invitation page and the scanner) is left for step 8.
 
-`npm run e2e` covers the home page and the scanner, so run it for steps 7 to 9 too. It builds and serves on port 3000, so stop `npm run dev` first. Playwright's own Chromium is installed since step 6; the visual checks use the installed Edge.
+`npm run e2e` covers the home page and the scanner, so run it for steps 8 and 9 too. A new layout or page makes `npx tsc` complain about `.next/dev/types/validator.ts` until the route types are regenerated: `npx next typegen` (or a build) fixes it. It builds and serves on port 3000, so stop `npm run dev` first. Playwright's own Chromium is installed since step 6; the visual checks use the installed Edge.
 Each step ends with `npm run check` and a visual check in both themes at 360 px and 1280 px. A migrated area outside the organization's shell puts `.theme-app` and the page background on its own outermost element, as `/dashboard` does.
 
 ## Found during step 4, fixed right after it
@@ -82,7 +89,6 @@ Each step ends with `npm run check` and a visual check in both themes at 360 px 
 - On the Orders tab the proof opens on a press ("View proof"), as before: the list downloads no proof file by itself.
 - A 404 page logs a development-only console warning about a script tag (the no-flash theme script of the root layout). It predates step 4.
 - The buyer pages have no per-event accent: the spec says event pages "keep" the organizer's accent color, but no page ever set one and an event has no such field. They wear the product's violet.
-- The share preview image (`/api/og`, `src/lib/og-card.ts`) still has the old violet look. It is a picture for WhatsApp, not a page, and no rollout step names it. Since step 6 it owns the three colors of the retired page background (`CARD_OWN_COLORS`), which are no longer in `globals.css`. Whether to redesign it is the owner's call.
 - The scanner guide on the invitation page keeps five `opacity-80` texts: the component is shared with the scanner and goes with step 8.
 - The home page's bar has only the theme toggle (the name is the page's heading), and the public pages have no language switch, like the buyer pages.
 - The bar on a buyer page shows the product's name as plain text and no language switch: the spec asks for the theme toggle there and nothing else.
@@ -97,5 +103,6 @@ Only in the local database, safe to delete if the owner asks. The database was r
 - Made through the app while checking step 4: one comp order on Sunset Rooftop Sessions (reference `1FDZ2XD9`), and audit entries on Draft Party from ticket types and a cover that were created and removed again.
 - Made through the app while checking step 5: bank details on the test organization; a cover image (a made-up poster) on Sunset Rooftop Sessions; and two orders on that event by "Step Five Buyer A" (reference `KRHDVSJV`: approved, then voided) and "Step Five Buyer B" (`PTX55899`: rejected), each with a proof.
 - Made through the app while checking step 6: Neon Nights and Sunset Rooftop Sessions are listed in the public agenda; one more pending invitation link on the test organization (nobody accepted it); and two sign-in codes requested for `step6-visitor@example.test`, which never signed in.
+- Added for step 7, with the owner's permission, straight in the database (the app has no screen for it): `redesign-owner@example.test` is a platform admin (the only row of `platform_admins`). The moderation actions tried in step 7 were undone, but they left their audit entries: unlist and restore on Neon Nights, suspend and reinstate on the organization.
 
 Sign-in is email OTP; the code arrives in Mailpit at `http://127.0.0.1:54324`. Do not query membership emails from the database.

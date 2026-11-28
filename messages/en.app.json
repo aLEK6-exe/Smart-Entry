@@ -207,7 +207,6 @@
     "pagination": "Moderation pages",
     "previous": "Previous page",
     "next": "Next page",
-    "saving": "Saving…",
     "saved": "Moderation change saved.",
     "denied": "You don’t have permission to make this change.",
     "missing": "This organization or event is no longer available.",

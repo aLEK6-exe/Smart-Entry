@@ -1,4 +1,5 @@
 import { getTranslations } from "next-intl/server";
+import { buttonClasses } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
 
 export const MODERATION_PAGE_SIZE = 25;
@@ -19,13 +20,17 @@ export async function ModerationPagination({
   if (page === 1 && !hasNext) return null;
   const t = await getTranslations("Moderation");
   return (
-    <nav aria-label={t("pagination")} className="flex flex-wrap gap-4">
+    <nav aria-label={t("pagination")} className="flex flex-wrap items-center gap-3">
       {page > 1 && (
-        <Link className="underline" href={page === 2 ? path : `${path}?page=${page - 1}`}>
+        <Link className={buttonClasses("secondary")} href={page === 2 ? path : `${path}?page=${page - 1}`}>
           {t("previous")}
         </Link>
       )}
-      {hasNext && <Link className="underline" href={`${path}?page=${page + 1}`}>{t("next")}</Link>}
+      {hasNext && (
+        <Link className={buttonClasses("secondary", "ml-auto")} href={`${path}?page=${page + 1}`}>
+          {t("next")}
+        </Link>
+      )}
     </nav>
   );
 }

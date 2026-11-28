@@ -1,10 +1,7 @@
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { ShellFooter } from "@/components/shell-footer";
 import { AppShell } from "@/components/ui/app-shell";
-import { Icon } from "@/components/ui/icon";
-import { LocaleSwitch } from "@/components/ui/locale-switch";
-import { ThemeToggle } from "@/components/ui/theme-toggle";
 import { Link } from "@/i18n/navigation";
-import { signOut } from "../actions";
 import { loadOrgContext } from "./org-context";
 import { orgNavItems } from "./shell-nav";
 
@@ -15,9 +12,6 @@ import { orgNavItems } from "./shell-nav";
 // page's own checks: every page below still redirects a signed-out visitor and answers 404 to
 // whoever may not open it. When this layout cannot tell who is asking (signed out, no such
 // organization, not an active member) it draws nothing of its own and lets the page speak.
-
-const FOOTER_ITEM =
-  "inline-flex min-h-11 w-full items-center gap-3 rounded-ui-sm px-3 font-body text-sm font-medium text-fg-muted hover:bg-surface-2 hover:text-fg focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent-text";
 
 export default async function OrgLayout({
   children,
@@ -53,23 +47,6 @@ export default async function OrgLayout({
     </Link>
   );
 
-  const footer = (
-    <>
-      <p className="truncate px-3 font-body text-xs text-fg-muted">{user.email}</p>
-      <ThemeToggle
-        label={t("theme.label")}
-        names={{ system: t("theme.system"), light: t("theme.light"), dark: t("theme.dark") }}
-      />
-      <LocaleSwitch label={t("switchLanguage")} />
-      <form action={signOut}>
-        <button type="submit" className={FOOTER_ITEM}>
-          <Icon name="logout" />
-          <span>{t("signOut")}</span>
-        </button>
-      </form>
-    </>
-  );
-
   return (
     <AppShell
       navLabel={t("nav")}
@@ -85,7 +62,7 @@ export default async function OrgLayout({
         team: t("team"),
         settings: t("settings"),
       })}
-      footer={footer}
+      footer={<ShellFooter email={user.email} />}
       // Every page under the shell is Daylight (rollout step 4), so the content opts in here,
       // once, with the page background and the body font. On the shell's own content element,
       // so the room it leaves above the phone's tab bar is the page's color too. TEMPORARY like
