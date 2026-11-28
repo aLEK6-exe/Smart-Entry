@@ -4,7 +4,7 @@
 // holds the parts that can be decided without drawing anything, so they are unit tested:
 //
 //   * the SIZE, and the limits of the cover it is allowed to wait for;
-//   * the PALETTE, which is the palette of 1.13 and nothing else — `og-card.test.ts` reads
+//   * the PALETTE, which is the light theme of Daylight and nothing else — `og-card.test.ts` reads
 //     `globals.css` and fails if a colour here stops matching its token;
 //   * `clampText`, because a card cannot scroll: a title longer than two lines has to be cut, and it
 //     must be cut at a word and end in an ellipsis rather than disappear behind the edge.
@@ -12,7 +12,8 @@
 // WHY THE COVER HAS A CEILING AT ALL. The card exists because WhatsApp drops images it finds too
 // big (see 1.15 (a)), so a card that waits for a 5 MiB phone photo, or that fails when the storage
 // is slow, would reproduce the problem it was built to solve. Past the ceiling, or after the
-// timeout, the card falls back to the accent gradient, which is always right and always fast.
+// timeout, the card falls back to the tinted band with the calendar, which is always right and
+// always fast.
 //
 // WHAT IS NOT HERE: the fetch (that is the route), the JSX, and any Spanish or English word. The
 // words arrive already translated, as everywhere else in this project.
@@ -23,46 +24,50 @@ export const CARD_SIZE = { width: 1200, height: 630 } as const;
 /** The largest cover the card will draw: 1.5 MiB, well under the 5 MiB the bucket allows. */
 export const CARD_MAX_COVER_BYTES = 1_572_864;
 
-/** How long the card waits for the cover before drawing the gradient instead. */
+/** How long the card waits for the cover before drawing the tinted band instead. */
 export const CARD_COVER_TIMEOUT_MS = 2_500;
 
 /**
- * The palette. The card was not part of the Daylight redesign: it still wears the dark violet
- * look the pages had before it.
- *
- * Six of the colours are tokens of `src/app/globals.css` (its values outside `.theme-app`), and
- * the test compares each with its token. The other three, `CARD_OWN_COLORS`, belonged to the page
- * background that Daylight retired: they are written only here now, and the card owns them.
+ * The palette: the LIGHT theme of Daylight. A picture has no theme toggle, so the card wears the
+ * one a first-time visitor sees. The names are the card's, the values are the design's: the test
+ * compares each one with its token in `src/app/globals.css` (the `.theme-app` block, and `--accent`
+ * above it), so the card cannot drift into its own look.
  */
 export const CARD_COLORS = {
-  /** The card's own: the deep violet base. */
-  edge: "#270c43",
-  /** The card's own: the lighter violet in the middle of the base. */
-  centre: "#3b1669",
-  /** `--color-surface-1`: the darkest surface, used for the scrim that makes text readable. */
-  surface: "#0e0817",
+  /** `--color-page`: the card's base, the veil over the photo and what the photo fades into. */
+  page: "#faf8f5",
   /** `--color-fg`: the title and the product name. */
-  fg: "#f6f2fc",
+  fg: "#1c1523",
   /** `--color-fg-muted`: the date, the place and the organizer. */
-  muted: "#a99dc2",
+  muted: "#5f566b",
   /** `--color-line`: the hairline above the footer. */
-  line: "#2c2040",
-  /** `--accent` and `--accent-2`: the gradient of an event with no cover. */
+  line: "#e7e2dc",
+  /** `--accent`: the small mark beside the product name. */
   accent: "#7c3aed",
-  accent2: "#db2777",
-  /** The card's own: the small cyan mark beside the product name. */
-  glow: "#00ece4",
+  /** `--color-accent-soft`: the band of an event with no cover, as on the event page. */
+  accentSoft: "#ede9fe",
+  /** `--color-accent-text`: the icon on that band. */
+  accentText: "#6d28d9",
 } as const;
 
-/** The colours that are no token: written here and nowhere else. */
-export const CARD_OWN_COLORS = ["edge", "centre", "glow"] as const satisfies readonly (keyof typeof CARD_COLORS)[];
+/** Which token each colour of the card is, and where it is declared. */
+export const CARD_TOKENS: Record<keyof typeof CARD_COLORS, { token: string; block: ".theme-app" | ":root" }> = {
+  page: { token: "--color-page", block: ".theme-app" },
+  fg: { token: "--color-fg", block: ".theme-app" },
+  muted: { token: "--color-fg-muted", block: ".theme-app" },
+  line: { token: "--color-line", block: ".theme-app" },
+  accent: { token: "--accent", block: ":root" },
+  accentSoft: { token: "--color-accent-soft", block: ".theme-app" },
+  accentText: { token: "--color-accent-text", block: ".theme-app" },
+};
 
 /** How many characters each line of the card may have before it is cut. */
 export const CARD_MAX_CHARS = { title: 64, details: 64, when: 56, place: 40, organizer: 30 } as const;
 
 /**
- * A colour from `CARD_COLORS` at an alpha, as `rgba(...)`. The scrim of the card is the surface
- * colour at four opacities, and writing them by hand would be four more hexes to keep in step.
+ * A colour from `CARD_COLORS` at an alpha, as `rgba(...)`. The veil and the fade of the card are
+ * the page colour at four opacities, and writing them by hand would be four more hexes to keep in
+ * step.
  */
 export function withAlpha(hex: string, alpha: number): string {
   const match = /^#([0-9a-f]{6})$/i.exec(hex.trim());

@@ -82,6 +82,14 @@ export type IconName = keyof typeof PATHS;
 
 export const ICON_NAMES = Object.keys(PATHS) as IconName[];
 
+/**
+ * The strokes of an icon, for the one place that cannot render `Icon`: the share preview card is
+ * drawn by `next/og`, which reads inline styles and no class.
+ */
+export function iconPaths(name: IconName): readonly string[] {
+  return PATHS[name];
+}
+
 export function Icon({ name, className }: { name: IconName; className?: string }) {
   return (
     <svg

@@ -1,12 +1,12 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import { readHexTokens } from "./design-tokens";
+import { AA_TEXT, contrastRatio, parseHex, readBlockHexTokens, readHexTokens } from "./design-tokens";
 import {
   CARD_COLORS,
   CARD_MAX_CHARS,
-  CARD_OWN_COLORS,
   CARD_SIZE,
+  CARD_TOKENS,
   cardText,
   clampText,
   withAlpha,
@@ -14,33 +14,23 @@ import {
 
 // The tokens the card draws with, read from the same file the rest of the app reads.
 const CSS = readFileSync(join(process.cwd(), "src/app/globals.css"), "utf8");
-const TOKENS = readHexTokens(CSS);
+const TOKENS = { ":root": readHexTokens(CSS), ".theme-app": readBlockHexTokens(CSS, ".theme-app") };
 
 describe("the card's palette", () => {
-  type OwnColor = (typeof CARD_OWN_COLORS)[number];
-
-  it("takes every colour that is a token from globals.css, and not from a copy of it", () => {
-    const expected: Record<Exclude<keyof typeof CARD_COLORS, OwnColor>, string> = {
-      surface: "--color-surface-1",
-      fg: "--color-fg",
-      muted: "--color-fg-muted",
-      line: "--color-line",
-      accent: "--accent",
-      accent2: "--accent-2",
-    };
-    for (const [key, token] of Object.entries(expected)) {
-      const value = TOKENS.get(token);
-      expect(value, `${token} is not in globals.css`).toBeDefined();
+  it("is the light theme of Daylight and not a copy of it", () => {
+    for (const [key, { token, block }] of Object.entries(CARD_TOKENS)) {
+      const value = TOKENS[block].get(token);
+      expect(value, `${token} is not in the ${block} block of globals.css`).toBeDefined();
       expect(CARD_COLORS[key as keyof typeof CARD_COLORS], `${key} drifted from ${token}`).toBe(value);
     }
+    expect(Object.keys(CARD_TOKENS).sort()).toEqual(Object.keys(CARD_COLORS).sort());
   });
 
-  it("owns three colours of the retired page background, which are no longer in globals.css", () => {
-    expect([...CARD_OWN_COLORS].sort()).toEqual(["centre", "edge", "glow"]);
-    for (const key of CARD_OWN_COLORS) {
-      expect(CARD_COLORS[key]).toMatch(/^#[0-9a-f]{6}$/);
-    }
-    expect(CSS).not.toMatch(/--atmosphere-|neon-cyan/);
+  it("keeps its text readable: title, details and the band's icon pass AA on what is behind them", () => {
+    const ratio = (text: string, behind: string) => contrastRatio(parseHex(text)!, parseHex(behind)!);
+    expect(ratio(CARD_COLORS.fg, CARD_COLORS.page)).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(ratio(CARD_COLORS.muted, CARD_COLORS.page)).toBeGreaterThanOrEqual(AA_TEXT);
+    expect(ratio(CARD_COLORS.accentText, CARD_COLORS.accentSoft)).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
   it("is a size WhatsApp accepts without shrinking anything", () => {
@@ -49,7 +39,7 @@ describe("the card's palette", () => {
 });
 
 describe("withAlpha", () => {
-  it("turns a token into rgba, so the scrim is the surface colour and not a fifth hex", () => {
+  it("turns a token into rgba, so the veil is the page colour and not a fifth hex", () => {
     expect(withAlpha("#0e0817", 0.55)).toBe("rgba(14, 8, 23, 0.55)");
     expect(withAlpha("#FFFFFF", 1)).toBe("rgba(255, 255, 255, 1)");
     expect(withAlpha("#000000", 0)).toBe("rgba(0, 0, 0, 0)");
