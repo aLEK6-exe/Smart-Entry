@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
+import { BuyerShell } from "@/components/buyer-shell";
 import { buttonClasses } from "@/components/ui/button";
-import { Surface } from "@/components/ui/surface";
 import { APP_NAME } from "@/lib/constants";
 import { Link } from "@/i18n/navigation";
 import { eventSaleState, publicPriceText } from "@/lib/public-event";
@@ -13,6 +12,7 @@ import { loadPublicEvent } from "../../load-event";
 import { pageUrl } from "@/lib/page-url";
 import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { cardUrl, previewMetadata } from "../../preview";
+import { SaleNotice } from "../../sale-notice";
 import { ShareButton } from "../../share-button";
 import { TicketTypeCard } from "../../ticket-type-card";
 
@@ -76,13 +76,10 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
 
   if (result.status === "error") {
     return (
-      <main className="atmosphere relative flex min-h-dvh flex-col items-center justify-center px-6 font-body text-fg">
-        <AmbientGlow />
-        <div className="relative z-10 flex max-w-sm flex-col items-center gap-2 text-center">
-          <h1 className="font-display text-2xl font-bold text-balance">{t("loadFailedTitle")}</h1>
-          <p className="text-sm text-fg-muted">{t("loadFailed")}</p>
-        </div>
-      </main>
+      <BuyerShell centered>
+        <h1 className="font-display text-2xl font-bold text-balance">{t("loadFailedTitle")}</h1>
+        <p className="max-w-sm font-body text-sm text-fg-muted">{t("loadFailed")}</p>
+      </BuyerShell>
     );
   }
   if (result.status === "not_found") notFound();
@@ -105,69 +102,60 @@ export default async function PublicTicketTypePage({ params, searchParams }: Pag
   }
 
   return (
-    <main className="atmosphere relative min-h-dvh font-body text-fg">
-      <AmbientGlow />
-      <div className="relative z-10 mx-auto flex w-full max-w-xl flex-col gap-8 px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
-        <EventHero event={event} locale={locale} priceFromMinor={null} />
+    // flush: the cover runs to the edges of a phone, right under the bar.
+    <BuyerShell gap={8} flush>
+      <EventHero event={event} locale={locale} priceFromMinor={null} />
 
-        {banner !== null && (
-          <Surface level={2} className={banner.danger ? "border-danger" : undefined}>
-            <p className="font-display text-lg font-semibold text-balance">{banner.title}</p>
-            <p className="mt-1 text-sm text-fg-muted">{banner.body}</p>
-          </Surface>
-        )}
+      {banner !== null && <SaleNotice title={banner.title} body={banner.body} danger={banner.danger} />}
 
-        {/* Same place as on the event page: under the hero, after the banner. But ONLY when there is
-            a type: this button shares the type's address, and the one thing this page must never do
-            is help somebody forward a dead link. `type === undefined` is exactly the case the empty
-            state exists for, so the page offers the event instead of a share. */}
-        {type !== undefined && (
-          <ShareButton event={event} locale={locale} ticketTypeId={typeId} rrppCode={rrppCode} />
-        )}
+      {/* Same place as on the event page: under the hero, after the banner. But ONLY when there is
+          a type: this button shares the type's address, and the one thing this page must never do
+          is help somebody forward a dead link. `type === undefined` is exactly the case the empty
+          state exists for, so the page offers the event instead of a share. */}
+      {type !== undefined && (
+        <ShareButton event={event} locale={locale} ticketTypeId={typeId} rrppCode={rrppCode} />
+      )}
 
-        {selling && type !== undefined && (
-          <section className="flex flex-col gap-3">
-            <h2 className="font-display text-xl font-bold">{t("tickets")}</h2>
-            <ul className="flex flex-col gap-3">
-              <TicketTypeCard
-                type={type}
-                currency={event.currency}
-                timeZone={event.timezone}
-                locale={locale}
-              />
-            </ul>
-            {/* Carry the selected type and referral into checkout while the type is on sale. */}
-            {type.state === "on_sale" && (
-              <Link
-                href={withRrppCode(`/e/${event.slug}/checkout?t=${type.id}`, rrppCode)}
-                className={buttonClasses("primary", "w-full")}
-              >
-                {t("buy")}
-              </Link>
-            )}
-            {ticketTypes.unreadable > 0 && (
-              <p role="alert" className="text-sm text-danger">
-                {t("someUnreadable")}
-              </p>
-            )}
-          </section>
-        )}
-
-        {selling && type === undefined && (
-          <Surface level={2} className="flex flex-col items-start gap-3">
-            <p className="font-display text-lg font-semibold text-balance">{t("linkUnavailableTitle")}</p>
-            <p className="text-sm text-fg-muted">{t("linkUnavailableBody")}</p>
-            {/* A link that looks like a button: the one way out of a dead link. */}
-            <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className={buttonClasses("secondary")}>
-              {t("viewEvent")}
+      {selling && type !== undefined && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-display text-xl font-bold">{t("tickets")}</h2>
+          <ul className="flex flex-col gap-3">
+            <TicketTypeCard
+              type={type}
+              currency={event.currency}
+              timeZone={event.timezone}
+              locale={locale}
+            />
+          </ul>
+          {/* Carry the selected type and referral into checkout while the type is on sale. */}
+          {type.state === "on_sale" && (
+            <Link
+              href={withRrppCode(`/e/${event.slug}/checkout?t=${type.id}`, rrppCode)}
+              className={buttonClasses("primary", "w-full")}
+            >
+              {t("buy")}
             </Link>
-          </Surface>
-        )}
+          )}
+          {ticketTypes.unreadable > 0 && (
+            <p role="alert" className="font-body text-sm font-medium text-danger">
+              {t("someUnreadable")}
+            </p>
+          )}
+        </section>
+      )}
 
-        <footer className="border-t border-line pt-4 text-xs text-fg-muted">
-          {t("poweredBy", { app: APP_NAME })}
-        </footer>
-      </div>
-    </main>
+      {selling && type === undefined && (
+        <SaleNotice title={t("linkUnavailableTitle")} body={t("linkUnavailableBody")}>
+          {/* A link that looks like a button: the one way out of a dead link. */}
+          <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className={buttonClasses("secondary")}>
+            {t("viewEvent")}
+          </Link>
+        </SaleNotice>
+      )}
+
+      <footer className="border-t border-line pt-4 font-body text-sm text-fg-muted">
+        {t("poweredBy", { app: APP_NAME })}
+      </footer>
+    </BuyerShell>
   );
 }

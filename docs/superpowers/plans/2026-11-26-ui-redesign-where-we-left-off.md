@@ -2,7 +2,7 @@
 
 Date: 2026-11-26
 
-> **Resumed (2026-11-27).** The owner asked to continue the redesign. Rollout steps 3 (the organization-wide pages) and 4 (the organizer pages) are built and checked. The next step is **rollout step 5: buyer pages**.
+> **Resumed (2026-11-27).** The owner asked to continue the redesign. Rollout steps 3 (the organization-wide pages), 4 (the organizer pages) and 5 (the buyer pages) are built and checked. The next step is **rollout step 6: public pages**.
 
 Read this before writing any more UI. The specs and the foundation plan are still the source of truth for how to build; this file only says what is already on `main` and what to do next.
 
@@ -18,7 +18,7 @@ Read this before writing any more UI. The specs and the foundation plan are stil
 
 ## What is done
 
-Rollout steps 1, 2, 3 and 4 of `docs/superpowers/specs/2026-11-26-ui-redesign-daylight-design.md` are implemented. Tasks 1–12 of `2026-11-26-ui-redesign-foundation-and-reference-page.md` are done, and so is `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`. Do not rebuild them.
+Rollout steps 1, 2, 3, 4 and 5 of `docs/superpowers/specs/2026-11-26-ui-redesign-daylight-design.md` are implemented. Tasks 1–12 of `2026-11-26-ui-redesign-foundation-and-reference-page.md` are done, and so is `docs/superpowers/specs/2026-11-26-org-wide-pages-design.md`. Do not rebuild them.
 
 On disk that means:
 
@@ -33,6 +33,7 @@ On disk that means:
 - Step 4, the organizer pages, all rebuilt on the shared components with no change to what they do: new event, team, organization settings, the organization picker at `/dashboard` (it sits above the shell, so its own `<main>` carries `.theme-app`), and every tab of an event: Orders with its review controls, the comp/cash order form, Tickets, Analytics (the report), Commissions, Activity, My sales and Settings. The per-page back links, headings and link rows are gone; the event layout's header and tabs replace them.
 - `migrated-routes.ts`, its test and `migrated-scope.tsx` are deleted: nothing under the shell is unmigrated. The tokens still move to `:root` only when the last area of the product is migrated.
 - New shared pieces from step 4: `textLinkClasses` (`src/components/ui/text-link.ts`) and `Badge`'s `outlined` prop.
+- Step 5, the buyer pages: the event page, the one-type page, the checkout and its confirmation, the order page, "recover your orders" and the ticket. They share one frame, `BuyerShell` (`src/components/buyer-shell.tsx`): a slim bar with the product's name and the theme toggle, one `max-w-xl` column, and the Daylight scope. The cover is the hero (edge to edge on a phone, a rounded card from `sm` up; a tinted tile with the calendar icon when the event has none). Cards are white `Surface`s, the sale notices are one component (`e/[slug]/sale-notice.tsx`), the order's status badge uses `orderStatusTone` like the organizer's lists (`orderBadgeTone` is deleted), and nothing on these pages uses cyan, the gradient, the atmosphere or `AmbientGlow` any more. The QR keeps its solid white tile in both themes.
 - The 41 message keys step 4 left without a reader (the removed back links, and the "Saving…" labels the button's spinner replaced) are deleted from both message files.
 
 Verified for steps 1 and 2 before their commit: `npm run check` (0 errors, 4 pre-existing warnings, 2281 tests) and `npm run e2e` (7 passed). That visual pass used a local-only draft event with no sales, so charts with real rows, covers, the alert banner, and non-owner roles were covered by unit tests, not by the browser.
@@ -41,14 +42,21 @@ Verified for step 3 on 2026-11-27: `npm run db:test` (42 files, 2301 tests, incl
 
 Verified for step 4 on 2026-11-27: `npm run check` (0 errors, the same 4 warnings, 2342 tests), and a browser pass of every organizer page in both themes at 360 px and 1280 px: 24 pages as owner (four of them in Spanish), the Orders tab as payment reviewer, My sales and Commissions as promoter, and the 404s each role must get. No page scrolls sideways and none has a class of the old look left. Form names, hidden inputs, actions, permission checks and data reads were compared file by file with the committed version and are unchanged, except the awaiting-review count on the Settings tab and the audit-permission check on the Orders tab, which only fed links that were removed. `npm run db:test` and `npm run e2e` were not run for step 4 (no database change).
 
+Verified for step 5 on 2026-11-27: `npm run check` (0 errors, the same 4 warnings, 2349 tests), `npm run build` (the production build compiles; "recover your orders" is still prerendered), and the whole buyer flow in the browser on the local stack, in both themes at 360 px and 1280 px: the event page with and without a cover, a cancelled and an ended event, a draft's 404, the one-type page, the checkout with a refused and an accepted order, the confirmation, the order page while pending, with a proof sent, approved, rejected and voided, the ticket valid and voided, and "recover your orders". No page scrolls sideways and none has a class of the old look left. That flow also exercised, for real this time, the organizer's approve, reject and void on the Orders tab, and the cover upload on the Settings tab. `npm run e2e` was not run: its two specs cover the home page and the scanner, which step 5 does not touch.
+
 Not seen in the browser in step 4, because seeing them means changing the shared test data: the success state of approve, reject, void, extend, reopen, resend and reassign on the Orders tab; publish, close sales and cancel on the Settings tab; acknowledge and resolve on an alert. Their confirm steps and validation errors were opened and cancelled.
 
 The owner approved the specs ("looks good"), then asked to merge before a separate review of the built pages because they ran out of credits. Task 12's "stop and wait for review" already happened as a merge. Do not revert `main` to wait for that review.
 
 ## What to do next
 
-Start **rollout step 5: buyer pages** (section 7 of the Daylight spec): event, ticket type, checkout, order, resend, ticket. Delete `gradient-accent`, `glow-accent`, atmosphere, and `AmbientGlow` only once nothing uses them. Then continue the visual spec in order: public pages (this is why `http://localhost:3000/` is still the old UI), platform admin, scanner (result colors stay the fixed green/red/amber), emails.
+Start **rollout step 6: public pages** (section 7 of the Daylight spec): home, agenda, login, invite. The home page becomes a real landing section; the agenda keeps its brand override (`AGENDA_BRAND*`). They take `BuyerShell`'s pattern: the scope and the page background on the outermost element, the theme toggle in a bar on top.
 
+**The retired look is deleted in step 6, not step 5.** The spec expected step 5 to remove `gradient-accent`, `glow-accent`, the atmosphere, `AmbientGlow`, `ambient-drift`, `--color-neon-cyan` and the `Badge`'s `cyan` tone. The agenda still wears the atmosphere and `AmbientGlow` (which needs the cyan), and `/spike/design` shows all of them, so nothing could go yet without breaking a page. Delete them, with their tests (`ambient-glow.test.ts`, the cyan cases in `ui.test.ts` and `design-tokens.test.ts`), once the agenda is migrated and the spike page is updated.
+
+`npm run e2e` matters again from step 6 on: its specs cover the home page and the scanner. It builds and serves on port 3000, so stop `npm run dev` first. Playwright's own Chromium is not installed on this machine since the reset (`npx playwright install chromium`); the visual checks so far used the installed Edge.
+
+Then continue in order: platform admin, scanner (result colors stay the fixed green/red/amber), emails.
 Each step ends with `npm run check` and a visual check in both themes at 360 px and 1280 px. A migrated area outside the organization's shell puts `.theme-app` and the page background on its own outermost element, as `/dashboard` does.
 
 ## Found during step 4, fixed right after it
@@ -68,6 +76,9 @@ Each step ends with `npm run check` and a visual check in both themes at 360 px 
 - On an event's Settings tab the short cards (status, public link, agenda, cover) come first in the page's order and sit in the right column on desktop, so keyboard focus walks the right column before the forms on the left. On phone the order is the natural one.
 - On the Orders tab the proof opens on a press ("View proof"), as before: the list downloads no proof file by itself.
 - A 404 page logs a development-only console warning about a script tag (the no-flash theme script of the root layout). It predates step 4.
+- The buyer pages have no per-event accent: the spec says event pages "keep" the organizer's accent color, but no page ever set one and an event has no such field. They wear the product's violet.
+- The share preview image (`/api/og`, `src/lib/og-card.ts`) still has the old violet look. It is a picture for WhatsApp, not a page, and no rollout step names it.
+- The bar on a buyer page shows the product's name as plain text and no language switch: the spec asks for the theme toggle there and nothing else.
 
 ## Local test data
 
@@ -77,5 +88,6 @@ Only in the local database, safe to delete if the owner asks. The database was r
 - Users: `redesign-owner@example.test` (owner), `redesign-reviewer@example.test` (payment reviewer), `redesign-promoter@example.test` (promoter).
 - Added for step 4: a proof image (a made-up bank receipt, in the local `payment-proofs` bucket) on each of the 16 orders awaiting review; reviews, hold deadlines and reject reasons; a 10% commission rule for the promoter, with 17 Neon Nights orders credited to them and 6 commissions; a comp, a cash, a voided and an expired order on Neon Nights; on Warehouse 001 two devices, 24 scans of every result and two over-admission alerts (one open, one acknowledged); 17 audit entries; two pending invitations; three e-mail log rows.
 - Made through the app while checking step 4: one comp order on Sunset Rooftop Sessions (reference `1FDZ2XD9`), and audit entries on Draft Party from ticket types and a cover that were created and removed again.
+- Made through the app while checking step 5: bank details on the test organization; a cover image (a made-up poster) on Sunset Rooftop Sessions; and two orders on that event by "Step Five Buyer A" (reference `KRHDVSJV`: approved, then voided) and "Step Five Buyer B" (`PTX55899`: rejected), each with a proof.
 
 Sign-in is email OTP; the code arrives in Mailpit at `http://127.0.0.1:54324`. Do not query membership emails from the database.

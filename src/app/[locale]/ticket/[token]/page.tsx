@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { BuyerShell } from "@/components/buyer-shell";
 import { KeepAwake } from "@/components/keep-awake";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
 import { Badge } from "@/components/ui/badge";
 import { buttonClasses } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
+import { textLinkClasses } from "@/components/ui/text-link";
 import { Link as LocaleLink } from "@/i18n/navigation";
 import { orderLinkPath } from "@/lib/order-link";
 import { orderLinkToken } from "@/lib/order-link-server";
@@ -80,15 +81,14 @@ export default async function TicketPage({ params }: PageProps) {
   // A read that failed is not a page that does not exist: the token is fine, the database hiccuped.
   if (error !== null) {
     return (
-      <main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-10">
-        <AmbientGlow />
-        <Surface level={1} radius="lg" className="flex flex-col gap-2">
+      <BuyerShell>
+        <Surface className="flex flex-col gap-2">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
-          <p role="alert" className="font-body text-sm text-danger">
+          <p role="alert" className="font-body text-sm font-medium text-danger">
             {t("readError")}
           </p>
         </Surface>
-      </main>
+      </BuyerShell>
     );
   }
 
@@ -133,14 +133,13 @@ export default async function TicketPage({ params }: PageProps) {
   const left = Math.max(0, view.entries - view.entriesUsed);
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10">
-      <AmbientGlow />
+    <BuyerShell>
       <KeepAwake />
 
-      <Surface level={1} radius="lg" className="flex flex-col gap-2">
+      <Surface className="flex flex-col gap-2">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
-          <Badge tone={voided ? "danger" : "accent"}>{voided ? t("voidedBadge") : t("validBadge")}</Badge>
+          <Badge tone={voided ? "danger" : "success"}>{voided ? t("voidedBadge") : t("validBadge")}</Badge>
         </div>
         <p className="font-body text-base font-medium text-fg">{view.eventTitle}</p>
         {when !== null && <p className="font-body text-sm text-fg-muted">{when}</p>}
@@ -151,27 +150,30 @@ export default async function TicketPage({ params }: PageProps) {
       {/* The voided notice (2.9's void is the referee; this page reports): above the QR, in the
           danger color, so the holder reads it before the code they are about to show. */}
       {voided && (
-        <Surface level={2} className="flex flex-col gap-1">
+        // A plain element, so the danger tint is its one fill.
+        <div className="flex flex-col gap-1 rounded-ui-md border border-danger bg-danger-soft p-4 sm:p-6">
           <p role="alert" className="font-body text-sm font-semibold text-danger">
             {t("voidedNotice")}
           </p>
           <p className="font-body text-sm text-fg-muted">{t("voidedHelp")}</p>
-        </Surface>
+        </div>
       )}
 
       {/* The QR card (UX-07): solid white, the quiet zone the QR itself carries, black on white,
           never inverted, never tinted. The SVG is server-rendered — no image request, no client
-          bundle — and scales to the card. */}
-      <Surface level={2} className="flex flex-col items-center gap-4">
+          bundle — and scales to the card. bg-white is a plain color on purpose, the one place a
+          token would be wrong: the tile is white in the dark theme too. The line around it only
+          marks its edge on the white card of the light theme. */}
+      <Surface className="flex flex-col items-center gap-4">
         <div
           role="img"
           aria-label={t("qrLabel")}
-          className="w-full max-w-80 rounded-ui-md bg-white p-4 [&_svg]:h-auto [&_svg]:w-full"
+          className="w-full max-w-80 rounded-ui-md border border-line bg-white p-4 [&_svg]:h-auto [&_svg]:w-full"
           // The SVG is built by ticket-qr.ts from the signed token — no user text ever reaches it.
           dangerouslySetInnerHTML={{ __html: qrSvg }}
         />
         <p className="font-body text-sm text-fg-muted">{t("qrHelp")}</p>
-        <div className="flex w-full flex-col gap-1 border-t border-line-strong pt-4">
+        <div className="flex w-full flex-col gap-1 border-t border-line pt-4">
           <p className="font-body text-sm font-medium text-fg">{t("holderLabel", { name: view.holderName })}</p>
           <p className="font-body text-sm text-fg">
             {view.typeName}
@@ -196,7 +198,7 @@ export default async function TicketPage({ params }: PageProps) {
       {/* The order's tickets (DLV-02): every one of them, each on its own unguessable page. The
           ticket this page IS carries no link — the buyer is standing on it. */}
       {siblings !== null && siblings.length > 1 && (
-        <Surface level={2} className="flex flex-col gap-3">
+        <Surface as="section" className="flex flex-col gap-3">
           <h2 className="font-display text-xl font-bold">{t("siblingsHeading")}</h2>
           <ul className="flex flex-col gap-2">
             {siblings.map((sibling) => {
@@ -222,7 +224,7 @@ export default async function TicketPage({ params }: PageProps) {
                   ) : (
                     <LocaleLink
                       href={ticketPagePath(siblingToken)}
-                      className="underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+                      className={textLinkClasses("inline")}
                     >
                       {line}
                     </LocaleLink>
@@ -241,6 +243,6 @@ export default async function TicketPage({ params }: PageProps) {
           {t("orderLink")}
         </LocaleLink>
       )}
-    </main>
+    </BuyerShell>
   );
 }

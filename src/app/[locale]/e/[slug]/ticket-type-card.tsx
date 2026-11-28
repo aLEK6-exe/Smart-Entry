@@ -60,16 +60,20 @@ export async function TicketTypeCard({ type, currency, timeZone, locale }: Ticke
           : null;
 
   return (
-    <Surface as="li" level={2} className="flex flex-col gap-3">
+    <Surface as="li" className="flex flex-col gap-3">
       <div className="flex items-start justify-between gap-4">
         <div className="flex min-w-0 flex-col gap-1.5">
           <p className="font-display text-lg font-semibold break-words">{type.name}</p>
+          {/* A chip of its own, not a Badge: a Badge never wraps, and a perk label can be a
+              short sentence (40 characters). The organizer's Tickets tab draws the same chip. */}
           {type.perkLabel !== null && (
-            <Badge tone="cyan" className="self-start">
+            <span className="max-w-full min-w-0 self-start rounded-ui-sm bg-accent-soft px-2.5 py-0.5 font-body text-xs font-semibold break-words text-accent-text">
               {type.perkLabel}
-            </Badge>
+            </span>
           )}
-          {type.description !== null && <p className="text-sm break-words text-fg-muted">{type.description}</p>}
+          {type.description !== null && (
+            <p className="font-body text-sm break-words text-fg-muted">{type.description}</p>
+          )}
         </div>
         <p
           className={cx(
@@ -85,7 +89,7 @@ export async function TicketTypeCard({ type, currency, timeZone, locale }: Ticke
         // justify-end plus mr-auto on the bounds keeps the state badge in the same place on every
         // card: a sold-out type has no bounds, and without this its badge would jump to the left.
         <div className="flex flex-wrap items-center justify-end gap-2">
-          {bounds !== null && <span className="mr-auto text-xs text-fg-muted">{bounds}</span>}
+          {bounds !== null && <span className="mr-auto font-body text-sm text-fg-muted">{bounds}</span>}
           {stateLabel !== null && <Badge tone="neutral">{stateLabel}</Badge>}
         </div>
       )}

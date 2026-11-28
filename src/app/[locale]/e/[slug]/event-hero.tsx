@@ -1,6 +1,8 @@
 import { getTranslations } from "next-intl/server";
 import { Badge } from "@/components/ui/badge";
+import { Icon } from "@/components/ui/icon";
 import { Surface } from "@/components/ui/surface";
+import { textLinkClasses } from "@/components/ui/text-link";
 import { coverPublicUrl } from "@/lib/event-cover";
 import { publicPriceText, type PublicEventView } from "@/lib/public-event";
 import { supabaseEnv } from "@/lib/supabase/env";
@@ -13,7 +15,8 @@ import { eventWhenText } from "@/lib/event-when";
 // The cover is a plain <img> for the reason of step 1.9c: the Supabase host differs between local and
 // hosted, and Phase 1 has no image optimizer to send it through. Its `alt` is empty ON PURPOSE: the
 // title sits right below it, so a screen reader would read the same thing twice. With no cover the
-// hero keeps its shape through the accent gradient, so the page does not jump between events.
+// hero keeps its shape through a tinted tile with the calendar icon (the dashboard's event card
+// draws the same one), so the page does not jump between events.
 
 export type EventHeroProps = {
   event: PublicEventView;
@@ -40,16 +43,21 @@ export async function EventHero({ event, locale, priceFromMinor }: EventHeroProp
 
   return (
     <header className="flex flex-col gap-5">
-      {coverUrl === null ? (
-        <div className="gradient-accent aspect-16/9 w-full rounded-ui-lg border border-line" aria-hidden="true" />
-      ) : (
-        // eslint-disable-next-line @next/next/no-img-element -- the Supabase host differs between local and hosted, and Phase 1 has no image optimizer
-        <img
-          src={coverUrl}
-          alt=""
-          className="aspect-16/9 w-full rounded-ui-lg border border-line object-cover"
-        />
-      )}
+      {/* The hero. On a phone it runs from edge to edge, right under the bar (the page's shell
+          leaves no padding above it); from sm up it is a rounded card in the column. */}
+      <div className="-mx-4 overflow-hidden sm:mx-0 sm:rounded-ui-lg sm:border sm:border-line sm:elevation-card">
+        {coverUrl === null ? (
+          <div
+            aria-hidden="true"
+            className="flex aspect-16/9 w-full items-center justify-center bg-accent-soft text-accent-text"
+          >
+            <Icon name="calendar" className="size-10" />
+          </div>
+        ) : (
+          // eslint-disable-next-line @next/next/no-img-element -- the Supabase host differs between local and hosted, and Phase 1 has no image optimizer
+          <img src={coverUrl} alt="" className="aspect-16/9 w-full object-cover" />
+        )}
+      </div>
 
       <div className="flex flex-col gap-3">
         {(event.category !== null || priceFrom !== null) && (
@@ -62,33 +70,36 @@ export async function EventHero({ event, locale, priceFromMinor }: EventHeroProp
           {event.title}
         </h1>
         {event.organization !== null && (
-          <p className="text-sm text-fg-muted">{t("by", { name: event.organization.name })}</p>
+          <p className="font-body text-sm text-fg-muted">{t("by", { name: event.organization.name })}</p>
         )}
       </div>
 
-      <Surface level={2} radius="md">
+      <Surface>
         <dl className="flex flex-col gap-4 sm:flex-row sm:gap-8">
           {whenText !== null && (
             <div className="flex flex-col gap-1">
-              <dt className="text-xs font-semibold tracking-wide text-fg-muted uppercase">{t("when")}</dt>
+              <dt className="font-body text-xs font-semibold tracking-wide text-fg-muted uppercase">{t("when")}</dt>
               <dd className="font-display text-base font-semibold">{whenText}</dd>
             </div>
           )}
           {hasPlace && (
             <div className="flex min-w-0 flex-col gap-1">
-              <dt className="text-xs font-semibold tracking-wide text-fg-muted uppercase">{t("where")}</dt>
+              <dt className="font-body text-xs font-semibold tracking-wide text-fg-muted uppercase">{t("where")}</dt>
               <dd className="flex min-w-0 flex-col gap-0.5">
                 {event.venueName !== null && (
                   <span className="font-display text-base font-semibold break-words">{event.venueName}</span>
                 )}
-                {event.address !== null && <span className="text-sm break-words text-fg-muted">{event.address}</span>}
+                {event.address !== null && (
+                  <span className="font-body text-sm break-words text-fg-muted">{event.address}</span>
+                )}
                 {event.mapUrl !== null && (
                   <a
                     href={event.mapUrl}
                     target="_blank"
                     rel="noreferrer"
-                    className="self-start text-sm underline underline-offset-2"
+                    className={textLinkClasses("standalone", "self-start")}
                   >
+                    <Icon name="external" />
                     {t("openMap")}
                   </a>
                 )}

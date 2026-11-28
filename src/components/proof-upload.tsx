@@ -3,6 +3,7 @@
 import { useTranslations } from "next-intl";
 import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
+import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { Surface } from "@/components/ui/surface";
 import {
@@ -167,19 +168,14 @@ export function ProofUpload({
 
   if (state.status === "uploaded") {
     return (
-      <Surface level={2} className="flex flex-col gap-2">
-        <p
-          role="status"
-          className="font-body text-sm font-medium text-fg"
-        >
-          {t("proofDone")}
-        </p>
-      </Surface>
+      <Banner tone="success" role="status">
+        {t("proofDone")}
+      </Banner>
     );
   }
 
   return (
-    <Surface level={2} className="flex flex-col gap-4">
+    <Surface as="section" className="flex flex-col gap-4">
       <header className="flex flex-col gap-1">
         <h2 className="font-display text-xl font-bold">{t("proofHeading")}</h2>
         <p className="font-body text-sm text-fg-muted">{t("proofHelp", { max: PROOF_MAX_MB })}</p>
@@ -194,7 +190,7 @@ export function ProofUpload({
           onChange={onChoose}
           disabled={pending || compressing}
           aria-invalid={early !== null || state.status === "error" ? true : undefined}
-          className="block min-h-11 w-full rounded-ui-sm border border-line-strong bg-surface-3 px-3.5 py-2.5 font-body text-base text-fg file:mr-3 file:rounded-ui-sm file:border-0 file:bg-surface-1 file:px-3 file:py-1.5 file:font-body file:text-sm file:font-semibold file:text-fg aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50"
+          className="block min-h-11 w-full rounded-ui-sm border border-line-strong bg-surface-3 px-3.5 py-2.5 font-body text-base text-fg file:mr-3 file:rounded-ui-sm file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:font-body file:text-sm file:font-semibold file:text-fg aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50"
         />
       </label>
 

@@ -1,9 +1,8 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
+import { BuyerShell } from "@/components/buyer-shell";
 import { buttonClasses } from "@/components/ui/button";
-import { Surface } from "@/components/ui/surface";
 import { Link } from "@/i18n/navigation";
 import { APP_NAME } from "@/lib/constants";
 import { eventSaleState, lowestPriceMinor } from "@/lib/public-event";
@@ -13,10 +12,12 @@ import { loadPublicEvent } from "./load-event";
 import { pageUrl } from "@/lib/page-url";
 import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { cardUrl, previewMetadata } from "./preview";
+import { SaleNotice } from "./sale-notice";
 import { ShareButton } from "./share-button";
 import { TicketTypeCard } from "./ticket-type-card";
 
-// The public event page (step 1.14, Part 3), the first page in the look of 1.13.
+// The public event page (step 1.14, Part 3). Its frame (the bar with the theme toggle, the one
+// column, the Daylight scope) is BuyerShell's, shared with every page a buyer opens.
 //
 // It is a SERVER component that reads through `get_public_event` (Part 2) with the anonymous client:
 // no session, no table access, one round trip. Mobile first, because the link is pasted into WhatsApp
@@ -63,13 +64,10 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
 
   if (result.status === "error") {
     return (
-      <main className="atmosphere relative flex min-h-dvh flex-col items-center justify-center px-6 font-body text-fg">
-        <AmbientGlow />
-        <div className="relative z-10 flex max-w-sm flex-col items-center gap-2 text-center">
-          <h1 className="font-display text-2xl font-bold text-balance">{t("loadFailedTitle")}</h1>
-          <p className="text-sm text-fg-muted">{t("loadFailed")}</p>
-        </div>
-      </main>
+      <BuyerShell centered>
+        <h1 className="font-display text-2xl font-bold text-balance">{t("loadFailedTitle")}</h1>
+        <p className="max-w-sm font-body text-sm text-fg-muted">{t("loadFailed")}</p>
+      </BuyerShell>
     );
   }
   if (result.status === "not_found") notFound();
@@ -91,73 +89,66 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
   }
 
   return (
-    <main className="atmosphere relative min-h-dvh font-body text-fg">
-      <AmbientGlow />
-      <div className="relative z-10 mx-auto flex w-full max-w-xl flex-col gap-8 px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
-        {/* No price when the event cannot be sold: a "from" amount on a cancelled event is an offer
-            that does not exist. */}
-        <EventHero
-          event={event}
-          locale={locale}
-          priceFromMinor={selling ? lowestPriceMinor(types) : null}
-        />
+    // flush: the cover runs to the edges of a phone, right under the bar.
+    <BuyerShell gap={8} flush>
+      {/* No price when the event cannot be sold: a "from" amount on a cancelled event is an offer
+          that does not exist. */}
+      <EventHero
+        event={event}
+        locale={locale}
+        priceFromMinor={selling ? lowestPriceMinor(types) : null}
+      />
 
-        {banner !== null && (
-          <Surface level={2} className={banner.danger ? "border-danger" : undefined}>
-            <p className="font-display text-lg font-semibold text-balance">{banner.title}</p>
-            <p className="mt-1 text-sm text-fg-muted">{banner.body}</p>
-          </Surface>
-        )}
+      {banner !== null && <SaleNotice title={banner.title} body={banner.body} danger={banner.danger} />}
 
-        {/* Under the hero, and after the banner: a cancelled event still shares, but its notice
-            comes first. */}
-        <ShareButton event={event} locale={locale} rrppCode={rrppCode} />
+      {/* Under the hero, and after the banner: a cancelled event still shares, but its notice
+          comes first. */}
+      <ShareButton event={event} locale={locale} rrppCode={rrppCode} />
 
-        {event.description !== null && (
-          <section className="flex flex-col gap-2">
-            <h2 className="font-display text-xl font-bold">{t("about")}</h2>
-            <p className="text-pretty whitespace-pre-line text-fg-muted">{event.description}</p>
-          </section>
-        )}
+      {event.description !== null && (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-display text-xl font-bold">{t("about")}</h2>
+          <p className="font-body text-base text-pretty whitespace-pre-line text-fg-muted">{event.description}</p>
+        </section>
+      )}
 
-        {selling && (
-          <section className="flex flex-col gap-3">
-            <h2 className="font-display text-xl font-bold">{t("tickets")}</h2>
-            {types.length === 0 ? (
-              <p className="text-sm text-fg-muted">{t("nothingOnSale")}</p>
-            ) : (
-              <ul className="flex flex-col gap-3">
-                {types.map((type) => (
-                  <TicketTypeCard
-                    key={type.id}
-                    type={type}
-                    currency={event.currency}
-                    timeZone={event.timezone}
-                    locale={locale}
-                  />
-                ))}
-              </ul>
-            )}
-            {/* The way into checkout (2.2, ORD-01): only when at least one type can be bought
-                now — a page of sold-out types gets no buy button, the same rule the card itself
-                follows about pickers. Full width: on a phone it is the thumb's button. */}
-            {types.some((type) => type.state === "on_sale") && (
-              <Link href={withRrppCode(`/e/${event.slug}/checkout`, rrppCode)} className={buttonClasses("primary", "w-full")}>
-                {t("buy")}
-              </Link>
-            )}
-            {ticketTypes.unreadable > 0 && (
-              <p role="alert" className="text-sm text-danger">
-                {t("someUnreadable")}
-              </p>
-            )}
-          </section>
-        )}
+      {selling && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-display text-xl font-bold">{t("tickets")}</h2>
+          {types.length === 0 ? (
+            <p className="font-body text-sm text-fg-muted">{t("nothingOnSale")}</p>
+          ) : (
+            <ul className="flex flex-col gap-3">
+              {types.map((type) => (
+                <TicketTypeCard
+                  key={type.id}
+                  type={type}
+                  currency={event.currency}
+                  timeZone={event.timezone}
+                  locale={locale}
+                />
+              ))}
+            </ul>
+          )}
+          {/* The way into checkout (2.2, ORD-01): only when at least one type can be bought
+              now — a page of sold-out types gets no buy button, the same rule the card itself
+              follows about pickers. Full width: on a phone it is the thumb's button. */}
+          {types.some((type) => type.state === "on_sale") && (
+            <Link href={withRrppCode(`/e/${event.slug}/checkout`, rrppCode)} className={buttonClasses("primary", "w-full")}>
+              {t("buy")}
+            </Link>
+          )}
+          {ticketTypes.unreadable > 0 && (
+            <p role="alert" className="font-body text-sm font-medium text-danger">
+              {t("someUnreadable")}
+            </p>
+          )}
+        </section>
+      )}
 
-        <footer className="border-t border-line pt-4 text-xs text-fg-muted">
-          {t("poweredBy", { app: APP_NAME })}
-        </footer>
-      </div>
-    </main>
+      <footer className="border-t border-line pt-4 font-body text-sm text-fg-muted">
+        {t("poweredBy", { app: APP_NAME })}
+      </footer>
+    </BuyerShell>
   );
 }

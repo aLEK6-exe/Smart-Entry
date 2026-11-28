@@ -1,14 +1,15 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
-import { Surface } from "@/components/ui/surface";
+import { BuyerShell } from "@/components/buyer-shell";
+import { textLinkClasses } from "@/components/ui/text-link";
 import { Link } from "@/i18n/navigation";
 import { eventSummaryLine } from "@/lib/event-when";
 import { eventSaleState } from "@/lib/public-event";
 import { readRrppCode, withRrppCode } from "@/lib/rrpp";
 import { readTurnstileKey } from "@/lib/turnstile";
 import { loadPublicEvent } from "../load-event";
+import { SaleNotice } from "../sale-notice";
 import { CheckoutForm } from "./checkout-form";
 
 // The checkout page (step 2.2, ORD-01..03): `/e/{slug}/checkout`, and `/e/{slug}/checkout?t={id}`
@@ -61,13 +62,10 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
 
   if (result.status === "error") {
     return (
-      <main className="atmosphere relative flex min-h-dvh flex-col items-center justify-center px-6 font-body text-fg">
-        <AmbientGlow />
-        <div className="relative z-10 flex max-w-sm flex-col items-center gap-2 text-center">
-          <h1 className="font-display text-2xl font-bold text-balance">{tPublic("loadFailedTitle")}</h1>
-          <p className="text-sm text-fg-muted">{tPublic("loadFailed")}</p>
-        </div>
-      </main>
+      <BuyerShell centered>
+        <h1 className="font-display text-2xl font-bold text-balance">{tPublic("loadFailedTitle")}</h1>
+        <p className="max-w-sm font-body text-sm text-fg-muted">{tPublic("loadFailed")}</p>
+      </BuyerShell>
     );
   }
   if (result.status === "not_found") notFound();
@@ -96,67 +94,59 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
   // either, because no secret key means no check). The SECRET key never crosses this line.
   const turnstileSiteKey = readTurnstileKey(process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY);
 
+  // The form's heading is the page's one h1. When there is no form to show (the sale is gone),
+  // the event's title takes that place, so the page still has one.
+  const showsForm = banner === null && onSaleTypes.length > 0;
+  const Title = showsForm ? "p" : "h1";
+
   return (
-    <main className="atmosphere relative min-h-dvh font-body text-fg">
-      <AmbientGlow />
-      <div className="relative z-10 mx-auto flex w-full max-w-xl flex-col gap-8 px-4 pt-4 pb-16 sm:px-6 sm:pt-6">
-        {/* The event, one glance up from the form: the title is a plain line here (the form's
-            heading is the page's one h1), and the back link is the way out of a sale gone. */}
-        <header className="flex flex-col gap-1.5">
-          <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className="text-sm font-medium text-fg-muted">
-            ← {t("back")}
-          </Link>
-          <p className="font-display text-xl font-bold text-balance">{event.title}</p>
-          <p className="text-sm text-fg-muted">{summary}</p>
-        </header>
+    <BuyerShell gap={8}>
+      {/* The event, one glance up from the form, and the back link: the way out of a sale gone. */}
+      <header className="flex flex-col gap-1">
+        <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className={textLinkClasses("standalone", "self-start")}>
+          ← {t("back")}
+        </Link>
+        <Title className="font-display text-xl font-bold text-balance">{event.title}</Title>
+        <p className="font-body text-sm text-fg-muted">{summary}</p>
+      </header>
 
-        {banner !== null && (
-          <Surface level={2} className={banner.danger ? "border-danger" : undefined}>
-            <p className="font-display text-lg font-semibold text-balance">{banner.title}</p>
-            <p className="mt-1 text-sm text-fg-muted">{banner.body}</p>
-          </Surface>
-        )}
+      {banner !== null && <SaleNotice title={banner.title} body={banner.body} danger={banner.danger} />}
 
-        {banner === null && onSaleTypes.length === 0 && (
-          // A checkout opened on one link-only type says the link's own thing when the type is
-          // gone (the buyer was SENT here, and "no tickets on sale" would confuse them); the
-          // plain one says there is nothing to buy. The back link above is the way out.
-          <Surface level={2} className="flex flex-col gap-1">
-            <p className="font-display text-lg font-semibold text-balance">
-              {ticketTypeId !== null ? tPublic("linkUnavailableTitle") : tPublic("nothingOnSale")}
+      {banner === null && onSaleTypes.length === 0 && (
+        // A checkout opened on one link-only type says the link's own thing when the type is
+        // gone (the buyer was SENT here, and "no tickets on sale" would confuse them); the
+        // plain one says there is nothing to buy. The back link above is the way out.
+        <SaleNotice
+          title={ticketTypeId !== null ? tPublic("linkUnavailableTitle") : tPublic("nothingOnSale")}
+          body={ticketTypeId !== null ? tPublic("linkUnavailableBody") : null}
+        />
+      )}
+
+      {banner === null && onSaleTypes.length > 0 && (
+        <>
+          {ticketTypes.unreadable > 0 && (
+            <p role="alert" className="font-body text-sm font-medium text-danger">
+              {tPublic("someUnreadable")}
             </p>
-            {ticketTypeId !== null && (
-              <p className="text-sm text-fg-muted">{tPublic("linkUnavailableBody")}</p>
-            )}
-          </Surface>
-        )}
-
-        {banner === null && onSaleTypes.length > 0 && (
-          <>
-            {ticketTypes.unreadable > 0 && (
-              <p role="alert" className="text-sm text-danger">
-                {tPublic("someUnreadable")}
-              </p>
-            )}
-            <CheckoutForm
-              event={{
-                slug: event.slug,
-                currency: event.currency,
-                timeZone: event.timezone,
-                maxEntriesPerOrder: event.maxEntriesPerOrder,
-                allowSeparate: event.allowSeparate,
-                allowGroup: event.allowGroup,
-                recipientNames: event.recipientNames,
-              }}
-              types={onSaleTypes}
-              ticketType={ticketTypeId}
-              rrppCode={rrppCode}
-              locale={locale}
-              turnstileSiteKey={turnstileSiteKey}
-            />
-          </>
-        )}
-      </div>
-    </main>
+          )}
+          <CheckoutForm
+            event={{
+              slug: event.slug,
+              currency: event.currency,
+              timeZone: event.timezone,
+              maxEntriesPerOrder: event.maxEntriesPerOrder,
+              allowSeparate: event.allowSeparate,
+              allowGroup: event.allowGroup,
+              recipientNames: event.recipientNames,
+            }}
+            types={onSaleTypes}
+            ticketType={ticketTypeId}
+            rrppCode={rrppCode}
+            locale={locale}
+            turnstileSiteKey={turnstileSiteKey}
+          />
+        </>
+      )}
+    </BuyerShell>
   );
 }

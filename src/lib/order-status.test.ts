@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
   isOrderStatus,
-  orderBadgeTone,
   orderHolding,
   orderStepStates,
   readIssuedTickets,
@@ -46,19 +45,6 @@ describe("orderStepStates", () => {
     // And the two exceptions say so themselves.
     expect(Object.values(orderStepStates("approved"))).toEqual(["done", "done", "done"]);
     expect(Object.values(orderStepStates("voided"))).toEqual(["todo", "todo", "todo"]);
-  });
-});
-
-describe("orderBadgeTone", () => {
-  it("uses the tones the design system has (the 1.13 finding, decided)", () => {
-    expect(byStatus(orderBadgeTone)).toEqual({
-      pending_payment: "cyan",
-      proof_submitted: "cyan",
-      approved: "accent",
-      rejected: "danger",
-      expired: "neutral",
-      voided: "neutral",
-    });
   });
 });
 

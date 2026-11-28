@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
+import { BuyerShell } from "@/components/buyer-shell";
 import { Surface } from "@/components/ui/surface";
 import { ResendForm } from "./resend-form";
 
@@ -31,13 +31,12 @@ export default async function ResendPage({ params }: PageProps) {
   const t = await getTranslations("Resend");
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10">
-      <AmbientGlow />
-      <Surface level={1} radius="lg" className="flex flex-col gap-3">
+    <BuyerShell>
+      <Surface className="flex flex-col gap-3">
         <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
         <p className="font-body text-sm text-fg-muted">{t("intro")}</p>
         <ResendForm />
       </Surface>
-    </main>
+    </BuyerShell>
   );
 }

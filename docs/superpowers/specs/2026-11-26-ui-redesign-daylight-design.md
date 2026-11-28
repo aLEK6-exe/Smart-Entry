@@ -2,7 +2,7 @@
 
 Date: 2026-11-26
 
-> **Status (2026-11-27):** Steps 1 and 2 are on `main`, and steps 3 and 4 are built. The rollout resumed on 2026-11-27; the next step is step 5. See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
+> **Status (2026-11-27):** Steps 1 to 5 are on `main`. The rollout resumed on 2026-11-27; the next step is step 6, which also deletes the retired look (the agenda still wears it, so step 5 could not). See `docs/superpowers/plans/2026-11-26-ui-redesign-where-we-left-off.md`.
 Branch: `ui-redesign` (starts from checkpoint commit `908f086` on `main`)
 Companion spec: `2026-11-26-org-wide-pages-design.md` (the four organization-level pages)
 

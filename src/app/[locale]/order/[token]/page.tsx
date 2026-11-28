@@ -1,19 +1,19 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
 import { notFound } from "next/navigation";
+import { BuyerShell } from "@/components/buyer-shell";
 import { CopyRow } from "@/components/copy-row";
 import { ProofUpload } from "@/components/proof-upload";
-import { AmbientGlow } from "@/components/ui/ambient-glow";
 import { Badge } from "@/components/ui/badge";
 import { cx } from "@/components/ui/cx";
 import { Surface } from "@/components/ui/surface";
+import { textLinkClasses } from "@/components/ui/text-link";
 import { Link } from "@/i18n/navigation";
 import { readBankRow, readCheckoutBankDetails, CHECKOUT_BANK_FIELDS } from "@/lib/checkout";
 import { verifyOrderToken } from "@/lib/order-link";
 import { orderLinkKeys } from "@/lib/order-link-server";
 import {
   isOrderStatus,
-  orderBadgeTone,
   orderHolding,
   orderStepStates,
   readIssuedTickets,
@@ -23,6 +23,7 @@ import {
   type OrderStatus,
   type OrderStepName,
 } from "@/lib/order-status";
+import { orderStatusTone } from "@/lib/order-status-tone";
 import { publicPriceText } from "@/lib/public-event";
 import { createSecretClient } from "@/lib/supabase/secret";
 import { ticketPagePath } from "@/lib/ticket-link";
@@ -201,15 +202,14 @@ export default async function OrderStatusPage({ params }: PageProps) {
   // A read that failed is not a page that does not exist: the token is fine, the database hiccuped.
   if (error !== null) {
     return (
-      <main className="mx-auto flex w-full max-w-xl flex-col gap-4 px-4 py-10">
-        <AmbientGlow />
-        <Surface level={1} radius="lg" className="flex flex-col gap-2">
+      <BuyerShell>
+        <Surface className="flex flex-col gap-2">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
-          <p role="alert" className="font-body text-sm text-danger">
+          <p role="alert" className="font-body text-sm font-medium text-danger">
             {t("readError")}
           </p>
         </Surface>
-      </main>
+      </BuyerShell>
     );
   }
 
@@ -294,13 +294,11 @@ export default async function OrderStatusPage({ params }: PageProps) {
       : null;
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-6 px-4 py-10">
-      <AmbientGlow />
-
-      <Surface level={1} radius="lg" className="flex flex-col gap-3">
+    <BuyerShell>
+      <Surface className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
-          <Badge tone={orderBadgeTone(order.status)}>{t(`statuses.${order.status}`)}</Badge>
+          <Badge tone={orderStatusTone(order.status)}>{t(`statuses.${order.status}`)}</Badge>
         </div>
         <p className="font-body text-sm text-fg-muted">{order.eventTitle}</p>
 
@@ -330,7 +328,7 @@ export default async function OrderStatusPage({ params }: PageProps) {
           pass says how many it admits; a separate ticket's name says the rest. Each ticket is a
           link to its own unguessable page — the QR, the siblings, the whole of it. */}
       {ticketsBlock !== null && (
-        <Surface level={2} className="flex flex-col gap-4">
+        <Surface as="section" className="flex flex-col gap-4">
           <h2 className="font-display text-xl font-bold">{t("ticketsHeading")}</h2>
           {ticketsBlock.lines.map((line) => {
             const lineTickets = ticketsBlock.tickets.filter(
@@ -367,7 +365,7 @@ export default async function OrderStatusPage({ params }: PageProps) {
                         ) : (
                           <Link
                             href={ticketPagePath(ticketToken)}
-                            className="underline decoration-line-strong underline-offset-4 hover:decoration-fg"
+                            className={textLinkClasses("inline")}
                           >
                             {lineText}
                           </Link>
@@ -389,15 +387,17 @@ export default async function OrderStatusPage({ params }: PageProps) {
 
       {/* Why it was rejected, in the organizer's own words. */}
       {order.status === "rejected" && order.rejectReason !== null && order.rejectReason !== "" && (
-        <Surface level={2} className="flex flex-col gap-2">
-          <p className="font-body text-sm text-fg-muted">{t("rejectReasonLabel")}</p>
-          <p className="font-body text-sm text-fg whitespace-pre-line">{order.rejectReason}</p>
-        </Surface>
+        // The danger tint, not a plain card: this is the one block on the page the buyer has to
+        // act on. A plain element, so it carries one fill.
+        <div className="flex flex-col gap-1 rounded-ui-md border border-danger bg-danger-soft p-4 sm:p-6">
+          <p className="font-body text-sm font-semibold text-danger">{t("rejectReasonLabel")}</p>
+          <p className="font-body text-sm whitespace-pre-line text-fg">{order.rejectReason}</p>
+        </div>
       )}
 
       {/* What the buyer pays with, only while paying is what is left to do. */}
       {holding && (
-        <Surface level={2} className="flex flex-col gap-5">
+        <Surface className="flex flex-col gap-5">
           <CopyRow label={tCheckout("referenceLabel")} value={order.reference} big />
           {amountText !== null && <CopyRow label={tCheckout("amountLabel")} value={amountText} />}
           {order.bank !== null ? (
@@ -423,6 +423,6 @@ export default async function OrderStatusPage({ params }: PageProps) {
           the review runs, the re-upload after a rejection — ORD-05's second half. The page around
           it refreshes on success, so the status the buyer just moved is the one they see. */}
       {holding && <ProofUpload orderId={order.id} eventId={order.eventId} orderToken={token} refreshOnUpload />}
-    </main>
+    </BuyerShell>
   );
 }

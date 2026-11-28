@@ -435,7 +435,7 @@ export function CheckoutForm({
             const quantity = quantities[type.id] ?? 0;
             const mode = lineMode(type.id);
             return (
-            <Surface as="li" key={type.id} level={2} className="flex flex-col gap-2">
+            <Surface as="li" key={type.id} className="flex flex-col gap-2">
               <div className="flex items-start justify-between gap-4">
                 <div className="flex min-w-0 flex-col gap-1">
                   <p className="font-display text-lg font-semibold break-words">{type.name}</p>
@@ -482,9 +482,11 @@ export function CheckoutForm({
                       {(["separate", "group"] as const).map((option) => (
                         <label
                           key={option}
+                          // The chosen way wears the accent: its line and a tinted fill. One fill per
+                          // state, never two on the same element.
                           className={cx(
-                            "flex min-h-11 cursor-pointer items-start gap-3 rounded-ui-sm border bg-surface-3 px-3.5 py-2.5",
-                            mode === option ? "border-neon-cyan" : "border-line-strong",
+                            "flex min-h-11 cursor-pointer items-start gap-3 rounded-ui-sm border px-3.5 py-2.5",
+                            mode === option ? "border-accent-text bg-accent-soft" : "border-line-strong bg-surface-3",
                           )}
                         >
                           <input
@@ -492,7 +494,7 @@ export function CheckoutForm({
                             name={`mode-picker-${type.id}`}
                             checked={mode === option}
                             onChange={() => setMode(type.id, option)}
-                            className="mt-1 size-4 shrink-0 accent-neon-cyan"
+                            className="mt-0.5 size-5 shrink-0 accent-accent"
                           />
                           <span className="flex min-w-0 flex-col">
                             <span className="font-body text-sm font-medium text-fg">
@@ -563,7 +565,7 @@ export function CheckoutForm({
 
       {/* The live summary. The bounds each select offers are already the sale's own, so the only
           live guard left is the event's cap across every line. */}
-      <section className="flex flex-col gap-2">
+      <Surface as="section" className="flex flex-col gap-2">
         <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
         <SummaryList lines={selected} totalText={totalText} emptyText={t("summaryEmpty")} />
         {overCap && (
@@ -571,10 +573,10 @@ export function CheckoutForm({
             {t("errors.too_many_entries", errorValues("too_many_entries", event.maxEntriesPerOrder))}
           </p>
         )}
-      </section>
+      </Surface>
 
       {/* ORD-01, the second half: the buyer. */}
-      <section className="flex flex-col gap-4">
+      <Surface as="section" className="flex flex-col gap-4">
         <h2 className="font-display text-xl font-bold">{t("buyerHeading")}</h2>
         <Field label={t("nameLabel")} error={errorText("name") ?? undefined}>
           {(control) => (
@@ -630,7 +632,7 @@ export function CheckoutForm({
             />
           )}
         </Field>
-      </section>
+      </Surface>
 
       {formError !== null && (
         <div role="alert" className="flex flex-col gap-3">
@@ -823,16 +825,16 @@ function Confirmation({
 
   return (
     <div className="flex flex-col gap-8">
-      <Surface level={1} radius="lg" className="flex flex-col gap-3">
+      <Surface className="flex flex-col gap-3">
         <h1 className="font-display text-2xl font-bold text-balance">{t("placedTitle")}</h1>
         <p className="font-body text-sm text-fg-muted">{t("placedBody")}</p>
         {deadline !== null && (
-          <p className="font-body text-sm text-fg">{t("deadline", { time: deadline })}</p>
+          <p className="font-body text-sm font-medium text-fg">{t("deadline", { time: deadline })}</p>
         )}
       </Surface>
 
       {/* The two things to copy first: the reference for the concept, the exact amount. */}
-      <Surface level={2} className="flex flex-col gap-5">
+      <Surface className="flex flex-col gap-5">
         <CopyRow label={t("referenceLabel")} value={order.reference} big />
         {totalText !== null && <CopyRow label={t("amountLabel")} value={totalText} />}
       </Surface>
@@ -840,14 +842,14 @@ function Confirmation({
       {/* The order link (2.4): what stands in for an account. Shown only when the server could
           sign it — a build with no signing key loses the block, not the order. */}
       {order.statusUrl !== null && (
-        <Surface level={2} className="flex flex-col gap-3">
+        <Surface className="flex flex-col gap-3">
           <CopyRow label={t("orderLinkLabel")} value={order.statusUrl} />
           <p className="font-body text-sm text-fg-muted">{t("orderLinkHelp")}</p>
         </Surface>
       )}
 
       {order.bank !== null ? (
-        <Surface level={2} className="flex flex-col gap-5">
+        <Surface className="flex flex-col gap-5">
           <h2 className="font-display text-xl font-bold">{t("bankHeading")}</h2>
           {(Object.keys(BANK_LABEL_KEYS) as BankDetailField[])
             .filter((field) => order.bank?.[field].trim() !== "")
@@ -866,7 +868,7 @@ function Confirmation({
         </p>
       )}
 
-      <section className="flex flex-col gap-2">
+      <Surface as="section" className="flex flex-col gap-2">
         <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
         <SummaryList
           lines={lines}
@@ -874,7 +876,7 @@ function Confirmation({
           emptyText={t("summaryEmpty")}
           peopleTotal={peopleTotal}
         />
-      </section>
+      </Surface>
 
       {/* The last step of paying (ORD-04): the transfer receipt, sent from the phone the buyer
           is already on. Its own ids come from the placed order, never from a hidden field a stale

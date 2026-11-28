@@ -59,30 +59,8 @@ export function orderStepStates(status: OrderStatus): Record<OrderStepName, Orde
   }
 }
 
-/**
- * The Badge tone of each status. The 1.13 finding left "no success tone yet — decide when Phase 2
- * needs them" to this step: the decision is to use the tones that exist. `accent` reads positive on
- * Noche Neón (an approved order is the product's happy ending), `cyan` is the in-progress pair
- * (waiting on the buyer, waiting on the organizer), `danger` speaks for itself, and the two
- * dead ends are `neutral`. A green success tone can still come when a page needs more contrast
- * than violet gives, not before.
- */
-export function orderBadgeTone(
-  status: OrderStatus,
-): "accent" | "cyan" | "danger" | "neutral" {
-  switch (status) {
-    case "approved":
-      return "accent";
-    case "pending_payment":
-    case "proof_submitted":
-      return "cyan";
-    case "rejected":
-      return "danger";
-    case "expired":
-    case "voided":
-      return "neutral";
-  }
-}
+// The Badge tone of each status lives in order-status-tone.ts: the buyer's page and the
+// organizer's lists wear the same one.
 
 /**
  * The statuses whose page still shows the hold's deadline. They are exactly the ones whose orders

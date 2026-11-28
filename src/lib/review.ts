@@ -49,7 +49,8 @@
 //     one line, at most one blank line in a row, trimmed — the buyer's page renders it with
 //     whitespace-pre-line, so the line breaks the organizer wrote are kept, not flattened.
 //   * The badge colours and the status words are NOT duplicated here: the queue reuses
-//     order-status.ts's orderBadgeTone, isOrderStatus and ORDER_STATUSES — the buyer's page and the
+//     order-status-tone.ts's orderStatusTone and order-status.ts's isOrderStatus and
+//     ORDER_STATUSES — the buyer's page and the
 //     organizer's queue are one product, and a second spelling of a status is how they drift.
 
 import { charLength, cleanMultiLine } from "@/lib/org-settings";

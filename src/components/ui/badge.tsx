@@ -3,7 +3,8 @@
 // "admitted / denied / warning" at the door and nowhere else).
 //   neutral: quiet. accent: the solid accent fill (follows an overridden --accent). soft: the
 //   tinted accent. success, warning, danger, info: status text on its own tinted fill.
-//   cyan: unmigrated pages only; it is removed with the buyer pages.
+//   cyan: the retired look only (no page uses it since the buyer pages moved to Daylight); it
+//   is deleted with the rest of that look once the agenda, the last page wearing it, is migrated.
 //
 // outlined: a line in the badge's own color. For a badge that sits on a fill of its own tint
 // (a highlighted table row, an alert card), where the fill alone would not set it apart.
