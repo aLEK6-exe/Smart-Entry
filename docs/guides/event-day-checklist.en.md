@@ -42,7 +42,7 @@ If any of this fails on a phone, that phone does not go to the door.
 - [ ] Each phone says "Ready to work offline" and shows the number of tickets.
 - [ ] Battery above 80%, brightness high, sound on.
 - [ ] Each door person knows what the colors mean (point 4) and whom to call.
-- [ ] From here on, nobody signs out or clears browser data.
+- [ ] From here on, nobody signs out or clears browser data (signing back in needs signal and the emailed code).
 
 ## 4. At the door
 
@@ -83,7 +83,7 @@ If any of this fails on a phone, that phone does not go to the door.
 ## 5. At closing
 
 - [ ] Online, on **each** phone: open the scanner and **"Sync now"** until no reads are pending.
-- [ ] Only then may anyone sign out. **Signing out or clearing data with reads pending loses them** (the scanner warns first).
+- [ ] Only then may anyone sign out. Pending reads stay saved on the phone even after signing out, and upload when that person signs in again; **clearing the browser's data or uninstalling the scanner does lose them**.
 - [ ] In the dashboard, **Analytics** tab: no phone is shown as not synced.
 
 ## 6. The next day

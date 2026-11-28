@@ -41,7 +41,7 @@ Si algo de esto falla en un teléfono, ese teléfono no va a la puerta.
 - [ ] Cada teléfono dice "Ready to work offline" y muestra la cantidad de entradas.
 - [ ] Batería arriba del 80 %, brillo alto, sonido activado.
 - [ ] Cada persona de puerta sabe qué significan los colores (punto 4) y a quién llamar.
-- [ ] Nadie cierra sesión ni borra datos del navegador de acá en adelante.
+- [ ] Nadie cierra sesión ni borra datos del navegador de acá en adelante (volver a entrar necesita señal y el código por email).
 
 ## 4. En la puerta
 
@@ -82,7 +82,7 @@ Si algo de esto falla en un teléfono, ese teléfono no va a la puerta.
 ## 5. Al cerrar
 
 - [ ] Con internet, en **cada** teléfono: abrir el lector y **"Sync now"** hasta que no queden lecturas pendientes.
-- [ ] Recién ahí se puede cerrar sesión. **Cerrar sesión o borrar datos con lecturas pendientes las pierde** (el lector avisa antes).
+- [ ] Recién ahí se puede cerrar sesión. Las lecturas pendientes quedan guardadas en el teléfono aunque cierres sesión, y suben cuando esa persona vuelve a entrar; **borrar los datos del navegador o desinstalar el lector sí las pierde**.
 - [ ] En el panel, pestaña **Analítica**: ningún teléfono figura sin sincronizar.
 
 ## 6. Al día siguiente
