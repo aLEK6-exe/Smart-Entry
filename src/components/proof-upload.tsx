@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useRef, useState, useTransition, type ChangeEvent } from "react";
 import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
-import { Surface } from "@/components/ui/surface";
 import {
   earlyProofFileError,
   needsCompression,
@@ -108,6 +107,7 @@ export function ProofUpload({
     if (problem !== null) {
       setChosen(null);
       setEarly(problem);
+      if (fileInput.current) fileInput.current.value = "";
       return;
     }
     if (needsCompression(proofFileKind(head), file.size)) {
@@ -174,57 +174,55 @@ export function ProofUpload({
     );
   }
 
+  // One control for the whole step. With nothing chosen it opens the file picker; once a
+  // file is in, the same button sends it. The card, the help text and the native file field
+  // stay off the page.
+  const press = () => {
+    if (pending || compressing) return;
+    if (chosen === null) {
+      fileInput.current?.click();
+      return;
+    }
+    send();
+  };
+
   return (
-    <Surface as="section" className="flex flex-col gap-4">
-      <header className="flex flex-col gap-1">
-        <h2 className="font-display text-xl font-bold">{t("proofHeading")}</h2>
-        <p className="font-body text-sm text-fg-muted">{t("proofHelp", { max: PROOF_MAX_MB })}</p>
-      </header>
-
-      <label className="flex flex-col gap-2">
-        <span className="font-body text-sm text-fg-muted">{t("proofChoose")}</span>
-        <input
-          ref={fileInput}
-          type="file"
-          accept={PROOF_ACCEPT}
-          onChange={onChoose}
-          disabled={pending || compressing}
-          aria-invalid={early !== null || state.status === "error" ? true : undefined}
-          className="block min-h-11 w-full rounded-ui-sm border border-line-strong bg-surface-3 px-3.5 py-2.5 font-body text-base text-fg file:mr-3 file:rounded-ui-sm file:border-0 file:bg-surface-2 file:px-3 file:py-1.5 file:font-body file:text-sm file:font-semibold file:text-fg aria-invalid:border-danger disabled:cursor-not-allowed disabled:opacity-50"
-        />
-      </label>
-
-      {compressing && (
-        <p role="status" className="font-body text-sm text-fg-muted">
-          {t("proofCompressing")}
-        </p>
-      )}
-      {compressed && !compressing && (
-        <p role="status" className="font-body text-sm text-fg-muted">
-          {t("proofCompressed")}
-        </p>
-      )}
-      {early !== null && (
-        <p role="alert" className="font-body text-sm font-medium text-danger">
-          {t(`proofErrors.${early}`, { max: PROOF_MAX_MB })}
-        </p>
-      )}
-      {state.status === "error" && (
-        <p role="alert" className="font-body text-sm font-medium text-danger">
-          {t(`proofErrors.${state.error}`, { max: PROOF_MAX_MB })}
-        </p>
-      )}
-
-      {/* Same idea as checkout's confirm button: the proof form sits under the bank
-          details, so the send action stays pinned to the bottom until the file is sent. */}
-      <div aria-hidden="true" className="h-16" />
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
-        <div className="mx-auto w-full max-w-xl">
-          <Button onClick={send} loading={pending} disabled={chosen === null || compressing} className="w-full">
-            {t("proofSend")}
+    <>
+      <input
+        ref={fileInput}
+        type="file"
+        accept={PROOF_ACCEPT}
+        onChange={onChoose}
+        tabIndex={-1}
+        className="sr-only"
+      />
+      <div className="sticky bottom-0 z-30 -mx-4 border-t border-line bg-page px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+          {compressing && (
+            <p role="status" className="text-center font-body text-sm text-fg-muted">
+              {t("proofCompressing")}
+            </p>
+          )}
+          {compressed && !compressing && (
+            <p role="status" className="text-center font-body text-sm text-fg-muted">
+              {t("proofCompressed")}
+            </p>
+          )}
+          {early !== null && (
+            <p role="alert" className="text-center font-body text-sm font-medium text-danger">
+              {t(`proofErrors.${early}`, { max: PROOF_MAX_MB })}
+            </p>
+          )}
+          {state.status === "error" && (
+            <p role="alert" className="text-center font-body text-sm font-medium text-danger">
+              {t(`proofErrors.${state.error}`, { max: PROOF_MAX_MB })}
+            </p>
+          )}
+          <Button onClick={press} loading={pending || compressing} className="w-full">
+            {chosen === null ? t("proofSend") : t("proofConfirm")}
           </Button>
         </div>
       </div>
-    </Surface>
+    </>
   );
 }

@@ -107,7 +107,7 @@ export default async function CheckoutPage({ params, searchParams }: PageProps) 
   const Title = showsForm ? "p" : "h1";
 
   return (
-    <SiteShell gap={8}>
+    <SiteShell gap={8} snug>
       {/* The event, one glance up from the form, and the back link: the way out of a sale gone. */}
       <header className="flex flex-col gap-1">
         <Link href={withRrppCode(`/e/${event.slug}`, rrppCode)} className={textLinkClasses("standalone", "self-start")}>

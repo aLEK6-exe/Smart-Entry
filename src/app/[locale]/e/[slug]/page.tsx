@@ -96,7 +96,7 @@ export default async function PublicEventPage({ params, searchParams }: PageProp
 
   return (
     // flush: the cover runs to the edges of a phone, right under the bar.
-    <SiteShell gap={8} flush>
+    <SiteShell gap={8} flush snug>
       <TicketPicksProvider
         types={pickable.map((type) => ({
           id: type.id,

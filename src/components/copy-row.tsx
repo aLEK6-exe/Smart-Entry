@@ -25,12 +25,18 @@ export function CopyRow({
   value,
   big = false,
   preLine = false,
+  copyable = true,
+  showValue = true,
 }: {
   label: string;
   value: string;
   big?: boolean;
   /** Notes may have line breaks the organizer wrote; they are kept, not collapsed. */
   preLine?: boolean;
+  /** Notes are read, not copied: the row shows the text and no button. */
+  copyable?: boolean;
+  /** The order link is a copy button only. The address stays off the page. */
+  showValue?: boolean;
 }) {
   const t = useTranslations("Checkout");
   const [state, setState] = useState<"idle" | "copied" | "failed">("idle");
@@ -58,19 +64,42 @@ export function CopyRow({
     timer.current = window.setTimeout(() => setState("idle"), COPY_MESSAGE_MS);
   };
 
+  const valueClass = cx(
+    "min-w-0 font-display break-words",
+    preLine && "whitespace-pre-line",
+    big ? "text-2xl font-bold tabular-nums" : "text-lg font-semibold",
+    !preLine && "tabular-nums",
+  );
+
+  if (!copyable) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <p className="font-body text-sm text-fg-muted">{label}</p>
+        <p className={valueClass}>{value}</p>
+      </div>
+    );
+  }
+
+  if (!showValue) {
+    return (
+      <div className="flex flex-col gap-1.5">
+        <Button variant="secondary" onClick={copy} aria-label={t("copyAria", { field: label })} className="w-full">
+          {state === "copied" ? t("copied") : label}
+        </Button>
+        {state === "failed" && (
+          <p role="alert" className="font-body text-sm text-danger">
+            {t("copyFailedRetry")}
+          </p>
+        )}
+      </div>
+    );
+  }
+
   return (
     <div className="flex flex-col gap-1.5">
       <p className="font-body text-sm text-fg-muted">{label}</p>
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <p
-          className={cx(
-            "min-w-0 font-display tabular-nums break-words",
-            preLine && "whitespace-pre-line",
-            big ? "text-2xl font-bold" : "text-lg font-semibold",
-          )}
-        >
-          {value}
-        </p>
+        <p className={valueClass}>{value}</p>
         <Button
           variant="secondary"
           onClick={copy}

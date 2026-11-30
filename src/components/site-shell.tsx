@@ -39,6 +39,11 @@ export type SiteShellProps = {
   /** The content sits in the middle of the screen's height: a page that is one card (sign in). */
   middle?: boolean;
   /**
+   * A buying page. The column ends at its content: no stretch to the screen and no empty
+   * padding under the last block. The legal links still follow.
+   */
+  snug?: boolean;
+  /**
    * What the bar shows on its left. Default: the product's name. null leaves it empty, for a
    * page whose own heading is that name.
    */
@@ -54,13 +59,14 @@ export async function SiteShell({
   flush = false,
   centered = false,
   middle = false,
+  snug = false,
   brand,
   style,
   children,
 }: SiteShellProps) {
   const t = await getTranslations("Shell");
   return (
-    <div className="flex min-h-dvh flex-col bg-page font-body text-fg" style={style}>
+    <div className={cx("flex flex-col bg-page font-body text-fg", !snug && "min-h-dvh")} style={style}>
       <header className="border-b border-line bg-surface-1">
         <div className={cx("mx-auto flex w-full items-center justify-between gap-3 px-4 py-1 sm:px-6", WIDTHS[width])}>
           <div className="flex min-w-0 items-center gap-3">
@@ -81,7 +87,8 @@ export async function SiteShell({
       </header>
       <main
         className={cx(
-          "mx-auto flex w-full flex-1 flex-col px-4 pb-16 sm:px-6",
+          "mx-auto flex w-full flex-col px-4 sm:px-6",
+          snug ? "pb-0" : "flex-1 pb-16",
           WIDTHS[width],
           flush ? "sm:pt-6" : "pt-6",
           centered ? "items-center justify-center gap-2 text-center" : GAPS[gap],

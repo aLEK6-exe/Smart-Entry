@@ -688,12 +688,10 @@ export function CheckoutForm({
         </div>
       )}
 
-      {/* The form is longer than a phone. The submit stays fixed to the bottom of the
-          viewport (and of the buy panel's frame) so it is on screen while the buyer is still
-          filling the fields. The spacer is the button's height in the flow, so the last field
-          can scroll clear of the bar. */}
-      <div aria-hidden="true" className="h-28" />
-      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
+      {/* The form is longer than a phone. The submit sticks to the bottom while the buyer
+          fills the fields, and sits under the last field once they scroll that far — no blank
+          reserved beneath it. */}
+      <div className="sticky bottom-0 z-30 -mx-4 border-t border-line bg-page px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:-mx-6 sm:px-6">
         <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
           <Button
             type="submit"
@@ -817,6 +815,19 @@ function Confirmation({
 }) {
   const t = useTranslations("Checkout");
   const tPublic = useTranslations("PublicEvent");
+  const transferRef = useRef<HTMLDivElement>(null);
+
+  // The form was submitted from the bottom of a long page. Land on the transfer details,
+  // which sit under the "order placed" line, instead of leaving the buyer down at the proof button.
+  useEffect(() => {
+    const node = transferRef.current;
+    if (node === null) return;
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const frame = window.requestAnimationFrame(() => {
+      node.scrollIntoView({ block: "start", behavior: reduce ? "auto" : "smooth" });
+    });
+    return () => window.cancelAnimationFrame(frame);
+  }, []);
 
   // The deadline in the event's timezone, the clock the whole public side speaks.
   const deadline = formatSaleInstant(order.expiresAt, event.timeZone, locale);
@@ -879,40 +890,36 @@ function Confirmation({
         )}
       </Surface>
 
-      {/* The two things to copy first: the reference for the concept, the exact amount. */}
+      {/* Where the money goes, directly under the placed order. The ref is where the page
+          scrolls once the order exists. */}
+      <div ref={transferRef} className="scroll-mt-4">
+        {order.bank !== null ? (
+          <Surface className="flex flex-col gap-5">
+            <h2 className="font-display text-xl font-bold">{t("bankHeading")}</h2>
+            {(Object.keys(BANK_LABEL_KEYS) as BankDetailField[])
+              .filter((field) => order.bank?.[field].trim() !== "")
+              .map((field) => (
+                <CopyRow
+                  key={field}
+                  label={t(BANK_LABEL_KEYS[field])}
+                  value={order.bank?.[field] ?? ""}
+                  preLine={field === "notes"}
+                  copyable={field !== "notes"}
+                />
+              ))}
+          </Surface>
+        ) : (
+          <p role="status" className="font-body text-sm text-fg-muted">
+            {t("noBank")}
+          </p>
+        )}
+      </div>
+
+      {/* The two things to copy for the transfer: the reference for the concept, the exact amount. */}
       <Surface className="flex flex-col gap-5">
         <CopyRow label={t("referenceLabel")} value={order.reference} big />
         {totalText !== null && <CopyRow label={t("amountLabel")} value={totalText} />}
       </Surface>
-
-      {/* The order link (2.4): what stands in for an account. Shown only when the server could
-          sign it — a build with no signing key loses the block, not the order. */}
-      {order.statusUrl !== null && (
-        <Surface className="flex flex-col gap-3">
-          <CopyRow label={t("orderLinkLabel")} value={order.statusUrl} />
-          <p className="font-body text-sm text-fg-muted">{t("orderLinkHelp")}</p>
-        </Surface>
-      )}
-
-      {order.bank !== null ? (
-        <Surface className="flex flex-col gap-5">
-          <h2 className="font-display text-xl font-bold">{t("bankHeading")}</h2>
-          {(Object.keys(BANK_LABEL_KEYS) as BankDetailField[])
-            .filter((field) => order.bank?.[field].trim() !== "")
-            .map((field) => (
-              <CopyRow
-                key={field}
-                label={t(BANK_LABEL_KEYS[field])}
-                value={order.bank?.[field] ?? ""}
-                preLine={field === "notes"}
-              />
-            ))}
-        </Surface>
-      ) : (
-        <p role="status" className="font-body text-sm text-fg-muted">
-          {t("noBank")}
-        </p>
-      )}
 
       <Surface as="section" className="flex flex-col gap-2">
         <h2 className="font-display text-xl font-bold">{t("summaryHeading")}</h2>
@@ -923,6 +930,16 @@ function Confirmation({
           peopleTotal={peopleTotal}
         />
       </Surface>
+
+      {/* The order link (2.4): what stands in for an account. A button copies it; the address
+          itself stays off the page. Shown only when the server could sign it — a build with no
+          signing key loses the block, not the order. */}
+      {order.statusUrl !== null && (
+        <div className="flex flex-col gap-2">
+          <CopyRow label={t("orderLinkLabel")} value={order.statusUrl} showValue={false} />
+          <p className="font-body text-sm text-fg-muted">{t("orderLinkHelp")}</p>
+        </div>
+      )}
 
       {/* The last step of paying (ORD-04): the transfer receipt, sent from the phone the buyer
           is already on. Its own ids come from the placed order, never from a hidden field a stale

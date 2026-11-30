@@ -294,7 +294,7 @@ export default async function OrderStatusPage({ params }: PageProps) {
       : null;
 
   return (
-    <SiteShell>
+    <SiteShell snug>
       <Surface className="flex flex-col gap-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <h1 className="font-display text-2xl font-bold text-balance">{t("heading")}</h1>
@@ -409,6 +409,7 @@ export default async function OrderStatusPage({ params }: PageProps) {
                   label={tCheckout(BANK_LABEL_KEYS[field])}
                   value={order.bank?.[field] ?? ""}
                   preLine={field === "notes"}
+                  copyable={field !== "notes"}
                 />
               ))
           ) : (
