@@ -90,6 +90,22 @@ describe("the no-flash script", () => {
     const dashboard = run("/dashboard/namaste/events", "?tema=oro", "oro");
     expect(dashboard.setAttribute).not.toHaveBeenCalled();
     expect(dashboard.stored).toBe("oro");
+
+    const together = vi.fn();
+    const memory = new Map<string, string>();
+    new Function(
+      "location",
+      "sessionStorage",
+      "document",
+      "localStorage",
+      THEME_SCRIPT + EMBED_THEME_SCRIPT,
+    )(
+      { pathname: "/e/halloween-part", search: "?tema=oro" },
+      { getItem: (key: string) => memory.get(key) ?? null, setItem: (key: string, value: string) => memory.set(key, value) },
+      { documentElement: { setAttribute: together } },
+      { getItem: () => null },
+    );
+    expect(together).toHaveBeenCalledWith("data-embed-theme", "golden");
   });
 
   it("the scanner's browser bar takes the page color of each theme", () => {
