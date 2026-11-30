@@ -38,7 +38,7 @@ const input = {
   ticketAction: "Ver entrada",
   orderLinkLine: "Tu pedido y tus entradas, siempre desde este enlace:",
   orderUrl: "https://smartentry.lat/order/xyz789",
-  orderAction: "Ver mi pedido",
+  orderAction: "Ver mis entradas",
   footer: "Guardá este correo. Nos vemos adentro.",
 };
 
@@ -54,15 +54,18 @@ describe("composeTicketsEmail", () => {
     expect(email.html).not.toContain("#270c43");
   });
 
-  it("every link is a button with its word, and the address stays under it", () => {
-    // One button per ticket, then the order's.
+  it("the order page is the main button, each ticket is a quiet button, and no address is written out", () => {
     expect(email.html.match(/>Ver entrada<\/a>/g)).toHaveLength(2);
-    expect(email.html.match(/>Ver mi pedido<\/a>/g)).toHaveLength(1);
+    expect(email.html.match(/>Ver mis entradas<\/a>/g)).toHaveLength(1);
+    const main = email.html.indexOf(">Ver mis entradas</a>");
+    const firstTicket = email.html.indexOf(">Ver entrada</a>");
+    expect(main).toBeGreaterThan(-1);
+    expect(firstTicket).toBeGreaterThan(main);
     for (const url of [ticket.url, groupTicket.url, input.orderUrl]) {
-      // The button links there, and the address is written out as a link of its own.
-      expect(email.html).toContain(`<a href="${url}" style="display:inline-block;`);
-      expect(email.html).toContain(`>${url}</a>`);
+      expect(email.html).toContain(`href="${url}"`);
+      expect(email.html).not.toContain(`>${url}</a>`);
     }
+    expect(email.html).toContain('width="132"');
     // The fill is on the cell as an attribute too, which is what Outlook reads.
     expect(email.html).toContain('<td bgcolor="#7c3aed"');
   });

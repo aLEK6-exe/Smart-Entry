@@ -180,7 +180,7 @@ export async function sendTicketsEmail(orderId: string, trigger: "approval" | "r
     ticketAction: t("ticketButton"),
     orderLinkLine: t("orderLinkLine"),
     orderUrl,
-    orderAction: t("orderButton"),
+    orderAction: t("seeTicketsButton"),
     footer: t("footer"),
   });
 

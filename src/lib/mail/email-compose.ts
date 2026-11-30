@@ -6,10 +6,11 @@
 // has no theme toggle and a mail app may force its own colours, so it wears the LIGHT theme and
 // states every colour it uses.
 //
-// EVERY LINK IS A BUTTON (UI redesign, rollout step 9): a violet button with a word on it, and
-// under it the address itself in small type. The address stays because a mail app can strip a
-// button's look, and because an address can be copied to another device. The button is one
-// table cell, the only table here: it is what makes the fill and the padding hold in Outlook.
+// EVERY LINK IS A BUTTON (UI redesign, rollout step 9): a violet button with a word on it. The
+// tickets mail shows only that button — a long ticket address under every code is what made the
+// message huge. The other mails still print the address in small type under the button, because
+// a mail app can strip a button's look and those messages are the link. The button is one table
+// cell: it is what makes the fill and the padding hold in Outlook.
 //
 // THE QR (DLV-01): one attachment per ticket, `image/png`, referred to as `cid:qr-N` from the HTML
 // and carried as Content-ID by the MIME builder — inline by the standard's own mechanism, no
@@ -86,6 +87,24 @@ function header(appName: string, eventTitle: string | null): string {
 function paragraph(text: string, muted: boolean): string {
   const color = muted ? BODY_MUTED : BODY_TEXT;
   return `  <p style="margin:0 0 16px;font:16px/1.5 ${FONT};color:${color};">${escapeHtml(text)}</p>`;
+}
+
+function greetingLine(text: string): string {
+  return `  <p style="margin:0 0 8px;font:700 22px/1.25 ${FONT};color:${BODY_TEXT};">${escapeHtml(text)}</p>`;
+}
+
+/** The tickets mail's main action: the order page, full width, with no address under it. */
+function primaryButton(url: string, action: string): string {
+  return `  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="width:100%;margin:0 0 18px;border-collapse:separate;">
+      <tr><td bgcolor="${EMAIL_COLORS.accent}" align="center" style="background:${EMAIL_COLORS.accent};border-radius:12px;padding:14px 16px;"><a href="${url}" style="display:block;font:700 16px/1.2 ${FONT};color:${EMAIL_COLORS.onAccent};text-decoration:none;">${escapeHtml(action)}</a></td></tr>
+    </table>`;
+}
+
+/** A ticket's own page: a quiet button under its code, with no address under it. */
+function quietButton(url: string, action: string): string {
+  return `  <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 auto;border-collapse:separate;">
+      <tr><td align="center" style="border:1px solid ${EMAIL_COLORS.accent};border-radius:999px;padding:8px 14px;"><a href="${url}" style="display:inline-block;font:700 13px/1.2 ${FONT};color:${LINK};text-decoration:none;">${escapeHtml(action)}</a></td></tr>
+    </table>`;
 }
 
 /**
@@ -171,11 +190,11 @@ export function composeTicketsEmail(input: TicketsEmailInput): ComposedEmail {
           : `\n        <p style="margin:0 0 4px;font:16px/1.5 ${FONT};color:${BODY_MUTED};">${escapeHtml(ticket.admitsLine)}</p>`;
       // The QR sits on plain white whatever the theme of the mail app: a tinted or inverted QR
       // is one a door cannot read (UX-07).
-      return `    <div style="background:${EMAIL_COLORS.card};border:1px solid ${BODY_BORDER};border-radius:16px;padding:16px 16px 0;margin:0 0 16px;">
-        <p style="margin:0 0 4px;font:700 16px/1.4 ${FONT};color:${BODY_TEXT};">${escapeHtml(ticket.typeName)}</p>
-        <p style="margin:0 0 4px;font:16px/1.5 ${FONT};color:${BODY_MUTED};">${escapeHtml(ticket.holderLine)}</p>${admits}
-        <img src="cid:qr-${index + 1}" alt="QR" width="240" height="240" style="display:block;margin:12px auto 16px;background:#ffffff;border-radius:8px;" />
-      ${linkButton(ticket.url, input.ticketAction, true)}
+      return `    <div style="background:${EMAIL_COLORS.card};border:1px solid ${BODY_BORDER};border-radius:14px;padding:12px 12px 14px;margin:0 0 12px;">
+        <p style="margin:0;font:700 15px/1.3 ${FONT};color:${BODY_TEXT};">${escapeHtml(ticket.typeName)}</p>
+        <p style="margin:2px 0 0;font:14px/1.4 ${FONT};color:${BODY_MUTED};">${escapeHtml(ticket.holderLine)}</p>${admits}
+        <img src="cid:qr-${index + 1}" alt="QR" width="132" height="132" style="display:block;width:132px;height:132px;margin:10px auto 8px;background:#ffffff;border-radius:8px;" />
+      ${quietButton(ticket.url, input.ticketAction)}
       </div>`;
     })
     .join("\n");
@@ -184,14 +203,13 @@ export function composeTicketsEmail(input: TicketsEmailInput): ComposedEmail {
 <html lang="es">
 <body style="margin:0;padding:0;background:${BODY_BG};">
 ${header(input.appName, input.eventTitle)}
-  <div style="max-width:480px;margin:0 auto;padding:24px 16px;font:16px/1.5 ${FONT};color:${BODY_TEXT};">
-${paragraph(input.greeting, false)}
+  <div style="max-width:480px;margin:0 auto;padding:20px 16px 8px;font:16px/1.5 ${FONT};color:${BODY_TEXT};">
+${greetingLine(input.greeting)}
 ${paragraph(input.intro, false)}
 ${paragraph(input.eventWhen === null ? "" : input.eventWhen, true)}
 ${paragraph(input.eventWhere === null ? "" : input.eventWhere, true)}
+${input.orderUrl === null ? "" : primaryButton(input.orderUrl, input.orderAction)}
 ${cards}
-${paragraph(input.orderLinkLine, false)}
-${input.orderUrl === null ? "" : linkButton(input.orderUrl, input.orderAction)}
 ${paragraph(input.footer, true)}
   </div>
 </body>
