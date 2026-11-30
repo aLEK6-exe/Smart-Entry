@@ -1,4 +1,4 @@
-import { Bricolage_Grotesque, Inter } from "next/font/google";
+import { Bricolage_Grotesque, Inter, Montserrat } from "next/font/google";
 
 // Fonts of the look (UX-02, NFR-14). next/font/google downloads the files at build time and
 // serves them from our own origin, so nothing is fetched from Google by the visitor. Both are
@@ -17,4 +17,13 @@ export const bodyFont = Inter({
   subsets: ["latin"],
   display: "swap",
   variable: "--font-inter",
+});
+
+// The Golden Era interface face. preload stays off, so a page that is not wearing that
+// theme does not fetch the file. The embed rule in globals.css is what points at it.
+export const goldenFont = Montserrat({
+  subsets: ["latin"],
+  display: "swap",
+  variable: "--font-golden",
+  preload: false,
 });

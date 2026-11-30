@@ -8,8 +8,8 @@ import {
 import { notFound } from "next/navigation";
 import { routing } from "@/i18n/routing";
 import { APP_NAME } from "@/lib/constants";
-import { THEME_SCRIPT } from "@/lib/theme";
-import { bodyFont, displayFont } from "../fonts";
+import { EMBED_THEME_SCRIPT, THEME_SCRIPT } from "@/lib/theme";
+import { bodyFont, displayFont, goldenFont } from "../fonts";
 import "../globals.css";
 
 type LayoutProps = {
@@ -42,12 +42,12 @@ export default async function LocaleLayout({ children, params }: LayoutProps) {
     // hydrates, which React would otherwise report as a mismatch.
     <html
       lang={locale}
-      className={`${displayFont.variable} ${bodyFont.variable}`}
+      className={`${displayFont.variable} ${bodyFont.variable} ${goldenFont.variable}`}
       suppressHydrationWarning
     >
       <head>
-        {/* Applies a stored theme choice before the first paint (UX-01). */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* Theme choice, then the Golden Era embed theme, both before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + EMBED_THEME_SCRIPT }} />
       </head>
       <body>
         <NextIntlClientProvider locale={locale} messages={messages}>

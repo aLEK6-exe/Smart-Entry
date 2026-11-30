@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { describe, expect, it, vi } from "vitest";
-import { THEME_SCRIPT, THEME_STORAGE_KEY, nextThemeChoice, parseThemeChoice } from "./theme";
+import {
+  EMBED_THEME_SCRIPT,
+  EMBED_THEME_STORAGE_KEY,
+  THEME_SCRIPT,
+  THEME_STORAGE_KEY,
+  nextThemeChoice,
+  parseThemeChoice,
+} from "./theme";
 
 function runScript(stored: string | null | Error) {
   const setAttribute = vi.fn();
@@ -53,6 +60,36 @@ describe("the no-flash script", () => {
       expect(layout, path).toContain("THEME_SCRIPT");
       expect(layout, path).toContain("suppressHydrationWarning");
     }
+  });
+
+  it("the Golden Era theme is armed on buyer pages only, and remembered for checkout", () => {
+    const run = (pathname: string, search: string, stored: string | null) => {
+      const memory = new Map<string, string>();
+      if (stored !== null) memory.set(EMBED_THEME_STORAGE_KEY, stored);
+      const setAttribute = vi.fn();
+      const sessionStorage = {
+        getItem: (key: string) => memory.get(key) ?? null,
+        setItem: (key: string, value: string) => memory.set(key, value),
+      };
+      new Function(
+        "location",
+        "sessionStorage",
+        "document",
+        EMBED_THEME_SCRIPT,
+      )({ pathname, search }, sessionStorage, { documentElement: { setAttribute } });
+      return { setAttribute, stored: memory.get(EMBED_THEME_STORAGE_KEY) ?? null };
+    };
+
+    const fromHere = run("/e/halloween-part", "?tema=oro", null);
+    expect(fromHere.setAttribute).toHaveBeenCalledWith("data-embed-theme", "golden");
+    expect(fromHere.stored).toBe("oro");
+
+    const checkout = run("/e/halloween-part/checkout", "", "oro");
+    expect(checkout.setAttribute).toHaveBeenCalledWith("data-embed-theme", "golden");
+
+    const dashboard = run("/dashboard/namaste/events", "?tema=oro", "oro");
+    expect(dashboard.setAttribute).not.toHaveBeenCalled();
+    expect(dashboard.stored).toBe("oro");
   });
 
   it("the scanner's browser bar takes the page color of each theme", () => {

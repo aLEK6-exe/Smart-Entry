@@ -25,3 +25,15 @@ export function nextThemeChoice(current: ThemeChoice): ThemeChoice {
  * decides. A browser that refuses localStorage keeps following the device.
  */
 export const THEME_SCRIPT = `(function(){try{var t=localStorage.getItem("${THEME_STORAGE_KEY}");if(t==="light"||t==="dark"){document.documentElement.setAttribute("data-theme",t)}}catch(e){}})()`;
+
+/**
+ * The Golden Era site opens a buyer page with `?tema=oro`. The choice is remembered for the
+ * rest of the visit, so checkout (another address) and a refresh keep it, and it is applied
+ * before the first paint. Only buyer addresses wear it: an event, its checkout, an order and
+ * a ticket. The dashboard, the scanner and the rest of the product stay on their own theme.
+ */
+export const EMBED_THEME_STORAGE_KEY = "se-embed-theme";
+export const EMBED_THEME_PARAM = "tema";
+export const EMBED_THEME_VALUE = "oro";
+
+export const EMBED_THEME_SCRIPT = `(function(){try{var path=location.pathname;if(!/\\/(?:e|order|ticket)(?:\\/|$)/.test(path))return;var q=new URLSearchParams(location.search).get("${EMBED_THEME_PARAM}");var on=q==="${EMBED_THEME_VALUE}";if(on){try{sessionStorage.setItem("${EMBED_THEME_STORAGE_KEY}","${EMBED_THEME_VALUE}")}catch(e){}}else{try{on=sessionStorage.getItem("${EMBED_THEME_STORAGE_KEY}")==="${EMBED_THEME_VALUE}"}catch(e){}}if(on)document.documentElement.setAttribute("data-embed-theme","golden")}catch(e){}})()`;

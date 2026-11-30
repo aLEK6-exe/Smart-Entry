@@ -71,7 +71,7 @@ export async function SiteShell({
             )}
           </div>
           {/* The toggle's own padding would push its text in from the column's edge. */}
-          <div className="-mr-3 shrink-0">
+          <div className="-mr-3 shrink-0" data-theme-toggle>
             <ThemeToggle
               label={t("theme.label")}
               names={{ system: t("theme.system"), light: t("theme.light"), dark: t("theme.dark") }}

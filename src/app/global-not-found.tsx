@@ -3,8 +3,8 @@ import { NextIntlClientProvider } from "next-intl";
 import { getLocale, getTranslations } from "next-intl/server";
 import { NotFoundView } from "@/components/not-found-view";
 import { APP_NAME } from "@/lib/constants";
-import { THEME_SCRIPT } from "@/lib/theme";
-import { bodyFont, displayFont } from "./fonts";
+import { EMBED_THEME_SCRIPT, THEME_SCRIPT } from "@/lib/theme";
+import { bodyFont, displayFont, goldenFont } from "./fonts";
 import "./globals.css";
 
 // The 404 of an address that matches no route (/en/no-such-page). Experimental in this Next:
@@ -33,12 +33,12 @@ export default async function GlobalNotFound() {
     // hydrates, which React would otherwise report as a mismatch.
     <html
       lang={locale}
-      className={`${displayFont.variable} ${bodyFont.variable}`}
+      className={`${displayFont.variable} ${bodyFont.variable} ${goldenFont.variable}`}
       suppressHydrationWarning
     >
       <head>
-        {/* Applies a stored theme choice before the first paint (UX-01). */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT }} />
+        {/* Theme choice, then the Golden Era embed theme, both before the first paint. */}
+        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + EMBED_THEME_SCRIPT }} />
       </head>
       <body>
         {/* The links need the locale on the client; the words are already rendered, so no messages. */}

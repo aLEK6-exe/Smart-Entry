@@ -190,6 +190,47 @@
   }
 }
 
+/*
+  Golden Era, and only when a buyer page was opened with ?tema=oro (src/lib/theme.ts).
+  html:root beats both dark rules, so a phone set to dark still gets this palette inside
+  the buy panel. The accent pair is overridden here too: the buttons turn bronze.
+*/
+html:root[data-embed-theme="golden"] {
+  color-scheme: light;
+  --accent: #7a4318;
+  --accent-2: #c8894a;
+  --font-bricolage: var(--font-golden), "Montserrat", system-ui, sans-serif;
+  --font-inter: var(--font-golden), "Montserrat", system-ui, sans-serif;
+  --color-page: #f3e6cc;
+  --color-surface-1: #fffaf2;
+  --color-surface-2: #f4e2c0;
+  --color-surface-3: #fffaf2;
+  --color-fg: #5c3414;
+  --color-fg-muted: #7a4a22;
+  --color-line: #e6d0aa;
+  --color-line-strong: #8d5a2b;
+  --color-accent-text: #6e3a12;
+  --color-accent-soft: #f3ddb8;
+  --color-success: #166534;
+  --color-success-soft: #dcfce7;
+  --color-warning: #92400e;
+  --color-warning-soft: #fef3c7;
+  --color-danger: #b91c1c;
+  --color-danger-soft: #fee2e2;
+  --color-info: #1d4ed8;
+  --color-info-soft: #dbeafe;
+  --elevation-card: 0 1px 2px rgb(92 52 20 / 0.06), 0 8px 24px rgb(92 52 20 / 0.08);
+  --elevation-raised: 0 2px 6px rgb(92 52 20 / 0.08), 0 12px 32px rgb(92 52 20 / 0.12);
+}
+
+html:root[data-embed-theme="golden"] [data-theme-toggle] {
+  display: none;
+}
+
+html:root[data-embed-theme="golden"] header {
+  background: #f6e7c8;
+}
+
 /* Card and menu elevation. Named "elevation", not "shadow": see the rules in ui.test.ts. */
 @utility elevation-card {
   box-shadow: var(--elevation-card);
