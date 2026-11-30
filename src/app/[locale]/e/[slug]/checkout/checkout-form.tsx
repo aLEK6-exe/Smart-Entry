@@ -688,40 +688,49 @@ export function CheckoutForm({
         </div>
       )}
 
-      <Button
-        type="submit"
-        loading={pending}
-        // Nothing chosen, or a selection the event's cap refuses: the button waits instead of
-        // sending the request to be told the same thing. An empty Turnstile token is NOT here on
-        // purpose: a blocked script's empty token must meet the action's honest captcha_failed,
-        // not a button that says nothing about why it will not press.
-        disabled={selected.length === 0 || overCap}
-        className="w-full"
-      >
-        {/* The amount rides the button, as it does on the event page's: the last thing read
-            before pressing is what it costs. */}
-        {selected.length > 0 && totalText !== null ? `${t("submit")} · ${totalText}` : t("submit")}
-      </Button>
+      {/* The form is longer than a phone. The submit stays fixed to the bottom of the
+          viewport (and of the buy panel's frame) so it is on screen while the buyer is still
+          filling the fields. The spacer is the button's height in the flow, so the last field
+          can scroll clear of the bar. */}
+      <div aria-hidden="true" className="h-28" />
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
+        <div className="mx-auto flex w-full max-w-xl flex-col gap-2">
+          <Button
+            type="submit"
+            loading={pending}
+            // Nothing chosen, or a selection the event's cap refuses: the button waits instead of
+            // sending the request to be told the same thing. An empty Turnstile token is NOT here on
+            // purpose: a blocked script's empty token must meet the action's honest captcha_failed,
+            // not a button that says nothing about why it will not press.
+            disabled={selected.length === 0 || overCap}
+            className="w-full"
+          >
+            {/* The amount rides the button, as it does on the event page's: the last thing read
+                before pressing is what it costs. */}
+            {selected.length > 0 && totalText !== null ? `${t("submit")} · ${totalText}` : t("submit")}
+          </Button>
 
-      {/* What pressing the button accepts, said where it is pressed. HELD until the texts are
-          in force (legal-status.ts): nobody is asked to accept a draft. The two texts open in a
-          new tab, so reading them does not lose what the buyer typed. */}
-      {legalTextsInForce() && (
-        <p className="text-center font-body text-sm text-fg-muted">
-          {t.rich("legal", {
-            terms: (chunks) => (
-              <Link href="/terms" target="_blank" className={textLinkClasses("inline")}>
-                {chunks}
-              </Link>
-            ),
-            privacy: (chunks) => (
-              <Link href="/privacy" target="_blank" className={textLinkClasses("inline")}>
-                {chunks}
-              </Link>
-            ),
-          })}
-        </p>
-      )}
+          {/* What pressing the button accepts, said where it is pressed. HELD until the texts are
+              in force (legal-status.ts): nobody is asked to accept a draft. The two texts open in a
+              new tab, so reading them does not lose what the buyer typed. */}
+          {legalTextsInForce() && (
+            <p className="text-center font-body text-sm text-fg-muted">
+              {t.rich("legal", {
+                terms: (chunks) => (
+                  <Link href="/terms" target="_blank" className={textLinkClasses("inline")}>
+                    {chunks}
+                  </Link>
+                ),
+                privacy: (chunks) => (
+                  <Link href="/privacy" target="_blank" className={textLinkClasses("inline")}>
+                    {chunks}
+                  </Link>
+                ),
+              })}
+            </p>
+          )}
+        </div>
+      </div>
     </form>
   );
 }

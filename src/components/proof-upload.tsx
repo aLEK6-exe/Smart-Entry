@@ -215,9 +215,16 @@ export function ProofUpload({
         </p>
       )}
 
-      <Button onClick={send} loading={pending} disabled={chosen === null || compressing}>
-        {t("proofSend")}
-      </Button>
+      {/* Same idea as checkout's confirm button: the proof form sits under the bank
+          details, so the send action stays pinned to the bottom until the file is sent. */}
+      <div aria-hidden="true" className="h-16" />
+      <div className="fixed inset-x-0 bottom-0 z-30 border-t border-line bg-page/95 px-4 pt-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] backdrop-blur-sm">
+        <div className="mx-auto w-full max-w-xl">
+          <Button onClick={send} loading={pending} disabled={chosen === null || compressing} className="w-full">
+            {t("proofSend")}
+          </Button>
+        </div>
+      </div>
     </Surface>
   );
 }
