@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 import createNextIntlPlugin from "next-intl/plugin";
 
+// A Vercel deploy knows its own address as VERCEL_URL (no protocol). Ticket links, invite
+// links and the share cards read NEXT_PUBLIC_SITE_URL, and they skip the link when it is
+// empty. On a preview that has not been given a canonical address yet, use this deploy's
+// own https address. A real NEXT_PUBLIC_SITE_URL still wins, and local `npm run dev` has
+// neither, so it keeps using the request host.
+if (!process.env.NEXT_PUBLIC_SITE_URL && process.env.VERCEL_URL) {
+  process.env.NEXT_PUBLIC_SITE_URL = `https://${process.env.VERCEL_URL}`;
+}
+
 const nextConfig: NextConfig = {
   experimental: {
     // Two uploads go through a Server Action so their first bytes can be checked on the server:

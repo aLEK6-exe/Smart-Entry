@@ -50,3 +50,5 @@ next-env.d.ts
 /Project.zip
 /.regex-scratch.mjs
 /supabase/tests/database/files.zip
+
+.vercel
