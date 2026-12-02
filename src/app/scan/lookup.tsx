@@ -1,3 +1,4 @@
+import { useScannerLanguage } from "./language";
 // The manual lookup panel (3.5, SCN-09): the Scan tab's second mode, over the pack, OFFLINE.
 // One search box carries all three handles — the holder's name, the order reference, the
 // ticket code typed verbatim (or the buyer's link pasted) — and the PARENT decides which
@@ -45,13 +46,14 @@ export function LookupPanel({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const { t } = useScannerLanguage();
 
   return (
-    <section className="flex flex-col gap-3" aria-label="Manual lookup">
+    <section className="flex flex-col gap-3" aria-label={t("Manual lookup")}>
       <div className="flex items-center justify-between gap-2">
-        <h2 className="font-semibold">Manual lookup</h2>
+        <h2 className="font-semibold">{t("Manual lookup")}</h2>
         <button type="button" onClick={onClose} className="min-h-14 rounded-xl border border-line-strong bg-surface-1 text-fg px-4 font-semibold">
-          Close
+          {t("Close")}
         </button>
       </div>
 
@@ -63,24 +65,23 @@ export function LookupPanel({
         className="flex flex-col gap-2"
       >
         <label className="flex flex-col gap-1 text-sm">
-          <span className="text-fg-muted">Find the ticket</span>
+          <span className="text-fg-muted">{t("Find the ticket")}</span>
           <input
             type="search"
             value={query}
             onChange={(event) => setQuery(event.target.value)}
-            placeholder="Holder name · order reference · ticket code"
+            placeholder={t("Holder name · order reference · ticket code")}
             autoComplete="off"
             className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-base text-fg placeholder:text-fg-muted"
           />
         </label>
         <button type="submit" className="min-h-14 rounded-xl bg-accent px-4 py-3 text-lg font-semibold text-white">
-          Search
+          {t("Search")}
         </button>
       </form>
 
       <p className="text-xs text-fg-muted">
-        The pack is the whole world — this search works offline. A typed ticket code answers exactly what the camera
-        would have said.
+        {t("Search works offline.")}
       </p>
 
       {note !== null && <p className="text-sm text-fg-muted">{note}</p>}
@@ -98,9 +99,9 @@ export function LookupPanel({
                 <span className="block text-xs text-fg-muted">{row.typeName}</span>
               </span>
               <span className="flex shrink-0 items-center gap-2 text-sm">
-                {row.voided && <span className="rounded bg-danger-soft px-2 py-0.5 text-xs font-bold text-danger">VOIDED</span>}
+                {row.voided && <span className="rounded bg-danger-soft px-2 py-0.5 text-xs font-bold text-danger">{t("VOIDED")}</span>}
                 <span className="text-fg-muted">
-                  {row.used} of {row.entries} used
+                  {row.used} {t("of")} {row.entries} {t("used")}
                 </span>
               </span>
             </button>

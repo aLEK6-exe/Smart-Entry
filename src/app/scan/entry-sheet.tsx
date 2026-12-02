@@ -1,3 +1,4 @@
+import { useScannerLanguage } from "./language";
 // The entry sheet (3.3 Part 2, DECISIONS 6 and 7; SCN-21/22/23/24/25): the one in-page form
 // where a multi-entry decision becomes a count. It opens for the two outcomes that need staff
 // attention — a ticket the pack knows with 2+ entries left (§6.3 step 7) and the amber
@@ -68,6 +69,7 @@ export function EntrySheet({
   onCancel: () => void;
 }) {
   const view = sheetView(outcome);
+  const { t, lang } = useScannerLanguage();
   const [count, setCount] = useState(1);
 
   function step(delta: number) {
@@ -79,14 +81,12 @@ export function EntrySheet({
       className="fixed inset-0 z-50 flex flex-col items-center justify-center gap-4 bg-scan-warn p-6 text-center text-scan-warn-on"
       role="dialog"
       aria-modal="true"
-      aria-label="Entry sheet"
+      aria-label={t("Entry sheet")}
     >
-      <span className="text-3xl font-extrabold">{view.amber ? "NOT IN PACK" : "ENTRIES"}</span>
+      <span className="text-3xl font-extrabold">{view.amber ? t("NOT IN PACK") : t("ENTRIES")}</span>
       {view.amber ? (
         <p className="max-w-sm text-sm font-semibold">
-          Valid ticket, but not in this phone&apos;s pack — the pack cannot say who holds it or
-          how many entries were used elsewhere. This phone&apos;s own log counts {view.used} of{" "}
-          {view.allowance}. Look at the party in front of you before admitting.
+          {lang === "es" ? `Entrada válida, sin datos del titular ni de otras puertas. Este teléfono registra ${view.used} de ${view.allowance} ingresos. Confirmá cuántas personas van a entrar.` : `Valid ticket, but other gates’ admissions are unknown. This phone recorded ${view.used} of ${view.allowance}. Look at the party in front of you before admitting.`}
         </p>
       ) : (
         <p className="text-lg font-semibold">
@@ -94,7 +94,7 @@ export function EntrySheet({
         </p>
       )}
       <p className="text-xl font-bold">
-        {view.used} of {view.allowance} used · {view.left} left
+        {view.used} {t("of")} {view.allowance} {t("used")} · {view.left} {t("left")}
       </p>
 
       {view.left >= 2 ? (
@@ -131,7 +131,7 @@ export function EntrySheet({
               onClick={() => onAdmit(clampCount(count, view.left))}
               className="min-h-14 w-full max-w-sm rounded-xl bg-scan-warn-on text-lg font-bold text-scan-warn"
             >
-              Admit {count}
+              {t("Admit")} {count}
             </button>
           )}
           <div className="flex w-full max-w-sm gap-3">
@@ -140,14 +140,14 @@ export function EntrySheet({
               onClick={() => onAdmit(1)}
               className="min-h-14 flex-1 rounded-xl bg-scan-warn-on/15 font-bold"
             >
-              Admit 1
+              {t("Admit 1")}
             </button>
             <button
               type="button"
               onClick={() => onAdmit(view.left)}
               className="min-h-14 flex-1 rounded-xl bg-scan-warn-on/15 font-bold"
             >
-              Admit all remaining ({view.left})
+              {t("Admit all remaining")} ({view.left})
             </button>
           </div>
         </>
@@ -157,11 +157,11 @@ export function EntrySheet({
           onClick={() => onAdmit(1)}
           className="min-h-14 w-full max-w-sm rounded-xl bg-scan-warn-on text-lg font-bold text-scan-warn"
         >
-          Admit
+          {t("Admit")}
         </button>
       )}
       <button type="button" onClick={onCancel} className="min-h-14 w-full max-w-sm rounded-xl bg-scan-warn-on/10 font-bold">
-        Cancel
+        {t("Cancel")}
       </button>
     </div>
   );

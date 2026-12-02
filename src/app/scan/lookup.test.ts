@@ -45,10 +45,9 @@ describe("LookupPanel (SCN-09's rows)", () => {
     expect(markup.match(/VOIDED/g)).toHaveLength(1);
   });
 
-  it("says the pack is the whole world and that a typed code answers like the camera", () => {
+  it("explains that lookup is available offline", () => {
     const markup = html(ROWS);
-    expect(markup).toContain("this search works offline");
-    expect(markup).toContain("exactly what the camera would have said");
+    expect(markup).toContain("Search works offline.");
   });
 
   it("shows the honest no-matches note when the parent says so", () => {

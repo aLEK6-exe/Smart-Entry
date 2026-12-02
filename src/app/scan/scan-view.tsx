@@ -45,6 +45,7 @@ import { EntrySheet, type SheetOutcome } from "./entry-sheet";
 import { ConflictBanner } from "./sync-ui";
 import { CountersStrip } from "./counters";
 import { LookupPanel, type LookupRow } from "./lookup";
+import { useScannerLanguage, type ScannerMessage } from "./language";
 import type { ScanCtx } from "./scanner-shell";
 
 const subscribeNothing = () => () => undefined;
@@ -138,14 +139,13 @@ function nextFrame(): Promise<void> {
   return new Promise((resolve) => requestAnimationFrame(() => resolve()));
 }
 
-function cameraError(error: unknown): string {
+function cameraError(error: unknown): ScannerMessage {
   const name = errorName(error);
   if (name === "NotAllowedError") return "Camera permission denied. Allow it in the phone's settings and try again.";
   if (name === "NotFoundError") return "No camera found on this device.";
   if (name === "NotReadableError") return "The camera is busy (another app is using it).";
   if (name === "OverconstrainedError") return "This camera does not support the requested settings.";
-  const message = error instanceof Error ? error.message : "unknown";
-  return `Camera error (${name || "no name"}): ${message}`;
+  return "Could not start the camera. Try again or use lookup.";
 }
 
 /** DECISION 9: 880 Hz good, 220 Hz long bad (the spike's own pair), a double 660 amber. */
@@ -172,7 +172,7 @@ function beep(context: AudioContext | null, tone: "good" | "bad" | "amber") {
   }
 }
 
-const OUTCOME_LABEL: Record<ScanRecord["outcome"], string> = {
+const OUTCOME_LABEL: Record<ScanRecord["outcome"], ScannerMessage> = {
   admitted: "Admitted",
   manual_admitted: "Manual admission",
   cancelled: "Cancelled sheet",
@@ -184,6 +184,7 @@ const OUTCOME_LABEL: Record<ScanRecord["outcome"], string> = {
 };
 
 export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoAdmission: (row: ScanRecord) => Promise<import("@/lib/event-pack").EventPack>; undoBusy: boolean }) {
+  const { t, lang } = useScannerLanguage();
   const videoRef = useRef<HTMLVideoElement>(null);
   const streamRef = useRef<MediaStream | null>(null);
   const decoderRef = useRef<Decoder | null>(null);
@@ -251,7 +252,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
   const nativeAvailable = useSyncExternalStore(subscribeNothing, nativeDecoderAvailable, () => false);
 
   const [scanning, setScanning] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<ScannerMessage | null>(null);
   const [shown, setShown] = useState<Shown | null>(null);
   const [timing, setTiming] = useState<Timing | null>(null);
   const [stats, setStats] = useState<Stats | null>(null);
@@ -433,7 +434,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
         if (!canUndoOffline(decision.admission, current.email, latest.pack.parsed)) throw new Error("Reconnect to undo this admission.");
         await undoLocalAdmission({ scanId: expectedId, eventId: current.eventId, deviceId: current.deviceId, staff: current.email });
         setShown(null);
-        setUndoNote(`Admission undone offline. ${decision.entries} ${decision.entries === 1 ? "entry" : "entries"} restored locally. Awaiting synchronization.`);
+        setUndoNote(lang === "es" ? `Ingreso anulado en este teléfono. Ingresos recuperados: ${decision.entries}. Pendiente de sincronización.` : `Admission undone offline. ${decision.entries} ${decision.entries === 1 ? "entry" : "entries"} restored locally. Awaiting synchronization.`);
         return;
       }
       const pack = await undoAdmission(decision.admission);
@@ -442,9 +443,9 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
         ctxRef.current = { ...reconciled, pack: { ...reconciled.pack, parsed: pack } };
       }
       setShown(null);
-      setUndoNote(`Admission undone. ${decision.entries} ${decision.entries === 1 ? "entry" : "entries"} restored.`);
+      setUndoNote(lang === "es" ? `Ingreso anulado. Ingresos recuperados: ${decision.entries}.` : `Admission undone. ${decision.entries} ${decision.entries === 1 ? "entry" : "entries"} restored.`);
     } catch (error) {
-      setUndoNote(error instanceof Error ? error.message : "Undo could not be confirmed. Check synchronization.");
+      setUndoNote(lang === "es" ? "No se confirmó la anulación. Revisá la conexión y la sincronización." : error instanceof Error ? error.message : "Undo could not be confirmed. Check synchronization.");
     } finally {
       await refreshLog();
       busyRef.current = false;
@@ -542,7 +543,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
       const pack = latest.pack.parsed;
       if (rows.some((row) => row.id === source.id && row.localUndo !== undefined) || pack.reversals?.some((reversal) => reversal.scanId === source.id)) {
         updateOrderOffer(null);
-        setOrderNote("The original admission was undone. No additional tickets admitted.");
+        setOrderNote(t("The original admission was undone. No additional tickets admitted."));
         return;
       }
       if (pack.version === 2 && !rows.some((row) => row.id === source.id && row.ticketId === ticketId && row.entries === 1) && !pack.scans.some((row) => row.id === source.id && row.ticket === ticketId && row.entries === 1)) {
@@ -552,13 +553,13 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
       const ids = admissions.map((admission) => admission.ticketId);
       if (ids.length === 0) {
         updateOrderOffer(null);
-        setOrderNote("No eligible tickets remain in this order.");
+        setOrderNote(t("No eligible tickets remain in this order."));
         return;
       }
       const expected = new Set(offer.ticketIds);
       if (ids.length !== expected.size || ids.some((id) => !expected.has(id))) {
         updateOrderOffer({ source, ticketIds: ids });
-        setOrderNote("Ticket availability changed. Confirm the updated count to continue.");
+        setOrderNote(t("Ticket availability changed. Confirm the updated count to continue."));
         return;
       }
       const scannedAt = Date.now();
@@ -572,11 +573,11 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
       }));
       await addScans(records);
       updateOrderOffer(null);
-      setOrderNote(`${records.length} additional ${records.length === 1 ? "ticket admitted" : "tickets admitted"}.`);
+      setOrderNote(lang === "es" ? `Ingresos adicionales registrados: ${records.length}.` : `${records.length} additional ${records.length === 1 ? "ticket admitted" : "tickets admitted"}.`);
       beep(audioRef.current, "good");
       navigator.vibrate?.(60);
     } catch {
-      setOrderNote("Additional admissions could not be confirmed. Check the stored scans before trying again.");
+      setOrderNote(t("Additional admissions could not be confirmed. Check the stored scans before trying again."));
     } finally {
       try {
         await refreshLog();
@@ -626,7 +627,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
     const matches = lookupMatches(pack, query);
     if (matches.length === 0) {
       setLookupRows([]);
-      setLookupNote("No matches — try the holder's full name, or the order reference from the buyer's e-mail.");
+      setLookupNote(t("No matches — try the holder's full name, or the order reference from the buyer's e-mail."));
       return;
     }
     // The rows show the ladder's own N: one read of the unsynced queue, usedBelief per ticket.
@@ -639,7 +640,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
     const rows: LookupRow[] = matches.map((ticket) => ({
       ticketId: ticket.id,
       holder: ticket.holder,
-      typeName: pack.types.find((type) => type.id === ticket.type)?.name ?? "Unknown type",
+      typeName: pack.types.find((type) => type.id === ticket.type)?.name ?? t("Unknown type"),
       used: usedBelief(pack, ticket.id, unsynced.filter((row) => row.ticketId === ticket.id)),
       entries: ticket.entries,
       voided: ticket.voided,
@@ -647,7 +648,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
     setLookupRows(rows);
     setLookupNote(
       matches.length === MAX_LOOKUP_MATCHES
-        ? `${MAX_LOOKUP_MATCHES} matches — keep typing to narrow the list.`
+        ? lang === "es" ? `${MAX_LOOKUP_MATCHES} coincidencias. Escribí más para filtrar.` : `${MAX_LOOKUP_MATCHES} matches — keep typing to narrow the list.`
         : null,
     );
   }
@@ -743,8 +744,8 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
       let raw: string | null;
       try {
         raw = await decoder.decode(video);
-      } catch (decodeError) {
-        setError(`Decoder failed: ${decodeError instanceof Error ? decodeError.message : "unknown"}`);
+      } catch {
+        setError("Could not read the code. Restart the camera or use lookup.");
         stopCamera();
         return;
       }
@@ -800,7 +801,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
       setCameraInfo(`${track?.label || "camera"} (${settings?.facingMode ?? "facing unknown"})`);
       void listCameras().then(
         (devices) =>
-          setCameras(devices.map((device, index) => ({ id: device.deviceId, label: device.label || `Camera ${index + 1}` }))),
+          setCameras(devices.map((device, index) => ({ id: device.deviceId, label: device.label || `${t("Camera")} ${index + 1}` }))),
         () => undefined,
       );
       const capabilities = track?.getCapabilities?.() as unknown as { torch?: boolean } | undefined;
@@ -892,8 +893,8 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
     const pending = ctx.sync.pending ?? 0;
     const warning =
       pending > 0
-        ? `${pending} scan${pending === 1 ? "" : "s"} not synced yet — deleting loses them forever. Delete anyway?`
-        : "Delete all scans stored on this phone? (test data only)";
+        ? lang === "es" ? `Hay ${pending} lecturas pendientes. Si borrás el historial, se perderán para siempre. ¿Borrar?` : `${pending} scan${pending === 1 ? "" : "s"} not synced yet — deleting loses them forever. Delete anyway?`
+        : t("Delete all scans stored on this phone?");
     if (!window.confirm(warning) || busyRef.current) return;
     busyRef.current = true;
     try {
@@ -907,7 +908,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
   }
 
   const pack = ctx.pack.kind === "ok" ? ctx.pack.parsed : null;
-  const view = shown === null ? null : resultView(shown);
+  const view = shown === null ? null : resultView(shown, lang);
   const timingTone = timing === null ? "" : timing.totalMs < 1000 ? "text-success" : "text-danger";
 
   return (
@@ -916,23 +917,21 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
         /* DECISION 5: no readable pack — the camera stays off and the tab says why. A
            corrupt pack is the same as none; the Setup tab already says so. */
         <p className="rounded-xl border border-warning bg-warning-soft p-4 text-sm text-fg">
-          Prepare first: no readable event pack on this phone. Open the <strong>Setup</strong> tab,
-          choose the event and tap <strong>Prepare for offline</strong> — the pack is the event,
-          its keys and its revocation list.
+          {t("Choose an event in Setup and prepare it before scanning.")}
         </p>
       ) : (
         <>
           {/* The pack's own event and the Setup tab's gate — the context a scan runs in. */}
           <p className="text-sm text-fg-muted">
-            Event: {pack.event.title}
-            {ctx.gate.trim() !== "" && <> · Gate: {ctx.gate}</>}
+            {t("Event")}: <strong className="text-fg">{pack.event.title}</strong>
+            {ctx.gate.trim() !== "" && <> · {t("Gate")}: {ctx.gate}</>}
           </p>
 
           {/* SCN-14: the undo control survives the transient admission result. */}
           {(undoDecision?.ok || undoRunning || undoBusy) && (
-            <section aria-label="Undo admission" className="flex flex-col gap-2 rounded-xl border border-warning bg-warning-soft p-3 text-fg">
+            <section aria-label={t("Undo admission")} className="flex flex-col gap-2 rounded-xl border border-warning bg-warning-soft p-3 text-fg">
               {undoDecision?.ok && (
-                <p className="text-sm">Last admission: {undoDecision.entries} {undoDecision.entries === 1 ? "entry" : "entries"} · {Math.max(0, Math.ceil((undoDecision.expiresAt - undoNow) / 1000))}s remaining</p>
+                <p className="text-sm">{t("Last admission")}: {undoDecision.entries} {t(undoDecision.entries === 1 ? "entry" : "entries")} · {Math.max(0, Math.ceil((undoDecision.expiresAt - undoNow) / 1000))} {t("seconds left")}</p>
               )}
               <button
                 type="button"
@@ -940,7 +939,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                 onClick={() => { if (undoDecision?.ok) void undoTap(undoDecision.admission.id); }}
                 className="min-h-12 rounded-lg border border-line-strong bg-surface-1 text-fg px-4 py-3 text-sm font-semibold disabled:opacity-50"
               >
-                {undoRunning || undoBusy ? "Undoing admission…" : undoOnline ? "Undo last admission" : "Undo last admission offline"}
+                {undoRunning || undoBusy ? t("Undoing admission…") : undoOnline ? t("Undo last admission") : t("Undo last admission offline")}
               </button>
             </section>
           )}
@@ -969,23 +968,28 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
             />
           ) : (
             <>
-              <div className="relative aspect-square overflow-hidden rounded-2xl bg-viewfinder text-viewfinder-on">
+              <div className="relative isolate aspect-square overflow-hidden rounded-2xl bg-viewfinder text-viewfinder-on">
                 <video ref={videoRef} playsInline muted autoPlay className="h-full w-full object-cover" />
                 {!scanning && (
                   <p className="absolute inset-0 flex items-center justify-center p-6 text-center text-sm">
-                    Camera is off
+                    {t("Camera is off")}
                   </p>
                 )}
-                <div className="pointer-events-none absolute inset-6 rounded-xl border-2 border-viewfinder-on/40" />
+                <div aria-hidden className="pointer-events-none absolute inset-[15%]">
+                  <span className="absolute top-0 left-0 size-8 rounded-tl-xl border-t-4 border-l-4" />
+                  <span className="absolute top-0 right-0 size-8 rounded-tr-xl border-t-4 border-r-4" />
+                  <span className="absolute bottom-0 left-0 size-8 rounded-bl-xl border-b-4 border-l-4" />
+                  <span className="absolute right-0 bottom-0 size-8 rounded-br-xl border-r-4 border-b-4" />
+                </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button
                   type="button"
                   onClick={() => (scanning ? stop() : void start())}
                   className={`flex-1 rounded-xl px-4 py-4 text-lg font-semibold ${scanning ? "border border-line-strong bg-surface-1 text-fg" : "bg-accent text-white"}`}
                 >
-                  {scanning ? "Stop camera" : "Start scanning"}
+                  {scanning ? t("Stop camera") : t("Start scanning")}
                 </button>
                 {/* SCN-09 (3.5): the Lookup affordance beside the camera — when the QR will
                    not read, the pack is the other way in. */}
@@ -994,7 +998,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                   onClick={openLookup}
                   className="rounded-xl border border-line-strong bg-surface-1 text-fg px-4 py-4 font-semibold"
                 >
-                  Lookup
+                  {t("Lookup")}
                 </button>
                 {scanning && cameras.length > 1 && (
                   <button
@@ -1002,7 +1006,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                     onClick={() => void switchCamera()}
                     className="rounded-xl border border-line-strong bg-surface-1 text-fg px-4 py-4 font-semibold"
                   >
-                    Switch camera
+                    {t("Switch camera")}
                   </button>
                 )}
                 {torchSupported && (
@@ -1011,20 +1015,20 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
                     onClick={() => void toggleTorch()}
                     className={`rounded-xl px-4 py-4 font-semibold ${torchOn ? "bg-accent text-white" : "border border-line-strong bg-surface-1 text-fg"}`}
                   >
-                    Torch
+                    {t("Torch")}
                   </button>
                 )}
               </div>
 
               {cameras.length > 0 && (
                 <label className="flex items-center justify-between gap-3 text-sm">
-                  <span className="text-fg-muted">Camera</span>
+                  <span className="text-fg-muted">{t("Camera")}</span>
                   <select
                     value={selectedCamera}
                     onChange={(event) => void changeCamera(event.target.value)}
                     className="min-w-0 flex-1 rounded-lg border border-line-strong bg-surface-3 px-3 py-2 text-sm text-fg"
                   >
-                    <option value="auto">Automatic (back camera)</option>
+                    <option value="auto">{t("Automatic (back camera)")}</option>
                     {cameras.map((camera) => (
                       <option key={camera.id} value={camera.id}>
                         {camera.label}
@@ -1038,74 +1042,67 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
         </>
       )}
 
-      {error !== null && <p className="text-sm text-warning">{error}</p>}
+      {error !== null && <p className="text-sm text-warning">{t(error)}</p>}
 
       {pack !== null && (
-        <section className="rounded-xl border border-line bg-surface-1 p-4 text-sm">
+        <details className="rounded-xl border border-line bg-surface-1 p-4 text-sm">
+          <summary className="cursor-pointer font-semibold">{t("Scanner diagnostics")}</summary>
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">Speed</h2>
+            <h2 className="font-semibold">{t("Speed")}</h2>
             <select
               value={choice}
               onChange={(event) => changeDecoder(event.target.value as DecoderChoice)}
               className="rounded-lg border border-line-strong bg-surface-3 px-2 py-1 text-xs text-fg"
-              aria-label="Decoder"
+              aria-label={t("Decoder")}
             >
-              <option value="auto">Auto{nativeAvailable ? " (native available)" : ""}</option>
+              <option value="auto">{t("Auto")}</option>
               <option value="native" disabled={!nativeAvailable}>
-                Native BarcodeDetector
+                BarcodeDetector
               </option>
               <option value="jsqr">jsQR (JavaScript)</option>
             </select>
           </div>
           <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
-            <dt className="text-fg-muted">Decoder</dt>
+            <dt className="text-fg-muted">{t("Decoder")}</dt>
             <dd>{decoderName ?? "—"}</dd>
-            <dt className="text-fg-muted">Camera</dt>
+            <dt className="text-fg-muted">{t("Camera")}</dt>
             <dd className="break-all">{cameraInfo ?? "—"}</dd>
-            <dt className="text-fg-muted">Frames per second</dt>
+            <dt className="text-fg-muted">{t("Frames per second")}</dt>
             <dd>{stats === null ? "—" : stats.fps.toFixed(0)}</dd>
-            <dt className="text-fg-muted">Decode per frame</dt>
+            <dt className="text-fg-muted">{t("Decode per frame")}</dt>
             <dd>{stats === null ? "—" : `${stats.avgDecodeMs.toFixed(1)} ms`}</dd>
-            <dt className="text-fg-muted">Last scan: code read → saved</dt>
+            <dt className="text-fg-muted">{t("Last scan: code read → saved")}</dt>
             <dd className={timingTone}>
               {timing === null
                 ? "—"
                 : `${timing.totalMs.toFixed(0)} ms (verify ${timing.verifyMs.toFixed(1)}, save ${timing.storeMs.toFixed(0)})`}
             </dd>
           </dl>
-          <p className="mt-2 text-xs text-fg-muted">
-            Target: under 1000 ms on the slowest phone. To scan the same code again, take it out of view for 2 s.
-          </p>
-        </section>
+        </details>
       )}
 
-      <section className="rounded-xl border border-line bg-surface-1 p-4 text-sm">
-        <div className="flex items-center justify-between">
-          <h2 className="font-semibold">Scans stored on this phone: {total ?? "?"}</h2>
-          <button type="button" onClick={() => void clearLog()} className="text-xs text-fg-muted underline">
-            Clear
-          </button>
-        </div>
-        <p className="mt-1 text-xs text-fg-muted">After force-closing the app, this number must not go back to 0.</p>
+      <details className="rounded-xl border border-line bg-surface-1 p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">{t("Recent scans")} · {total ?? "—"}</summary>
+        <button type="button" onClick={() => void clearLog()} className="min-h-11 text-xs text-fg-muted underline">{t("Clear")}</button>
         <ul className="mt-2 divide-y divide-line">
           {recent.map((row) => (
             <li key={row.id} className="flex justify-between gap-3 py-1">
               <span>
-                {OUTCOME_LABEL[row.outcome]}
+                {t(OUTCOME_LABEL[row.outcome])}
                 {row.localUndo !== undefined && row.syncedAt == null && (
-                  <span className="ml-2 rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">Undo pending sync</span>
+                  <span className="ml-2 rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">{t("Undo pending sync")}</span>
                 )}
                 {((row.localUndo !== undefined && row.syncedAt != null) || (pack?.event.id === row.eventId && pack.reversals?.some((reversal) => reversal.scanId === row.id))) && (
-                  <span className="ml-2 rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">Undone</span>
+                  <span className="ml-2 rounded bg-warning-soft px-2 py-0.5 text-xs text-warning">{t("Undone")}</span>
                 )}
               </span>
               <span className="text-fg-muted">
-                {row.ticketId == null ? "—" : row.ticketId.slice(0, 8)} · {new Date(row.scannedAt).toLocaleTimeString()}
+                {row.ticketId == null ? "—" : row.ticketId.slice(0, 8)} · {new Date(row.scannedAt).toLocaleTimeString(lang)}
               </span>
             </li>
           ))}
         </ul>
-      </section>
+      </details>
 
       {/* The entry sheet (DECISIONS 6-7): mounted while a sheet outcome waits for its tap. */}
       {sheet !== null && <EntrySheet outcome={sheet.outcome} onAdmit={(count) => void admitTap(count)} onCancel={() => void cancelTap()} />}
@@ -1116,7 +1113,7 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
           className={`fixed inset-0 z-50 flex flex-col items-center justify-center gap-5 overflow-y-auto p-6 ${TONE_BG[view.tone]}`}
           role="dialog"
           aria-modal="true"
-          aria-label="Order admission result"
+          aria-label={t("Order admission result")}
         >
           <div aria-live="assertive">
             <ScanResultCard view={view} />
@@ -1131,11 +1128,11 @@ export function ScanView({ ctx, undoAdmission, undoBusy }: { ctx: ScanCtx; undoA
               onClick={() => void admitOrderTap()}
               className="w-full max-w-sm rounded-xl bg-scan-ok-on px-5 py-4 text-lg font-bold text-scan-ok disabled:opacity-50"
             >
-              {orderRunning ? "Saving admissions…" : ctx.sync.busy ? "Synchronizing…" : `Admit ${orderOffer.ticketIds.length} other ${orderOffer.ticketIds.length === 1 ? "ticket" : "tickets"} in this order`}
+              {orderRunning ? t("Saving admissions…") : ctx.sync.busy ? t("Synchronizing…") : lang === "es" ? `Autorizar otras entradas del pedido (${orderOffer.ticketIds.length})` : `Admit ${orderOffer.ticketIds.length} other ${orderOffer.ticketIds.length === 1 ? "ticket" : "tickets"} in this order`}
             </button>
           )}
           <button type="button" disabled={orderRunning} onClick={dismissResult} className="w-full max-w-sm rounded-xl border border-current/60 px-5 py-3 font-semibold disabled:opacity-50">
-            {orderOffer !== null ? "Dismiss — scan next ticket" : "Continue scanning"}
+            {orderOffer !== null ? t("Dismiss — scan next ticket") : t("Continue scanning")}
           </button>
         </div>
       ) : (

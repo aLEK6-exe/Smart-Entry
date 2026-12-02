@@ -1,3 +1,4 @@
+import { translator, useScannerLanguage, type ScannerLang } from "./language";
 // The result screens' view model and card (3.3 Part 2, SCN-06, DECISION 9). Pure rendering of
 // a RESOLVED scan outcome: green ADMITTED (type · holder · perk · what is left), red
 // INVALID / FORGED / WRONG EVENT / VOIDED / ALL ENTRIES USED (the used-up screens carry the
@@ -41,37 +42,39 @@ export const TONE_BG: Record<ResultTone, string> = {
   warn: "bg-scan-warn text-scan-warn-on",
 };
 
-function admissionText(row: Admission): string {
-  const when = new Date(row.at).toLocaleString();
-  const where = row.gate ?? "no gate";
-  const who = row.staff ?? "unknown staff";
-  return `${when} · ${where} · ${who} · ${row.entries} ${row.entries === 1 ? "entry" : "entries"}`;
+function admissionText(row: Admission, lang: ScannerLang): string {
+  const t = translator(lang);
+  const when = new Date(row.at).toLocaleString(lang);
+  const where = row.gate ?? t("no gate");
+  const who = row.staff ?? t("unknown staff");
+  return `${when} · ${where} · ${who} · ${row.entries} ${row.entries === 1 ? t("entry") : t("entries")}`;
 }
 
 /** The screen a resolved scan shows. The sheet outcomes (entry_sheet, not_in_pack) have no
  * screen — they open the entry sheet — and reaching here with one throws, the same pin
  * toScanRecord carries. */
-export function resultView(outcome: ResolvedScan | { kind: "storage_error" }): ResultView {
+export function resultView(outcome: ResolvedScan | { kind: "storage_error" }, lang: ScannerLang = "en"): ResultView {
+  const t = translator(lang);
   switch (outcome.kind) {
     case "admitted": {
-      // `used` already counts this admission, so this is what is left AFTER it. "Last entry"
+      // `used` already counts this admission, so this is what is left AFTER it. t("Last entry")
       // is SCN-21's closing line — the one-entry ticket's only admission; an admission of 2+
       // that empties the pass says its count instead (the big line carries the news).
       const left = outcome.allowance - outcome.used;
       return {
         tone: "good",
-        title: "ADMITTED",
-        detail: outcome.admitted === 1 && left === 0 ? "Last entry" : `Admitted ${outcome.admitted} · ${left} left`,
+        title: t("ADMITTED"),
+        detail: outcome.admitted === 1 && left === 0 ? t("Last entry") : lang === "es" ? `Ingresos: ${outcome.admitted} · Disponibles: ${left}` : `Admitted ${outcome.admitted} · ${left} left`,
         big:
           outcome.admitted >= 2
             ? outcome.info !== null
               ? `${outcome.admitted} × ${outcome.info.typeName}`
-              : `${outcome.admitted} entries`
+              : `${outcome.admitted} ${t("entries")}`
             : null,
         lines: [
           ...(outcome.info !== null ? [outcome.info.typeName, outcome.info.holder] : []),
           ...(outcome.info?.perk !== null && outcome.info !== null ? [outcome.info.perk] : []),
-          ...(outcome.notInPack ? ["Not in the pack — flagged"] : []),
+          ...(outcome.notInPack ? [t("Not in the pack — flagged")] : []),
         ],
         admissions: [],
       };
@@ -79,8 +82,8 @@ export function resultView(outcome: ResolvedScan | { kind: "storage_error" }): R
     case "all_used":
       return {
         tone: "bad",
-        title: "ALL ENTRIES USED",
-        detail: `${outcome.used} of ${outcome.allowance} already admitted`,
+        title: t("ALL ENTRIES USED"),
+        detail: lang === "es" ? `Ingresos utilizados: ${outcome.used} de ${outcome.allowance}` : `${outcome.used} of ${outcome.allowance} already admitted`,
         big: null,
         lines: outcome.info !== null ? [outcome.info.typeName, outcome.info.holder] : [],
         admissions: outcome.admissions,
@@ -88,24 +91,24 @@ export function resultView(outcome: ResolvedScan | { kind: "storage_error" }): R
     case "voided":
       return {
         tone: "bad",
-        title: "VOIDED",
-        detail: "This ticket was voided",
+        title: t("VOIDED"),
+        detail: t("This ticket was voided"),
         big: null,
         lines: [outcome.info.typeName, outcome.info.holder],
         // DECISION 9's own pair: all_used AND voided answer "when, where, by whom".
         admissions: outcome.admissions,
       };
     case "forged":
-      return { tone: "bad", title: "FORGED", detail: "Not a genuine ticket", big: null, lines: [], admissions: [] };
+      return { tone: "bad", title: t("FORGED"), detail: t("Not a genuine ticket"), big: null, lines: [], admissions: [] };
     case "invalid":
-      return { tone: "bad", title: "INVALID CODE", detail: "Not a Smart Entry ticket", big: null, lines: [], admissions: [] };
+      return { tone: "bad", title: t("INVALID CODE"), detail: t("Not a Smart Entry ticket"), big: null, lines: [], admissions: [] };
     case "wrong_event":
-      return { tone: "bad", title: "WRONG EVENT", detail: "Genuine ticket for another event", big: null, lines: [], admissions: [] };
+      return { tone: "bad", title: t("WRONG EVENT"), detail: t("Genuine ticket for another event"), big: null, lines: [], admissions: [] };
     case "cancelled":
       return {
         tone: "warn",
-        title: "NOTHING ADMITTED",
-        detail: "The entry sheet was cancelled",
+        title: t("NOTHING ADMITTED"),
+        detail: t("The entry sheet was cancelled"),
         big: null,
         lines: [],
         admissions: [],
@@ -113,8 +116,8 @@ export function resultView(outcome: ResolvedScan | { kind: "storage_error" }): R
     case "storage_error":
       return {
         tone: "bad",
-        title: "NOT SAVED",
-        detail: "Could not write to this phone. Do not admit.",
+        title: t("NOT SAVED"),
+        detail: t("Could not write to this phone. Do not admit."),
         big: null,
         lines: [],
         admissions: [],
@@ -123,6 +126,7 @@ export function resultView(outcome: ResolvedScan | { kind: "storage_error" }): R
 }
 
 export function ScanResultCard({ view }: { view: ResultView }) {
+  const { lang, t } = useScannerLanguage();
   const shown = view.admissions.slice(0, ADMISSIONS_SHOWN);
   const more = view.admissions.length - shown.length;
   return (
@@ -138,9 +142,9 @@ export function ScanResultCard({ view }: { view: ResultView }) {
       {shown.length > 0 && (
         <span className="mt-2 flex flex-col gap-1 text-sm">
           {shown.map((row, index) => (
-            <span key={index}>{admissionText(row)}</span>
+            <span key={index}>{admissionText(row, lang)}</span>
           ))}
-          {more > 0 && <span className="opacity-80">+{more} more</span>}
+          {more > 0 && <span className="opacity-80">+{more} {t("more")}</span>}
         </span>
       )}
     </div>

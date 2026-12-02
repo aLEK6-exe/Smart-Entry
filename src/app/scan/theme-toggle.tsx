@@ -8,13 +8,15 @@
 // It sits in the scanner's header, next to the Online chip, and never on a result screen or on
 // the entry sheet: those cover the whole screen and are no place for a setting.
 
+import { useScannerLanguage, type ScannerMessage } from "./language";
 import { useSyncExternalStore } from "react";
 import { nextThemeChoice, type ThemeChoice } from "@/lib/theme";
 import { readTheme, readThemeOnServer, storeTheme, subscribeTheme } from "@/lib/theme-store";
 
-const NAMES: Record<ThemeChoice, string> = { system: "Auto", light: "Light", dark: "Dark" };
+const NAMES: Record<ThemeChoice, ScannerMessage> = { system: "Auto", light: "Light", dark: "Dark" };
 
 export function ScanThemeToggle() {
+  const { t } = useScannerLanguage();
   const choice = useSyncExternalStore(subscribeTheme, readTheme, readThemeOnServer);
   return (
     <button
@@ -22,7 +24,7 @@ export function ScanThemeToggle() {
       onClick={() => storeTheme(nextThemeChoice(choice))}
       className="min-h-11 rounded-lg px-2 text-xs font-semibold text-fg-muted underline-offset-4 hover:underline"
     >
-      Theme: {NAMES[choice]}
+      {t("Theme")}: {t(NAMES[choice])}
     </button>
   );
 }

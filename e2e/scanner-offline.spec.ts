@@ -113,6 +113,9 @@ async function openScan(page: Page) {
 }
 
 async function startCamera(page: Page) {
+  if (!(await page.getByLabel("Decoder", { exact: true }).isVisible())) {
+    await page.getByText("Scanner diagnostics", { exact: true }).click();
+  }
   await page.getByLabel("Decoder", { exact: true }).selectOption("jsqr");
   await page.getByRole("button", { name: "Start scanning", exact: true }).click();
 }
@@ -121,13 +124,14 @@ test("offline scanner cannot admit tickets without a saved event pack", async ({
   const data = fixture();
   const disconnect = await mockScannerApi(context, data);
   await page.goto("/scan");
-  await expect(page.getByRole("heading", { name: "Scanner", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Escáner" })).toBeVisible();
+  await expect(page.getByText("Conexión segura (HTTPS)", { exact: true })).toBeHidden();
   await disconnect();
-  await expect(page.getByText("Offline", { exact: true })).toBeVisible();
-  await openScan(page);
-  await expect(page.getByText(/Prepare first: no readable event pack/)).toBeVisible();
-  await expect(page.getByRole("button", { name: "Start scanning" })).toHaveCount(0);
-  await expect(page.getByRole("button", { name: "Lookup", exact: true })).toHaveCount(0);
+  await expect(page.getByText("Sin conexión", { exact: true })).toBeVisible();
+  await page.getByRole("tab", { name: "Escanear" }).click();
+  await expect(page.getByText("Elegí un evento en Preparación y descargalo para empezar a escanear.")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Iniciar escaneo" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Buscar entrada" })).toHaveCount(0);
 });
 
 test("signed QR admission survives offline reload and cannot be admitted twice", async ({ page, context }) => {
@@ -136,6 +140,8 @@ test("signed QR admission survives offline reload and cannot be admitted twice",
   const disconnect = await mockScannerApi(context, data);
   await installCamera(context, data.code);
   await page.goto("/scan");
+  await expect(page.getByRole("heading", { name: "Escáner" })).toBeVisible();
+  await page.getByLabel("Idioma / Language").selectOption("en");
   await expect(page.getByText(`Signed in as ${EMAIL}`, { exact: true })).toBeVisible();
   const eventSelect = page.locator("label").filter({ has: page.getByText("Event", { exact: true }) }).locator("select");
   await expect(eventSelect).toBeVisible({ timeout: 10000 });
@@ -171,6 +177,8 @@ test("signed QR admission survives offline reload and cannot be admitted twice",
 
 async function prepareScanner(page: Page) {
   await page.goto("/scan");
+  await expect(page.getByRole("heading", { name: "Escáner" })).toBeVisible();
+  await page.getByLabel("Idioma / Language").selectOption("en");
   await expect(page.getByText(`Signed in as ${EMAIL}`, { exact: true })).toBeVisible();
   await page.locator("label").filter({ has: page.getByText("Event", { exact: true }) }).locator("select").selectOption(EVENT);
   await page.getByRole("button", { name: "Prepare for offline", exact: true }).click();

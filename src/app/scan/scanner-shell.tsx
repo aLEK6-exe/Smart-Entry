@@ -16,15 +16,16 @@
 // only the state's home moved.
 
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { LanguageProvider, useScannerLanguage, type ScannerMessage } from "./language";
 import Link from "next/link";
 import { readEventPack, type EventPack } from "@/lib/event-pack";
 import { readUndoAnswer, UNDO_WINDOW_MS } from "@/lib/scan-undo";
 import type { ScanRecord } from "@/lib/scan-decision";
 import { markSynced, prepareUpload, readPack, savePack, unsyncedScans, type StoredPack } from "@/lib/scan-db";
 import { mergeConflicts, resolveConflicts, runSyncCycle, SYNC_INTERVAL_MS, type ConflictTicket } from "@/lib/scan-sync";
-import { SCAN_GUIDE, installSteps, type GuideLang } from "@/lib/scan-guide";
+import { SCAN_GUIDE } from "@/lib/scan-guide";
 import type { ScanEvent, ScanEventsResponse } from "@/app/api/scan/events/route";
-import { GuideSections, GuideText } from "@/components/scan-guide-view";
+import { GuideSections } from "@/components/scan-guide-view";
 import { ScanView } from "./scan-view";
 import { LastSyncLine, PendingBadge } from "./sync-ui";
 import { ScanThemeToggle } from "./theme-toggle";
@@ -289,12 +290,9 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
 
   const [status, setStatus] = useState<Status | null>(null);
   const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  // SCN-17: the guide's language, Spanish first (Paraguay); the switch changes the guide only —
-  // the shell's own strings are translated in a later step.
-  const [guide, setGuide] = useState<GuideLang>("es");
-  // SCN-18: the in-a-tab hint is dismissible for this visit; it returns on the next load.
-  const [tabHintDismissed, setTabHintDismissed] = useState(false);
+  const [message, setMessage] = useState<ScannerMessage | null>(null);
+  const { lang: guide, t } = useScannerLanguage();
+
   // The account and the events it may scan stay local: only the Scan tab's context is lifted.
   const [account, setAccount] = useState<AccountState>({ kind: "loading" });
   // 3.3: the event id, the gate and the pack moved into the shell's ScanCtx (props here).
@@ -309,9 +307,9 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
     };
 
     if ("serviceWorker" in navigator) {
-      navigator.serviceWorker.register("/scan-sw.js", { scope: "/scan" }).then(refresh, (error) => {
+      navigator.serviceWorker.register("/scan-sw.js", { scope: "/scan" }).then(refresh, () => {
         if (active) {
-          setMessage(`Service worker failed: ${error instanceof Error ? error.message : "unknown"}`);
+          setMessage("Offline setup failed. Reload and try again.");
         }
         refresh();
       });
@@ -419,7 +417,7 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
     if (
       pending > 0 &&
       !window.confirm(
-        `${pending} scan${pending === 1 ? "" : "s"} still waiting to sync. Sign out anyway? They stay on this phone and upload after you sign in again.`,
+        guide === "es" ? `Quedan ${pending} lecturas por sincronizar. Si cerrás sesión, se guardarán en este teléfono hasta que vuelvas a entrar. ¿Cerrar sesión?` : `${pending} scan${pending === 1 ? "" : "s"} still waiting to sync. Sign out anyway? They stay on this phone and upload after you sign in again.`,
       )
     ) {
       return;
@@ -449,7 +447,7 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
       const failed = results.filter((item) => item.status === "rejected").length;
 
       // The event pack, ON TOP of the shell cache: a partial file cache must not eat the pack.
-      let packNote = "";
+
       if (eventId !== null) {
         const response = await fetch(`/api/scan/pack?event=${encodeURIComponent(eventId)}`);
         if (response.status === 401) throw new Error("Signed out. Sign in and prepare again.");
@@ -460,19 +458,15 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
         if (parsed === null) throw new Error("The pack arrived unreadable. Not saved.");
         await savePack(eventId, text);
         await refreshPack(eventId);
-        packNote = ` Event pack saved: ${parsed.tickets.length} tickets.`;
+
         // The fresh pack IS the server's truth (it ships every admission it holds), so the
         // cycle that follows reconciles the phone's own queue against it: rows the door
         // already held get their marks, and the pack, the queue and the ladder agree again.
         syncNow();
       }
-      setMessage(
-        failed === 0
-          ? `Cached ${urls.length} files.${packNote}`
-          : `Cached ${urls.length - failed} of ${urls.length} files. ${failed} failed: check your connection and try again.${packNote}`,
-      );
+      setMessage(failed === 0 ? null : "Some files could not be saved. Check your connection and try again.");
     } catch (error) {
-      setMessage(`Prepare failed: ${error instanceof Error ? error.message : "unknown"}`);
+      setMessage(error instanceof Error && (error.message === "Signed out. Sign in and prepare again." || error.message === "This account cannot prepare that event.") ? error.message : "Offline setup failed. Reload and try again.");
     } finally {
       setStatus(await readStatus());
       setBusy(false);
@@ -486,29 +480,98 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
   const canPrepare = !busy && eventId !== null && gate.trim() !== "";
 
   return (
-    <div className="flex flex-col gap-4">
-      {/* The account row: who this phone will scan as, or the way to sign in. Sign-out warns
-          while rows are pending (SCN-20) — the rows stay on this phone either way. */}
-      {account.kind === "ok" ? (
-        <p className="flex items-center justify-between gap-2 text-sm text-fg-muted">
-          <span>Signed in as {account.email}</span>
-          <button type="button" onClick={() => void signOutTap()} className="shrink-0 text-xs underline">
-            Sign out
-          </button>
-        </p>
-      ) : account.kind === "signed_out" ? (
-        <p className="rounded-xl border border-danger bg-danger-soft p-4 text-sm text-fg">
-          Not signed in.{" "}
-          <Link href="/login" className="font-semibold underline">
-            Sign in
-          </Link>{" "}
-          to choose an event and download its pack.
-        </p>
-      ) : account.kind === "offline" ? (
-        <p className="text-sm text-fg-muted">No connection — showing what this phone has saved.</p>
-      ) : account.kind === "error" ? (
-        <p className="text-sm text-warning">Could not load your events. Check the connection and reload.</p>
-      ) : null}
+    <div className="flex flex-col gap-3">
+      <section className="flex flex-col gap-4 rounded-2xl border border-line bg-surface-1 p-5 shadow-sm">
+        {/* The account row: who this phone will scan as, or the way to sign in. Sign-out warns
+            while rows are pending (SCN-20) — the rows stay on this phone either way. */}
+        {account.kind === "ok" ? (
+          <p className="flex items-center justify-between gap-2 text-sm text-fg-muted">
+            <span>{t("Signed in as")} {account.email}</span>
+            <button type="button" onClick={() => void signOutTap()} className="shrink-0 text-xs underline">
+              {t("Sign out")}
+            </button>
+          </p>
+        ) : account.kind === "signed_out" ? (
+          <p className="rounded-xl border border-danger bg-danger-soft p-4 text-sm text-fg">
+
+            <Link href={guide === "en" ? "/en/login" : "/login"} className="font-semibold underline">
+              {t("Sign in")}
+            </Link>{" "}
+            {t("to prepare an event.")}
+          </p>
+        ) : account.kind === "offline" ? (
+          <p className="text-sm text-fg-muted">{t("No connection — showing what this phone has saved.")}</p>
+        ) : account.kind === "error" ? (
+          <p className="text-sm text-warning">{t("Could not load your events. Check the connection and reload.")}</p>
+        ) : null}
+
+        {/* The event select, sorted by date. Offline, the saved pack answers instead. */}
+        {account.kind === "ok" ? (
+          events.length > 0 ? (
+            <label className="flex flex-col gap-1 text-sm">
+              <span className="text-fg-muted">{t("Event")}</span>
+              <select
+                value={eventId ?? ""}
+                onChange={(change) => selectEvent(change.target.value)}
+                className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-sm text-fg placeholder:text-fg-muted"
+              >
+                <option value="" disabled>
+                  {t("Choose an event…")}
+                </option>
+                {events.map((event) => (
+                  <option key={event.id} value={event.id}>
+                    {event.title} · {new Date(event.startsAt).toLocaleString(guide)}
+                  </option>
+                ))}
+              </select>
+            </label>
+          ) : (
+            <p className="rounded-xl border border-line bg-surface-1 p-4 text-sm text-fg-muted">
+              {t("No events to scan. Ask your organizer for an assignment.")}
+            </p>
+          )
+        ) : packOk ? (
+          <p className="text-sm">
+            <span className="text-fg-muted">{t("Event")}: </span>
+            {pack.eventTitle}
+          </p>
+        ) : null}
+
+        {/* The gate name (SCN-03): prefilled from the assignment, editable, remembered per event. */}
+        {eventId !== null && account.kind !== "signed_out" && (
+          <label className="flex flex-col gap-1 text-sm">
+            <span className="text-fg-muted">{t("Gate name")}</span>
+            <input
+              value={gate}
+              onChange={(change) => changeGate(change.target.value)}
+              placeholder={guide === "es" ? "Puerta A" : "Gate A"}
+              className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-sm text-fg placeholder:text-fg-muted"
+            />
+          </label>
+        )}
+
+        {account.kind !== "signed_out" && (events.length > 0 || eventId !== null) && <button
+          type="button"
+          onClick={() => void prepare()}
+          disabled={!canPrepare}
+          className="rounded-xl bg-accent px-4 py-4 text-lg font-semibold text-white disabled:opacity-50"
+        >
+          {busy ? t("Preparing…") : t("Prepare for offline")}
+        </button>}
+        {eventId === null && account.kind === "ok" && events.length > 0 && (
+          <p className="-mt-2 text-xs text-fg-muted">{t("Choose an event and name your gate first.")}</p>
+        )}
+
+        {message !== null && <p className="text-sm text-warning">{t(message)}</p>}
+
+        {eventId !== null && <p
+          className={`rounded-xl border px-3 py-2 text-sm font-semibold ${ready ? "border-success bg-success-soft text-success" : "border-line bg-surface-2 text-fg-muted"}`}
+          aria-live="polite"
+        >
+          {ready ? t("Ready to work offline") : t("Not ready for offline yet")}
+        </p>}
+
+      </section>
 
       {/* The sync controls (DECISION 7): one press, the last clock, and the honest failure
           line. The retry is automatic (~15 s while online), so the press is a convenience,
@@ -516,193 +579,93 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
       {account.kind === "ok" && (
         <section className="flex flex-col gap-1 rounded-xl border border-line bg-surface-1 p-4 text-sm">
           <div className="flex items-center justify-between gap-2">
-            <h2 className="font-semibold">Sync</h2>
+            <h2 className="font-semibold">{t("Sync")}</h2>
             <button
               type="button"
               onClick={syncNow}
               disabled={ctx.sync.busy}
               className="rounded-lg bg-accent px-3 py-1 text-xs font-semibold text-white disabled:opacity-50"
             >
-              {ctx.sync.busy ? "Syncing…" : "Sync now"}
+              {ctx.sync.busy ? t("Syncing…") : t("Sync now")}
             </button>
           </div>
           <LastSyncLine lastSync={ctx.sync.lastSync} />
-          {ctx.sync.error !== null && <p className="text-xs text-warning">{ctx.sync.error}</p>}
+          {ctx.sync.error !== null && <p className="text-xs text-warning">{t("Sync failed. Retrying automatically.")}</p>}
           {ctx.sync.pending !== null && ctx.sync.pending > 0 && (
-            <p className="text-xs text-warning">{ctx.sync.pending} scans pending sync</p>
+            <p className="text-xs text-warning">{ctx.sync.pending} {t("scans pending sync")}</p>
           )}
         </section>
       )}
 
-      {/* The event select, sorted by date. Offline, the saved pack answers instead. */}
-      {account.kind === "ok" ? (
-        events.length > 0 ? (
-          <label className="flex flex-col gap-1 text-sm">
-            <span className="text-fg-muted">Event</span>
-            <select
-              value={eventId ?? ""}
-              onChange={(change) => selectEvent(change.target.value)}
-              className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-sm text-fg placeholder:text-fg-muted"
-            >
-              <option value="" disabled>
-                Choose an event…
-              </option>
-              {events.map((event) => (
-                <option key={event.id} value={event.id}>
-                  {event.title} · {new Date(event.startsAt).toLocaleString()}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <p className="rounded-xl border border-line bg-surface-1 p-4 text-sm text-fg-muted">
-            No events to scan. Ask your organizer for an assignment.
-          </p>
-        )
-      ) : packOk ? (
-        <p className="text-sm">
-          <span className="text-fg-muted">Event: </span>
-          {pack.eventTitle}
-        </p>
-      ) : null}
-
-      {/* The gate name (SCN-03): prefilled from the assignment, editable, remembered per event. */}
-      {eventId !== null && account.kind !== "signed_out" && (
-        <label className="flex flex-col gap-1 text-sm">
-          <span className="text-fg-muted">Gate name</span>
-          <input
-            value={gate}
-            onChange={(change) => changeGate(change.target.value)}
-            placeholder="Puerta A"
-            className="rounded-lg border border-line-strong bg-surface-3 px-3 py-3 text-sm text-fg placeholder:text-fg-muted"
+      <details className="rounded-xl border border-line bg-surface-1 p-4 text-sm">
+        <summary className="cursor-pointer font-semibold">{t("Device details")}</summary>
+        <ScanThemeToggle />
+        <ul className="divide-y divide-line rounded-xl border border-line bg-surface-1 px-4">
+          <Row
+            tone={secure ? "ok" : "bad"}
+            label={t("Secure connection (HTTPS)")}
+            detail={secure ? undefined : t("Camera and offline need https://")}
           />
-        </label>
-      )}
+          <Row tone={status === null ? "wait" : status.swSupported ? "ok" : "bad"} label={t("Service worker supported")} />
+          <Row
+            tone={status === null ? "wait" : status.swControlling ? "ok" : "wait"}
+            label={t("Service worker controlling this page")}
+            detail={
+              status?.swControlling === false
+                ? t("First visit: reload once and this turns green.")
+                : (status?.swScope ?? undefined)
+            }
+          />
+          <Row
+            tone={standalone ? "ok" : "bad"}
+            label={t("Added to the home screen")}
+            detail={standalone ? undefined : t("Open this page from the home-screen icon.")}
+          />
+          <Row
+            tone={status === null ? "wait" : status.persisted ? "ok" : "bad"}
+            label={t("Storage protected from clean-up")}
+            detail={
+              status?.quotaMb != null && status.usageMb != null
+                ? guide === "es" ? `${status.usageMb.toFixed(1)} de ${Math.round(status.quotaMb)} MB` : `${status.usageMb.toFixed(1)} MB used of ${Math.round(status.quotaMb)} MB`
+                : t("Tap Prepare to request it.")
+            }
+          />
+          <Row
+            tone={status === null ? "wait" : filesOk ? "ok" : "bad"}
+            label={t("Scanner files saved on this phone")}
+            detail={
+              status === null
+                ? undefined
+                : status.missingFiles > 0
+                  ? guide === "es" ? `Faltan ${status.missingFiles} archivos. Volvé a preparar el evento.` : `${status.cachedFiles} cached, ${status.missingFiles} still missing: tap Prepare`
+                  : guide === "es" ? `${status.cachedFiles} archivos guardados` : `${status.cachedFiles} files cached`
+            }
+          />
+          {/* SCN-03/19: the pack half of readiness — ticket count · format version · when. The
+              lifted state has no "not read yet" variant: the shell sets event, gate and pack in
+              one update, so "wait" is simply "no event chosen yet". */}
+          <Row
+            tone={packOk ? "ok" : eventId === null ? "wait" : "bad"}
+            label={t("Event pack saved")}
+            detail={
+              pack.kind === "ok"
+                ? guide === "es" ? `${pack.tickets} entradas · v${pack.version} · ${new Date(pack.savedAt).toLocaleString(guide)}` : `${pack.tickets} tickets · format v${pack.version} · ${new Date(pack.savedAt).toLocaleString(guide)}`
+                : pack.kind === "corrupt"
+                  ? t("The saved pack is unreadable — tap Prepare again.")
+                  : eventId === null
+                    ? t("Choose an event, then tap Prepare.")
+                    : t("Tap Prepare to download it.")
+            }
+          />
+        </ul>
 
-      <ul className="divide-y divide-line rounded-xl border border-line bg-surface-1 px-4">
-        <Row
-          tone={secure ? "ok" : "bad"}
-          label="Secure connection (HTTPS)"
-          detail={secure ? undefined : "Camera and offline need https://"}
-        />
-        <Row tone={status === null ? "wait" : status.swSupported ? "ok" : "bad"} label="Service worker supported" />
-        <Row
-          tone={status === null ? "wait" : status.swControlling ? "ok" : "wait"}
-          label="Service worker controlling this page"
-          detail={
-            status?.swControlling === false
-              ? "First visit: reload once and this turns green."
-              : (status?.swScope ?? undefined)
-          }
-        />
-        <Row
-          tone={standalone ? "ok" : "bad"}
-          label="Added to the home screen"
-          detail={standalone ? undefined : "Open this page from the home-screen icon."}
-        />
-        <Row
-          tone={status === null ? "wait" : status.persisted ? "ok" : "bad"}
-          label="Storage protected from clean-up"
-          detail={
-            status?.quotaMb != null && status.usageMb != null
-              ? `${status.usageMb.toFixed(1)} MB used of ${Math.round(status.quotaMb)} MB`
-              : "Tap Prepare to request it."
-          }
-        />
-        <Row
-          tone={status === null ? "wait" : filesOk ? "ok" : "bad"}
-          label="Scanner files saved on this phone"
-          detail={
-            status === null
-              ? undefined
-              : status.missingFiles > 0
-                ? `${status.cachedFiles} cached, ${status.missingFiles} still missing: tap Prepare`
-                : `${status.cachedFiles} files cached`
-          }
-        />
-        {/* SCN-03/19: the pack half of readiness — ticket count · format version · when. The
-            lifted state has no "not read yet" variant: the shell sets event, gate and pack in
-            one update, so "wait" is simply "no event chosen yet". */}
-        <Row
-          tone={packOk ? "ok" : eventId === null ? "wait" : "bad"}
-          label="Event pack saved"
-          detail={
-            pack.kind === "ok"
-              ? `${pack.tickets} tickets · format v${pack.version} · ${new Date(pack.savedAt).toLocaleString()}`
-              : pack.kind === "corrupt"
-                ? "The saved pack is unreadable — tap Prepare again."
-                : eventId === null
-                  ? "Choose an event, then tap Prepare."
-                  : "Tap Prepare to download it."
-          }
-        />
-      </ul>
-
-      {/* SCN-18: in a tab (not installed), the install steps sit BEFORE "Prepare for offline".
-          Dismissible for this visit only — an event can still run from a tab, but the panel
-          returns on the next load instead of being forgotten. */}
-      {!standalone && !tabHintDismissed && (
-        <section className="flex flex-col gap-2 rounded-xl border border-warning bg-warning-soft p-4 text-sm text-fg">
-          <div className="flex items-start justify-between gap-3">
-            <p className="font-semibold">{SCAN_GUIDE[guide].tabWarning.title}</p>
-            <button
-              type="button"
-              onClick={() => setTabHintDismissed(true)}
-              className="shrink-0 text-xs underline"
-            >
-              {guide === "es" ? "Ocultar" : "Hide"}
-            </button>
-          </div>
-          <p>{SCAN_GUIDE[guide].tabWarning.body}</p>
-          <ul className="flex list-disc flex-col gap-1 pl-5">
-            {installSteps(guide).map((item) => (
-              <li key={item}>
-                <GuideText text={item} />
-              </li>
-            ))}
-          </ul>
-        </section>
-      )}
-
-      <button
-        type="button"
-        onClick={() => void prepare()}
-        disabled={!canPrepare}
-        className="rounded-xl bg-accent px-4 py-4 text-lg font-semibold text-white disabled:opacity-50"
-      >
-        {busy ? "Preparing…" : "Prepare for offline"}
-      </button>
-      {eventId === null && account.kind === "ok" && events.length > 0 && (
-        <p className="-mt-2 text-xs text-fg-muted">Choose an event and name your gate first.</p>
-      )}
-
-      {message !== null && <p className="text-sm text-warning">{message}</p>}
-
-      <p
-        className={`rounded-xl border p-4 text-center text-lg font-bold ${ready ? "border-success bg-success-soft text-success" : "border-line bg-surface-2 text-fg-muted"}`}
-        aria-live="polite"
-      >
-        {ready ? "Ready to work offline" : "Not ready for offline yet"}
-      </p>
-
+      </details>
       {/* SCN-17's in-scanner half: the same guide the invite page shows, from the same source
           (`src/lib/scan-guide.ts`), closed by default and switchable ES/EN. */}
       <details className="rounded-xl border border-line bg-surface-1 p-4">
         <summary className="cursor-pointer text-sm font-semibold">{SCAN_GUIDE[guide].title}</summary>
         <div className="mt-3 flex flex-col gap-3">
-          <div className="flex gap-2" role="group" aria-label="Language / Idioma">
-            {(["es", "en"] as const).map((lang) => (
-              <button
-                key={lang}
-                type="button"
-                onClick={() => setGuide(lang)}
-                aria-pressed={guide === lang}
-                className={`rounded-lg px-3 py-1 text-xs font-semibold ${guide === lang ? "bg-accent text-white" : "bg-surface-2 text-fg"}`}
-              >
-                {lang.toUpperCase()}
-              </button>
-            ))}
-          </div>
+          {!standalone && <p className="text-sm text-fg-muted">{SCAN_GUIDE[guide].tabWarning.body}</p>}
           <GuideSections guide={SCAN_GUIDE[guide]} />
         </div>
       </details>
@@ -711,6 +674,11 @@ function SetupPanel({ ctx, update, refreshPack, syncNow }: SetupProps) {
 }
 
 export function ScannerShell() {
+  return <LanguageProvider><ScannerWorkspace /></LanguageProvider>;
+}
+
+function ScannerWorkspace() {
+  const { lang, changeLanguage, t } = useScannerLanguage();
   const online = useSyncExternalStore(
     subscribeOnline,
     () => navigator.onLine,
@@ -999,20 +967,26 @@ export function ScannerShell() {
     // No color and no font class here: the body paints the theme's page and text (globals.css),
     // and the scanner keeps the system font.
     <main className="mx-auto flex min-h-dvh max-w-md flex-col gap-4 p-5 pt-[max(1.25rem,env(safe-area-inset-top))] pb-[max(1.25rem,env(safe-area-inset-bottom))]">
-      <header className="flex items-center justify-between gap-3">
-        <h1 className="text-2xl font-bold">Scanner</h1>
-        {/* The theme toggle lives here, in the chrome, and never on a result screen. */}
-        <div className="flex items-center gap-1">
-        <ScanThemeToggle />
+      <header className="flex flex-wrap items-center justify-between gap-2 border-b border-line pb-4">
+        <div>
+          <p className="text-xs font-bold tracking-widest text-fg-muted">SMART ENTRY</p>
+          <h1 className="text-3xl font-bold tracking-tight">{t("Scanner")}</h1>
+        </div>
+        <div className="flex items-center gap-2">
+          <select aria-label="Idioma / Language" value={lang} onChange={(event) => changeLanguage(event.target.value === "en" ? "en" : "es")}
+            className="min-h-11 rounded-lg border border-line bg-surface-1 px-2 text-sm font-semibold">
+            <option value="es">Español</option>
+            <option value="en">English</option>
+          </select>
         <span
           className={`rounded-full px-3 py-1 text-xs font-semibold ${online ? "bg-success-soft text-success" : "bg-warning-soft text-warning"}`}
         >
-          {online ? "Online" : "Offline"}
+          {online ? t("Online") : t("Offline")}
         </span>
         </div>
       </header>
 
-      <div className="flex gap-2" role="tablist">
+      <div className="flex gap-1 rounded-xl border border-line bg-surface-2 p-1" role="tablist">
         {(["setup", "scan"] as const).map((id) => (
           <button
             key={id}
@@ -1021,10 +995,10 @@ export function ScannerShell() {
             aria-selected={tab === id}
             disabled={undoBusy}
             onClick={() => switchTab(id)}
-            className={`flex-1 rounded-lg px-4 py-2 text-sm font-semibold ${tab === id ? "bg-accent text-white" : "bg-surface-2 text-fg"}`}
+            className={`min-h-11 flex-1 rounded-lg px-4 py-2 text-sm font-semibold ${tab === id ? "bg-accent text-white" : "bg-surface-2 text-fg"}`}
           >
-            {id === "setup" ? "Setup" : "Scan"}
-            {pendingBadge !== null && <PendingBadge pending={pendingBadge} />}
+            {id === "setup" ? t("Setup") : t("Scan")}
+            {id === "setup" && pendingBadge !== null && <PendingBadge pending={pendingBadge} />}
           </button>
         ))}
       </div>
